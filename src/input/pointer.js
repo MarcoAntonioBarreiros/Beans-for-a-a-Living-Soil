@@ -1,4 +1,4 @@
-const tools = {CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',ORGANICA:'Orgânica',INOCULAR:'Inocular',MINHOCA:'Minhoca'};
+const tools = {CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',ORGANICA:'Orgânica',INOCULAR:'Inocular',FUNGO:'Fungo',MINHOCA:'Minhoca'};
 
 export function controls(view,sim,clock,params) {
   const bar=document.querySelector('#ferramentas'), canvas=view.canvas;

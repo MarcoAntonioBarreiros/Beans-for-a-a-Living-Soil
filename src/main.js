@@ -9,6 +9,7 @@ import { Panel } from './ui/panel.js';
 import { showcase } from './render/showcase.js';
 import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
+import { drawFungus } from './render/fungus.js';
 
 function start() {
   const query=new URLSearchParams(location.search);
@@ -42,6 +43,11 @@ function start() {
   }
   // Para inspeção no console e em testes de navegador; o jogo não depende disto.
   globalThis.deepRoots={sim,view,renderer};
+  // ?cena=fungo deixa dois esporos no solo de cima, um de cada lado da raiz, com a câmera parada.
+  if(query.get('cena')==='fungo') {
+    for(const dx of [-46,52]) sim.actions.enqueue({tique:1,ferramenta:'FUNGO',x:(w.width>>1)+dx,y:P.SURFACE+14,raio:0});
+    view.follow=false;view.center={x:w.width>>1,y:0};
+  }
   let panel;
   const clock=new Clock(()=>{
     if(!panel){sim.step();return;}
@@ -70,6 +76,7 @@ function start() {
     sprites.clear();
     if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);
     else if(bacteria==='sprite')drawUnits(sprites,view,bacteria,w.tick);
+    drawFungus(sprites,view,sim.fungus);
     for(const worm of sim.worms.list)drawWorm(sprites,view,worm,w.tick);
     if(arte)showcase(sprites,view,w.tick);
     const prepared=panel?performance.now():0;

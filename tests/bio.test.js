@@ -203,3 +203,42 @@ test('E1c — a minhoca abre galeria de verdade, reveste a parede e respeita ped
   for(let k=0;k<n;k++){const m=w.mat[w.index(worm.pathX[k],worm.pathY[k])];if(m===M.AR || m===M.RAIZ)open++;}
   assert.ok(open*4>=n*3,`galeria aberta em ${open} de ${n} células do corpo`);
 });
+test('E1c — a rede de hifas sai do alimento, entra na areia seca, cola o grão e leva água',()=>{
+  const field=fungus=>{
+    const w=new World(1,{width:64,pageH:16,pages:4,aw:64,ah:48,chunk:8,generator:()=>0});
+    for(let y=0;y<w.height;y++)for(let x=0;x<w.width;x++){
+      const i=w.index(x,y),edge=!x || x===63 || y===47;
+      w.mat[i]=edge ? M.PEDRA : y<P.SURFACE ? M.AR : x<20 ? M.ORGANICA : M.AREIA;
+      w.wat[i]=edge || y<P.SURFACE ? 0 : x<20 ? 190 : 4;
+    }
+    w.ledger.gerada=w.totalWater();
+    const sim=new Simulation(w,false);
+    if(fungus)sim.actions.enqueue({tique:1,ferramenta:'FUNGO',x:17,y:30,raio:0});
+    for(let t=1;t<=1200;t++){sim.step();assert.equal(balance(w),0);}
+    let water=0,bound=0;
+    for(let y=P.SURFACE;y<47;y++)for(let x=30;x<63;x++){water+=w.wat[w.index(x,y)];if(w.mat[w.index(x,y)]===M.AGREGADO)bound++;}
+    return {w,sim,water,bound};
+  };
+  const grown=field(true),control=field(false),net=grown.sim.fungus;
+  assert.ok(net.count>150 && net.count<900);
+  assert.ok(Array.from(net.x.subarray(0,net.count)).some(x=>x>45));
+  // Um nó por célula, todos ligados à origem, nenhum em pedra nem acima da superfície.
+  assert.equal(net.at.size,net.count);
+  for(let id=0;id<net.count;id++){
+    assert.ok(net.y[id]>=P.SURFACE && grown.w.mat[grown.w.index(net.x[id],net.y[id])]!==M.PEDRA);
+    assert.ok(id ? net.pai[id]>=0 && net.pai[id]<id : net.pai[id]===-1);
+  }
+  // Longe da matéria orgânica, a areia com hifa está colada e mais úmida do que sem o fungo.
+  assert.equal(control.bound,0);assert.ok(grown.bound>50);
+  assert.ok(grown.water>control.water+300,`água ${grown.water} com fungo, ${control.water} sem`);
+  // Sem alimento por perto o esporo espera, sem germinar.
+  const w=box();
+  for(let y=1;y<23;y++)for(let x=1;x<23;x++)put(w,x,y,M.AREIA,40);
+  const sim=new Simulation(w,false);
+  sim.actions.enqueue({tique:1,ferramenta:'FUNGO',x:12,y:18,raio:2});
+  for(let t=1;t<=200;t++)sim.step();
+  assert.equal(sim.fungus.spores.length,1);assert.equal(sim.fungus.count,0);
+  put(w,13,18,M.ORGANICA,150);
+  for(let t=201;t<=260;t++)sim.step();
+  assert.ok(sim.fungus.count>5);
+});

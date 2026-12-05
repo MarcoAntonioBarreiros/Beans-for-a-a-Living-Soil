@@ -6,6 +6,7 @@ import { Root } from './root.js';
 import { Colony } from './bio.js';
 import { Swarm } from './swarm.js';
 import { Worms } from './worm.js';
+import { Fungus } from './fungus.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -17,9 +18,10 @@ export class Simulation {
     this.colony = new Colony(world);
     this.swarm = new Swarm(world);
     this.worms = new Worms();
+    this.fungus = new Fungus();
     // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
     this.paint = (w,tool,x,y) => tool==='INOCULAR' ? this.swarm.release(w,x,y)
-      : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : paint(w,tool,x,y);
+      : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : tool==='FUNGO' ? this.fungus.inoculate(w,x,y) : paint(w,tool,x,y);
   }
   step() {
     const w = this.world;
@@ -30,7 +32,8 @@ export class Simulation {
     this.water.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);
-    this.colony.run(w,this.root,this.swarm);
+    this.fungus.run(w);
+    this.colony.run(w,this.root,this.swarm,this.fungus);
     this.worms.run(w);
     w.account();
   }

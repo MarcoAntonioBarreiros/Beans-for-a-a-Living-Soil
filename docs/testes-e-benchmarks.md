@@ -65,7 +65,8 @@ inoculado fica aberto e o do controle desaba.
 Unidades bacterianas: `?cena=eps&unidade=18x10` troca o tamanho do ladrilho (largura × altura em
 células) para comparar densidades. Forma da colônia: o padrão é o enxame simulado; `&bacterias=sprite` e `&bacterias=pontos` mostram as
 formas anteriores. Minhoca: `?cena=minhoca` solta uma e a câmera a acompanha; no jogo normal, a
-ferramenta **Minhoca**. Prova de arte, sem simulação: `?cena=arte`.
+ferramenta **Minhoca**. Fungo: `?cena=fungo` deixa dois esporos no solo de cima; no jogo normal, a
+ferramenta **Fungo**. Prova de arte, sem simulação: `?cena=arte`.
 
 ## 3. Metas iniciais
 

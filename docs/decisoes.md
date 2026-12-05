@@ -273,6 +273,17 @@ minhoca) e pediu para testar no motor.
 - `globalThis.deepRoots` expõe simulação, vista e render para inspeção e testes de navegador.
 - Medido (semente 1, Node): cena comparativa 2,9 ms por tique; minhoca cavando 1,2 a 2,6 ms.
 
+## 2026-12-05 — E1c: fungo em rede de hifas
+
+- Rede de hifas simulada, último passo da E1c. Papel no jogo, distinto do Bacillus: a bactéria
+  cola de perto, rápido e só no úmido; o fungo amarra de longe, em fios, cresce no seco e leva
+  água ao longo da rede.
+- Medido numa caixa com matéria orgânica úmida de um lado e areia seca do outro (Node, 60 s):
+  com o fungo, as células de areia distante acima do limiar da raiz foram de 29 para 108 e a
+  água ali subiu cerca de 20 % com `FUNGUS_FLOW = 2`; o valor adotado é 4.
+- Sem espaçamento a rede virava um tapete (60 % das células); com `FUNGUS_CROWD` fica em fios.
+- A hifa cola só o grão em que está, e não os vizinhos, para a malha não endurecer tudo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

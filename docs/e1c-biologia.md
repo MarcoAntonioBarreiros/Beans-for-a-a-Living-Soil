@@ -15,7 +15,7 @@ ferramentas fazem o papel dele.
 3. **Enxame de Bacillus**: células móveis simuladas, em pixels, que nadam, procuram a raiz,
    aderem e viram biofilme com EPS. Feito; substituiu a ideia de unidades com sprite.
 4. **Minhoca**: agente móvel que abre galeria na grade e a reveste de coprólito. Feito.
-5. **Fungo**: rede de hifas no modelo de grafo da raiz, com sprite só em pontas e esporos.
+5. **Fungo**: rede de hifas simulada, com sprite só nas pontas e nos esporos. Feito.
 
 ## Regras do passo 1
 
@@ -111,6 +111,28 @@ Módulo `src/sim/worm.js`; ferramenta **Minhoca** e cena `?cena=minhoca`.
   e umidade, e desvia de pedra, água e das bordas. Fica a pelo menos `WORM_DEPTH` células da
   superfície. Até `WORM_MAX` minhocas, afastadas entre si.
 - A galeria é poro: a raiz a atravessa de graça e a água escorre por ela.
+
+## Fungo (passo 5)
+
+Módulo `src/sim/fungus.js`; ferramenta **Fungo** e cena `?cena=fungo`.
+
+- **Rede fora da grade**: um nó por célula, cada um ligado ao anterior, como o grafo da raiz, mas
+  sem trocar o material da célula. Até `FUNGUS_MAX` nós.
+- **Esporo**: a ferramenta deixa um esporo. Ele só germina quando há alimento (matéria orgânica
+  ou raiz) a até `FUNGUS_SMELL` células; até lá, espera.
+- **Crescimento**: três hifas saem do esporo. Cada ponta avança uma célula a cada
+  `FUNGUS_PERIOD` tiques, em qualquer direção, com leve desvio, e ramifica de lado de vez em
+  quando. Cresce também em solo seco. Não entra em pedra nem na camada compactada, não sobe
+  acima da superfície e mantém distância das outras hifas (`FUNGUS_CROWD`), para a rede ficar
+  em fios. A ponta para a `FUNGUS_RANGE` células do alimento mais próximo, contadas pela rede.
+- **Cola**: o grão de areia em que a hifa está recebe EPS e vira agregado; junto de uma hifa o
+  EPS não some no seco. O resultado é uma malha de fios firmes dentro da areia solta.
+- **Água**: a cada `FUNGUS_CYCLE` tiques, cada par de nós ligados passa até `FUNGUS_FLOW`
+  unidades de água do mais úmido para o mais seco. A água só muda de lugar; o saldo não muda.
+- **Desenho**: o fio é um pixel claro por nó; a ponta que cresce leva o sprite da ponta de hifa
+  virado para o rumo dela; o esporo fica na origem.
+- **Limite conhecido**: a rede é finita. Quando todas as pontas param, ela não volta a crescer,
+  mesmo que chegue alimento novo; para isso é preciso outro esporo.
 
 ## Cena comparativa (`?cena=eps`)
 

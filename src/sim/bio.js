@@ -70,7 +70,7 @@ export function inoculate(w,root,x,y) {
 
 export class Colony {
   constructor(w) { this.seeds=new Int32Array(w.aw*w.ah); }
-  run(w,root,swarm=null) {
+  run(w,root,swarm=null,fungus=null) {
     if(w.tick%P.BIO_PERIOD) return;
     let count=0;
     for(let y=w.ay;y<w.ay+w.ah;y++) for(let cx=w.ax;cx<w.ax+w.aw;cx+=w.chunk) {
@@ -117,7 +117,8 @@ export class Colony {
               w.bio.definirEps(j,Math.min(P.EPS_REACH,near+(P.EPS_GAIN>>1)));w.touch(nx,ny);
             }
           }
-        } else if(intensity<=P.BIO_DORMANT && !wet && eps) {
+        } else if(intensity<=P.BIO_DORMANT && !wet && eps && !(fungus && fungus.at.has(y*w.width+x))) {
+          // No seco o EPS some, a não ser junto de uma hifa, que o repõe.
           eps=Math.max(0,eps-P.EPS_LOSS);w.bio.definirEps(i,eps);w.touch(x,y);
         }
         // A areia com EPS suficiente é agregado; perdendo o EPS, volta a ser areia solta.
