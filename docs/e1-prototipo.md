@@ -1,130 +1,137 @@
-# E1 — Protótipo de validação (especificação)
+# E1 — Protótipo de validação
 
-Objetivo: responder duas perguntas com o mínimo de código.
-1. **Desempenho**: uma grade de ~420 × 195 células visíveis, com água, areia, argila, umidade e raiz,
-   roda a ≥ 30 Hz de simulação e render fluido no celular do Marco e a 60/60 no notebook?
-2. **Diversão**: observar a raiz avançar e interferir no solo (cavar, molhar, inocular) já prende,
-   antes de existir personagem, horizontes e perigos?
+Escopo e conteúdo do E1. A mecânica comum (armazenamento, região ativa, água, raiz, camada
+biológica, render, escala) está em `arquitetura.md` e não é repetida aqui. Testes e medições:
+`testes-e-benchmarks.md`.
 
-Sem Miguelito, sem HUD, sem menu, sem som. Pixel art só a que o código produz.
+O E1 é um sandbox sem personagem, dividido em duas partes:
 
-## Estrutura
+- **E1a — núcleo**: responde se a simulação é estável, se o desempenho é adequado, se o ambiente tem
+  potencial visual e se interferir no solo e ver a raiz reagir já é interessante.
+- **E1b — robustez**: só começa depois da porta do E1a.
 
-```
-index.html
-src/main.js              laço: sim a passo fixo (30 Hz, configurável), render por rAF
-src/sim/world.js         mundo em blocos (chunks 32×32), geração sob demanda por profundidade
-src/sim/materials.js     tabela de materiais e regras de atualização
-src/sim/fields.js        campo de umidade (Uint8, difusão a 1/2 da frequência)
-src/sim/root.js          raiz: lista de ápices + células RAIZ na grade
-src/sim/colony.js        colônia (Bacillus/EPS) como células + regra de crescimento e efeito
-src/render/gl.js         WebGL2 (fallback WebGL1): texturas da região visível, shader de paleta,
-                         luz por profundidade, emissivos, bloom em baixa resolução, composição
-src/render/palette.js    cores por material + variação por ruído de posição (hash de coordenada)
-src/input/pointer.js     toque/mouse: ferramenta ativa + pincel
-src/ui/panel.js          painel `?painel=1`: fps, ms de sim, ms de render, blocos ativos, presets
-docs/
-```
+## E1a — escopo
 
-Sem bundler, sem framework, sem TypeScript (não há build; GitHub Pages serve direto).
-Testar com `python -m http.server 8000` na raiz.
+### Mundo
 
-## Grade e mundo
+- Geração procedural por semente (URL `?seed=`), função de coordenada.
+- Superfície em `y = 16` (acima, `AR`). Dois horizontes:
+  - **A** (até ~150 células abaixo da superfície): matéria orgânica, areia e argila em manchas;
+    bioporos (canais finos de `AR`); mais úmido.
+  - **B** (abaixo): matriz de argila e areia, lentes de areia, pedras, bolsões de `AGUA`, e **uma
+    faixa de `COMPACTADO`** com falhas, para ver a raiz contornar.
+- Umidade inicial decrescente com a profundidade, com bolsões úmidos.
 
-- Célula: 1 byte de material (`Uint8Array`), 1 byte de umidade (`Uint8Array`), 1 byte de flags
-  (bit de paridade "já atualizado neste passo", bit de "dormindo").
-- Mundo: largura fixa **1024 células**; profundidade infinita em blocos de 32 × 32 gerados por
-  semente + profundidade. Paredes laterais sólidas (pedra).
-- Blocos têm flag de atividade; bloco sem mudança por N passos dorme; acorda quando um vizinho
-  muda na borda ou o jogador toca. Só blocos dentro da janela + margem de 1 bloco simulam.
-- Varredura de baixo para cima; direção horizontal alternada a cada passo (evita viés lateral).
-- Escala de tela inteira: 2 px/célula se a tela for < 900 px de largura CSS, senão 3 ou 4, escolhida
-  para a janela mostrar ~190–240 células de altura.
-- Câmera: segue o ápice mais profundo da raiz (no E1) com viés — ápice no terço superior da tela.
+### Materiais
 
-## Materiais do E1
+Valores iniciais; ficam em `params.js`.
 
-| id | Material | Regra |
-|---|---|---|
-| 0 | AR (poro) | vazio |
-| 1 | AREIA | cai; se bloqueada, tenta diagonal (ângulo de repouso); molhada escorrega menos |
-| 2 | ARGILA | estática; com umidade > limiar vira LAMA (cai e escorre devagar); seca de volta |
-| 3 | ORGANICA | leve; absorve água (umidade sobe até capacidade alta); flutua na água |
-| 4 | AGUA | líquido: cai, espalha lateralmente; ao entrar em AREIA/ORGANICA/ARGILA vira umidade da célula (infiltração) em vez de ocupar poro |
-| 5 | PEDRA | estática, impenetrável |
-| 6 | COMPACTADO | estático; raiz não entra; cavar possível (no E1, pelo pincel) |
-| 7 | RAIZ | estática; pertence à planta; conduz (no E1 só marca) |
-| 8 | COLONIA | ver colônia |
-| 9 | AGREGADO | areia estabilizada pela colônia: não cai, retém umidade |
+| id | Material | `cap` | Comportamento |
+|---|---|---|---|
+| 0 | `AR` (poro) | 0 | vazio |
+| 1 | `AREIA` | 60 | cai; bloqueada, desliza na diagonal (ângulo de repouso); úmida desliza menos |
+| 2 | `ARGILA` | 150 | estática; acima de um limiar de saturação comporta-se como lama (cede e escorre devagar); volta a firmar ao secar. É estado do mesmo material, não outro id |
+| 3 | `ORGANICA` | 220 | leve; cai devagar; boia em `AGUA` |
+| 4 | `AGUA` | — | líquido: cai e se espalha; `wat` de 1 a `W_AGUA = 240`; infiltra conforme `arquitetura.md` §7 |
+| 5 | `PEDRA` | 0 | estática, impenetrável |
+| 6 | `COMPACTADO` | 30 | estático; raiz não entra; pode ser cavado pela ferramenta |
+| 7 | `RAIZ` | 40 | estática; pegada do grafo radicular |
+| 8 | `AGREGADO` | 120 | areia estabilizada: não cai, retém mais água e a perde mais devagar |
 
-Geração E1 (sem horizontes completos): horizonte A (orgânica + areia + argila em manchas) nos
-primeiros ~150 células; abaixo, matriz de argila/areia com lentes de areia, pedras, **uma faixa de
-compactado** com falhas (para testar a raiz contornando) e bolsões de água. Umidade inicial
-decrescente com a profundidade, com bolsões úmidos.
+Condutividade para difusão: alta em areia, média em orgânica e agregado, baixa em argila, quase nula
+em compactado.
 
-## Campo de umidade
+Evaporação: só nas células porosas da faixa superior, expostas a `AR` ligado à superfície; debitada
+em `ledger.evaporada`.
 
-- `Uint8` por célula (0–255). Difusão simples entre células não-pedra a cada 2 passos de sim;
-  condutividade por material (areia alta, argila baixa, orgânica média, compactado quase zero).
-- Evaporação só nas células próximas ao ar com caminho ao topo (E1: só na faixa superior).
-- Render: umidade escurece/satura a cor do material (solo úmido é mais escuro) — isso é a
-  "infiltração visível".
+### Raiz
 
-## Raiz (agente)
+Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
 
-- Lista de ápices `{x, y, vigor, idade}`. Cada ápice avança 1 célula a cada `k` passos
-  (`k` depende da umidade local: úmido = rápido; seco < limiar = para).
-- Escolha do destino entre baixo, baixo-esquerda, baixo-direita (peso 3:1:1), ponderada por umidade
-  e pela permeabilidade do material: AR livre; AREIA/ORGANICA/ARGILA penetráveis (custam vigor);
-  COMPACTADO/PEDRA bloqueiam → ápice tenta lateral; se não há saída, para (fica vivo, retoma se as
-  condições mudarem — regra de não-softlock).
-- Ramificação: probabilidade por célula avançada, maior em solo úmido e orgânico; ramo lateral com
-  peso horizontal.
-- Célula ocupada vira RAIZ. Raiz não desenha nada além da célula; a leitura visual vem da cor e de
-  um leve emissivo no ápice (foco de atenção).
-- Sem carbono no E1 (vigor constante); a economia entra no E2.
+- Nasce na superfície, no centro do mundo.
+- Cada ápice ativo avança uma célula quando seu temporizador vence; o intervalo encurta com a
+  umidade local (média de `wat/cap` na vizinhança 3 × 3 do destino, entre células com `cap > 0`).
+- Destinos candidatos: abaixo e as duas diagonais de baixo (tendência gravitrópica); os lados entram
+  quando abaixo está bloqueado. Pontuação = peso da direção × permeabilidade do material × umidade
+  local + ruído por hash.
+- Penetráveis: `AR` (livre), `AREIA`, `ORGANICA`, `AGREGADO`, `ARGILA` (mais lenta), `AGUA`.
+  Bloqueiam: `COMPACTADO`, `PEDRA`, `RAIZ`.
+- Solo seco abaixo de um limiar, ou nenhum destino possível: o ápice **pausa** e é reavaliado
+  periodicamente.
+- Ramificação: probabilidade por célula avançada, maior em solo úmido e orgânico; o ápice lateral
+  tem peso horizontal. Limite de ápices simultâneos (`MAX_APICES = 64`).
+- Sem economia de carbono, absorção ou transporte no E1.
 
-## Colônia (Bacillus / EPS)
+### Colônia piloto (Bacillus produtor de EPS)
 
-- Inoculada pelo pincel sobre RAIZ ou ORGANICA. Cresce ao longo de células vizinhas de RAIZ e
-  ORGANICA úmidas (probabilidade por passo), morre em célula seca.
-- Efeito: células de AREIA vizinhas à colônia viram AGREGADO; umidade das células vizinhas decai
-  mais devagar (retenção). Isso é a reação em cadeia do briefing, visível.
-- Render: cor própria + emissivo fraco (indicador de atividade, não decoração).
+Representação em `arquitetura.md` §9. Regras do E1a:
 
-## Ferramentas ("mão de Deus")
+- Inoculada pela ferramenta sobre `RAIZ`, sobre solo encostado em raiz ou sobre `ORGANICA`.
+- Cresce onde há substrato e umidade: teto de intensidade alto junto a raiz jovem (onde há
+  exsudação), médio em matéria orgânica, zero no restante. Espalha-se para células vizinhas com
+  substrato quando a intensidade passa de um limiar. Declina em célula seca.
+- Efeito: `AREIA` colonizada acima de um limiar por tempo suficiente vira `AGREGADO`. Sem colônia e
+  seco por tempo prolongado, o agregado volta a `AREIA`.
+- A colônia **não cria água**: o que muda é a agregação e a retenção.
+- O material da raiz e da matéria orgânica colonizadas não muda.
 
-Toque/mouse com pincel circular (raio ajustável no painel): CAVAR (→ AR), ÁGUA, AREIA, ORGÂNICA,
-INOCULAR, e um botão de pausa/passo a passo. Barra de ferramentas mínima, canto inferior.
+### Ferramentas
 
-## Render
+Pincel circular de raio ajustável; cada aplicação é uma ação da simulação
+(`arquitetura.md` §5): CAVAR (→ `AR`), ÁGUA, AREIA, ORGÂNICA, INOCULAR. Barra mínima no canto
+inferior. Pausa e avanço de um tique. A câmera segue o foco por padrão e pode ser arrastada dentro
+da região ativa; mover a câmera não é ação da simulação.
 
-1. Por quadro, copiar a região visível (material + umidade) para uma textura `RG8` (ou duas `R8`)
-   — só a janela, não o mundo.
-2. Shader: cor base por material (paleta) × variação por hash de coordenada do mundo (grão) ×
-   umidade (escurece) + termo emissivo (ápice, colônia, água com brilho sutil).
-3. Luz: ambiente decai com a profundidade (escuridão crescente), piso mínimo para legibilidade.
-4. Bloom: emissivos para um alvo a 1/4 da resolução, blur separável, somado na composição.
-5. `image-rendering: pixelated`; canvas em tamanho inteiro de células × escala.
-6. Preset baixo desliga o bloom e sobe o piso de luz; preset ultra liga tudo.
+### Direção visual inicial
 
-## Painel de medição (`?painel=1`)
+O E1a já tem de mostrar para onde o visual vai. Em WebGL 2, conforme `arquitetura.md` §10:
 
-fps de render, Hz efetivo de sim, ms de sim, ms de render (timer de GPU quando houver
-`EXT_disjoint_timer_query_webgl2`), blocos ativos/total, células na janela, preset, escala,
-raio do pincel, botões de pausa e passo. Mesma disciplina do painel do jogo de plataforma:
-medir antes de otimizar.
+- paleta por material e por horizonte (A escuro e orgânico; B avermelhado);
+- grão procedural ancorado ao mundo;
+- umidade visível (solo úmido mais escuro e saturado; água livre com brilho discreto);
+- profundidade: fundo próprio para as cavidades (poro não é vazio preto) e relevo de borda entre
+  sólido e poro (realce em cima, sombra embaixo);
+- iluminação: luz ambiente que cai com a profundidade, com piso de legibilidade;
+- emissivos básicos: ápice radicular, colônia ativa;
+- bloom simples com chave liga/desliga.
 
-## Critérios de aceite
+### Painel (`?painel=1`)
 
-- Notebook: 60 fps render, 30 Hz sim com margem (sim < 8 ms).
-- Celular do Marco (Samsung): render fluido e sim ≥ 30 Hz com a janela cheia; se não, reduzir
-  escala/janela pelo preset e registrar os números em `docs/decisoes.md`.
-- Água infiltra visivelmente em areia e encharca argila; raiz contorna a faixa de compactado pela
-  falha; colônia inoculada numa região seca muda o comportamento da raiz ali.
-- Porta subjetiva: o Marco quer continuar mexendo depois de cinco minutos.
+fps de render; Hz efetivo de simulação; ms de simulação (média e máximo); ms de preparação e envio
+do render; chunks acordados/total; células na janela; fator de escala, tamanho físico do canvas e
+`devicePixelRatio`; GPU em uso, quando informada; tiques descartados; páginas frias e memória
+estimada; saldo do livro-caixa da água; semente e tique. Controles: pausa, passo, raio do pincel,
+bloom.
 
-## Fora do E1 (não implementar ainda)
+### Diagnóstico
 
-Miguelito, carbono, horizontes completos, Al³⁺/gesso, frente de secagem, chuva, patógenos, parte
-aérea, som, HUD, menus, PWA, salvar partida.
+Sem WebGL 2: mensagem legível na tela, sem tela preta.
+
+## E1a — porta de aprovação
+
+Todos os itens:
+
+1. Testes T1–T10 passam (`testes-e-benchmarks.md`).
+2. Cenários de medição B1–B3 executados no notebook e no celular do Marco, com os números
+   registrados.
+3. Comportamento visível: a água infiltra na areia e empoça sobre argila saturada; a raiz contorna a
+   faixa compactada pela falha, pausa quando não há saída e retoma quando se cava; a colônia
+   inoculada numa região seca muda o comportamento da raiz ali.
+4. **Avaliação do Marco, em dois eixos**: a simulação prende (ele quer continuar mexendo depois de
+   cinco minutos) **e** o visual mostra potencial para o nível pretendido.
+
+## E1b — escopo (depois da porta)
+
+- Três presets gráficos (baixo, médio, ultra) e teste de que não alteram a simulação.
+- Perda e restauração do contexto WebGL.
+- Percentis P95/P99 de tempo de quadro; tempo de GPU quando a extensão existir; métricas de memória
+  quando disponíveis.
+- Cenários de estresse automatizados e teste prolongado de estabilidade.
+- Compactação de páginas frias, se a medição pedir.
+- Ajustes de desempenho apontados pelas medições do E1a.
+
+## Fora do E1
+
+Miguelito controlável; economia de carbono; fenologia; demais organismos e patógenos; horizontes
+completos; alumínio e gesso; frente de secagem e chuva; atividade fora da região ativa; som; menus
+definitivos; produção de assets; PWA; Google Play.
