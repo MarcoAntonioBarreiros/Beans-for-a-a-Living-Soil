@@ -1,0 +1,109 @@
+import { P, M, CAP, INTAKE, CONDUCT } from './params.js';
+import { hash } from './rng.js';
+
+// Transformações biológicas e estruturais conservam toda a água local.
+export function transform(w,x,y,m) {
+  const i=w.index(x,y);
+  if ((w.mat[i] === M.AR) !== (m === M.AR)) w.poreVersion++;
+  w.mat[i]=m;
+  w.touch(x,y);
+}
+
+export function paint(w,tool,x,y) {
+  const i=w.index(x,y);
+  // A pegada da raiz permanece ligada ao grafo; as paredes contêm o mundo.
+  if (!x || x===w.width-1 || w.mat[i]===M.RAIZ) return;
+  const m=tool==='CAVAR' ? M.AR : M[tool];
+  if (m === undefined) return;
+  w.ledger.removida+=w.wat[i];
+  w.wat[i]=m===M.AGUA ? P.W_AGUA : 0;
+  w.ledger.adicionada+=w.wat[i];
+  w.bio.definir(i,0,0); w.flags[i]=0;
+  transform(w,x,y,m);
+}
+
+export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adicionada
+  + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida;
+
+function freeWater(w,x,y,i,nx,ny) {
+  if (!w.inside(nx,ny) || !w.wat[i]) return;
+  const j=w.index(nx,ny), m=w.mat[j];
+  const merge=m===M.AGUA && ny>y;
+  const capacity=merge ? P.W_AGUA : CAP[m];
+  const amount=Math.min(w.wat[i], capacity-w.wat[j],merge ? P.W_AGUA : INTAKE[m]);
+  if (amount<=0) return;
+  w.wat[i]-=amount; w.wat[j]+=amount;
+  w.touch(x,y); w.touch(nx,ny);
+  if (!w.wat[i]) transform(w,x,y,M.AR);
+}
+
+function diffuse(w,x,y,i,j,vertical) {
+  const ma=w.mat[i], mb=w.mat[j], a=CAP[ma], b=CAP[mb];
+  if (!a || !b) return;
+  const gradient=w.wat[i]*b - w.wat[j]*a;
+  if (!gradient) return;
+  const down=gradient>0, from=down?i:j, to=down?j:i;
+  const equilibrium=Math.floor(Math.abs(gradient)/(a+b));
+  const speed=Math.min(CONDUCT[ma],CONDUCT[mb]) * (vertical && down ? P.DOWN_BIAS : 1);
+  const amount=Math.min(equilibrium,Math.floor(equilibrium*speed/P.DIFFUSION_DIVISOR),
+    (down?b:a)-w.wat[to]);
+  if (amount<=0) return;
+  w.wat[from]-=amount; w.wat[to]+=amount;
+  w.touch(x,y); w.touch(x+Number(!vertical),y+Number(vertical));
+}
+
+export class Water {
+  constructor(w) {
+    this.air=new Uint8Array(w.mat.length);
+    this.queue=new Int32Array(w.mat.length);
+    this.version=-1;
+  }
+  markAir(w) {
+    if (this.version===w.poreVersion) return;
+    this.version=w.poreVersion;
+    const air=this.air, queue=this.queue, width=w.width, size=air.length;
+    air.fill(0);
+    if (w.top!==0) return;
+    let head=0, tail=0;
+    for(let x=0;x<width;x++) if(w.mat[x]===M.AR) {air[x]=1; queue[tail++]=x;}
+    while(head<tail){
+      const i=queue[head++], x=i%width;
+      if(x && !air[i-1] && w.mat[i-1]===M.AR){air[i-1]=1;queue[tail++]=i-1;}
+      if(x+1<width && !air[i+1] && w.mat[i+1]===M.AR){air[i+1]=1;queue[tail++]=i+1;}
+      if(i>=width && !air[i-width] && w.mat[i-width]===M.AR){air[i-width]=1;queue[tail++]=i-width;}
+      if(i+width<size && !air[i+width] && w.mat[i+width]===M.AR){air[i+width]=1;queue[tail++]=i+width;}
+    }
+  }
+  run(w) {
+    const right=w.ax+w.aw, bottom=w.ay+w.ah, lastEvap=P.SURFACE+P.EVAP_DEPTH;
+    for(let y=w.ay;y<bottom;y++) {
+      for(let cx=w.ax;cx<right;cx+=w.chunk) {
+        if (!w.awake(w.chunkAt(cx,y))) continue;
+        let i=w.index(cx,y);
+        for(let x=cx;x<cx+w.chunk;x++,i++) {
+          if(w.mat[i]===M.AGUA) {
+            freeWater(w,x,y,i,x,y+1);
+            freeWater(w,x,y,i,x-1,y);
+            freeWater(w,x,y,i,x+1,y);
+          } else if(CAP[w.mat[i]]) {
+            if(x+1<right) diffuse(w,x,y,i,i+1,false);
+            if(y+1<bottom) diffuse(w,x,y,i,i+w.width,true);
+          }
+        }
+      }
+    }
+    if (w.ay>lastEvap) return;
+    this.markAir(w);
+    for(let y=w.ay;y<=Math.min(lastEvap,bottom-1);y++)
+      for(let x=w.ax;x<right;x++) {
+        const i=w.index(x,y);
+        if(!CAP[w.mat[i]] || !w.wat[i]) continue;
+        if(!(this.air[i-w.width] || this.air[i+w.width] || (x && this.air[i-1]) ||
+            (x+1<w.width && this.air[i+1]))) continue;
+        w.quiet[w.chunkAt(x,y)]=0;
+        if(hash(w.seed,w.tick,y*w.width+x,7)%P.EVAP_PERIOD===0) {
+          w.wat[i]--; w.ledger.evaporada++; w.touch(x,y);
+        }
+      }
+  }
+}

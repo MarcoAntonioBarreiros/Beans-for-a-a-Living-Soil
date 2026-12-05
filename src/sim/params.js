@@ -1,4 +1,5 @@
 export const P = Object.freeze({
+  EVAP_DEPTH: 12, EVAP_PERIOD: 45, DIFFUSION_DIVISOR: 12, DOWN_BIAS: 2,
   WET_SAND: 27, MUD_WATER: 126, WET_SLIDE_PERIOD: 4, MUD_PERIOD: 7, ORGANIC_PERIOD: 3,
   SLEEP_TICKS: 12, COLD_PAGES_MAX: 48, FOCUS_BAND: 32,
   PATCH_W: 41, PATCH_H: 23, POCKET_W: 89, POCKET_H: 55, PORE_PERIOD: 83,
@@ -11,3 +12,5 @@ export const P = Object.freeze({
 
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8 });
 export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120);
+export const INTAKE = Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5);

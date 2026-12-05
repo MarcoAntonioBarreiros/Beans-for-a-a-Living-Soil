@@ -19,6 +19,7 @@ export class Physics {
       return true;
     }
     w.mat[j] = m; w.mat[i] = target;
+    if (target === M.AR) w.poreVersion++;
     const water = w.wat[i], flags = w.flags[i];
     w.wat[i] = w.wat[j]; w.wat[j] = water;
     const stamp = 2 | (w.tick & 1);

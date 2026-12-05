@@ -100,7 +100,15 @@ Marco. Detalhes em `arquitetura.md`.
 - Marco confirmou a sequência do handoff. Os efeitos entram no passo 10. No passo 11, com o
   painel disponível, cada efeito é medido na mesma cena antes e depois de ser ligado.
 
+## 2026-12-05 — Ferramentas e contabilidade do núcleo
+
+- As ferramentas de substituição preservam as paredes laterais e a pegada da raiz. O E1a
+  permite cavar o compactado junto ao ápice. Dano ao grafo fica para as etapas posteriores.
+- A conta de geração credita cada página uma única vez. Ao descartar uma página intacta,
+  só seu total de água fica contabilizado até a regeneração.
+
 ## Em aberto
+
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
 - Partida com fim (ciclo da cultura) ou descida infinita.

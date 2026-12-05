@@ -7,6 +7,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export class World {
   constructor(seed = 1, options = {}) {
     this.seed = seed | 0;
+    this.poreVersion = 0;
     this.width = options.width ?? P.WORLD_W;
     this.pageH = options.pageH ?? P.PAGE_H;
     this.height = this.pageH * (options.pages ?? P.HOT_PAGES);
@@ -83,6 +84,7 @@ export class World {
     this.quiet.copyWithin(target / cells, start / cells, end / cells);
     this.quiet.fill(0, blank / cells, (blank + n) / cells);
     this.top += dir * this.pageH;
+    this.poreVersion++;
     this.loadPage((this.top + blank / this.width) / this.pageH, blank);
   }
   place(x, y, initial = false) {

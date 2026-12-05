@@ -1,12 +1,15 @@
 import { P } from './params.js';
 import { Actions } from './actions.js';
 import { Physics } from './materials.js';
+import { Water, paint } from './water.js';
 
 export class Simulation {
   constructor(world) {
     this.world = world;
     this.actions = new Actions();
     this.physics = new Physics(world);
+    this.water = new Water(world);
+    this.paint = paint;
   }
   step() {
     const w = this.world;
@@ -14,6 +17,7 @@ export class Simulation {
     this.actions.apply(w, this.paint);
     w.place(w.fx, w.fy);
     this.physics.run(w);
+    this.water.run(w);
     w.account();
   }
 }
