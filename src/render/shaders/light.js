@@ -23,6 +23,7 @@ float grain(ivec2 p){
   return float((h^(h>>16u))&1023u)/1023.0;
 }
 int material(ivec2 p){return int(texelFetch(uState,clamp(p,ivec2(0),uSize-1),0).r*255.0+.5);}
+int glue(ivec2 p){return int(texelFetch(uState,clamp(p,ivec2(0),uSize-1),0).b*255.0+.5)>>5;}
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy), world=uOrigin+p;
   vec4 data=texelFetch(uState,p,0);
@@ -58,8 +59,12 @@ void main(){
   // EPS: película clara sobre o solo colado, com brilhos esparsos; sem halo.
   float film=float(bio>>5)/7.;
   if(film>0. && m!=0 && m!=4){
-    base=mix(base,vec3(.78,.90,.88),.15*film);
-    if(grain(world*ivec2(3,5)+ivec2(11,7))<.09*film)base+=vec3(.09,.13,.13);
+    // Solo colado: tom azul-esverdeado claro, tanto mais forte quanto mais EPS; brilhos
+    // esparsos, como muco; e uma borda clara onde o EPS encontra o solo sem ele.
+    base=mix(base,vec3(.62,.86,.84),.36*film);
+    if(grain(world*ivec2(3,5)+ivec2(11,7))<.16*film)base+=vec3(.13,.19,.19);
+    if(glue(p-ivec2(1,0))==0||glue(p+ivec2(1,0))==0||glue(p-ivec2(0,1))==0||glue(p+ivec2(0,1))==0)
+      base+=vec3(.07,.12,.12)*film;
   }
   // Provisório até as unidades com sprite: a colônia aparece em pontos, mais densos quanto
   // maior a biomassa, e não como mancha.
