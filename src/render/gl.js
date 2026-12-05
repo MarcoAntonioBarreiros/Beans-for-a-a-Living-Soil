@@ -33,7 +33,7 @@ export class Renderer {
     this.limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dims[0],dims[1]);
     if(Math.max(w.aw,w.ah)>gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error('A textura da região ativa excede o limite desta GPU.');
     this.cell=program(gl,surface); this.compose=program(gl,compose);
-    this.blur=program(gl,blur);this.effects=127;this.bloom=true;
+    this.blur=program(gl,blur);this.effects=127;this.bloom=true;this.specks=false;
     this.origin=gl.getUniformLocation(this.cell,'uOrigin');
     this.size=gl.getUniformLocation(this.cell,'uSize');
     this.effectMask=gl.getUniformLocation(this.cell,'uEffects');
@@ -76,7 +76,7 @@ export class Renderer {
     gl.uniform2i(this.origin,v.x,v.y);gl.uniform2i(this.size,v.width,v.height);
     gl.uniform1i(this.effectMask,this.effects);
     // Com os sprites carregados, as unidades substituem os pontos provisórios da colônia.
-    gl.uniform1i(this.speckFlag,Number(!this.sprites.ready));
+    gl.uniform1i(this.speckFlag,Number(this.specks || !this.sprites.ready));
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES,0,3);
     this.sprites.draw(v);

@@ -6,8 +6,8 @@ export class View {
     this.canvas=canvas; this.world=w; this.limit=limit;
     this.x=this.y=0; this.follow=true;
     this.pixels=new Uint8Array(w.aw*w.ah*4);
-    // Unidades de população visíveis: 4 valores por unidade (ver `units`).
-    this.units=new Int16Array(4096*4);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
+    // Unidades de população visíveis: 6 valores por unidade (ver `units`).
+    this.units=new Int16Array(4096*6);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
     const host=canvas.parentElement;
     const resize=entry=>{
       const dpr=window.devicePixelRatio || 1;

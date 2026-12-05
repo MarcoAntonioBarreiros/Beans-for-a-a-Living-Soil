@@ -235,6 +235,19 @@ minhoca) e pediu para testar no motor.
   (32) e que a planta (até 54). Na prova de arte ele aparece dentro do solo só para comparar a
   escala. Aumentar o céu mexe na geração e fica para decidir.
 
+## 2026-12-05 — E1c: retorno do Marco sobre os sprites no motor
+
+- Miguelito e minhoca aprovados no motor, inclusive a animação.
+- As bactérias todas deitadas ficavam repetidas: ganharam orientação variada e nado. A prova de
+  arte ganhou dinâmica (ciclo do Bacillus, microcolônia, hifa crescendo), porque parada não dava
+  para julgar.
+- **Proporção**: a raiz ficou fina demais ao lado dos personagens, e a bactéria de 9 células é
+  mais grossa que a raiz. Entrou a forma `micro` (bastonetes de 5 × 2) como alternativa que cabe
+  na escala. O Marco disse que, sem solução para as bactérias, prefere os pontos de antes; as três
+  formas ficam disponíveis por `?bacterias=` até ele escolher.
+- **Em aberto**: engrossar a raiz (eixo, laterais e radicelas com espessuras diferentes) para ela
+  ficar proporcional ao Miguelito e à minhoca.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

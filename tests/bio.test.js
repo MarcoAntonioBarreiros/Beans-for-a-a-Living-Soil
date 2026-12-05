@@ -101,8 +101,8 @@ test('E1c — as unidades saem do estado da simulação e não dependem da janel
   const sim=new Simulation(w,false);
   sim.actions.enqueue({tique:1,ferramenta:'INOCULAR',x:12,y:13,raio:9});
   const seen=()=>{
-    const out=new Int16Array(400),n=units(w,null,0,0,24,24,out,6,4),states=new Set();
-    for(let k=0;k<n;k++)states.add(out[k*4+2]);
+    const out=new Int16Array(600),n=units(w,null,0,0,24,24,out,6,4),states=new Set();
+    for(let k=0;k<n;k++)states.add(out[k*6+2]);
     return {n,states,out};
   };
   assert.equal(seen().n,0);
@@ -112,8 +112,8 @@ test('E1c — as unidades saem do estado da simulação e não dependem da janel
   const grown=seen();
   assert.ok(grown.n>6 && grown.states.has(UNIT.EPS) && !grown.states.has(UNIT.DIVIDINDO));
   // Outra janela sobre o mesmo mundo mostra as mesmas unidades, nas mesmas células.
-  const key=(out,n,x0,y0)=>{const s=new Set();for(let k=0;k<n;k++)s.add(`${out[k*4]+x0},${out[k*4+1]+y0},${out[k*4+2]}`);return s;};
-  const small=new Int16Array(400),m=units(w,null,6,4,12,12,small,6,4),all=key(grown.out,grown.n,0,0);
+  const key=(out,n,x0,y0)=>{const s=new Set();for(let k=0;k<n;k++)s.add(Array.from(out.subarray(k*6,k*6+6),(v,j)=>v+(j===0?x0:j===1?y0:0)).join());return s;};
+  const small=new Int16Array(600),m=units(w,null,6,4,12,12,small,6,4),all=key(grown.out,grown.n,0,0);
   assert.ok(m>0);
   for(const unit of key(small,m,6,4))assert.ok(all.has(unit));
   // No seco a colônia vira esporo antes de sumir.

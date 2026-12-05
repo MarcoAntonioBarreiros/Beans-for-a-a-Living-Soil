@@ -63,7 +63,7 @@ recebem o mesmo túnel e, aos 14 s, a mesma água. O teste automático confere q
 inoculado fica aberto e o do controle desaba.
 
 Unidades bacterianas: `?cena=eps&unidade=18x10` troca o tamanho do ladrilho (largura × altura em
-células) para comparar densidades. Prova de arte, sem simulação: `?cena=arte`.
+células) para comparar densidades. Forma da colônia: `&bacterias=sprite`, `micro` ou `pontos`. Prova de arte, sem simulação: `?cena=arte`.
 
 ## 3. Metas iniciais
 

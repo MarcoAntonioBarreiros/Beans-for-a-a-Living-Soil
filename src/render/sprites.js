@@ -14,7 +14,7 @@ const SHEETS = {
   miguelitoAndar: ['miguelito/andar-sheet-8x32.png', 32, 8],
   planta: ['cenario/planta-2-folhas-primarias.png', 26, 1],
 };
-const MAX = 4096, ATLAS = 512;
+const MAX = 8192, ATLAS = 512, STRIDE = 12;
 
 function shader(gl, type, source) {
   const sh = gl.createShader(type);
@@ -26,7 +26,7 @@ function shader(gl, type, source) {
 export class Sprites {
   constructor(gl, base = './assets/sprites/') {
     this.gl = gl; this.ready = false; this.count = 0; this.at = {};
-    this.data = new Int16Array(MAX * 8);
+    this.data = new Int16Array(MAX * STRIDE);
     const program = this.program = gl.createProgram();
     gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, spriteVertex));
     gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, spriteFragment));
@@ -39,9 +39,9 @@ export class Sprites {
     this.buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
-    for (let n = 0; n < 2; n++) {
+    for (let n = 0; n < 3; n++) {
       gl.enableVertexAttribArray(n);
-      gl.vertexAttribIPointer(n, 4, gl.SHORT, 16, n * 8);
+      gl.vertexAttribIPointer(n, 4, gl.SHORT, STRIDE * 2, n * 8);
       gl.vertexAttribDivisor(n, 1);
     }
     gl.bindVertexArray(null);
@@ -75,15 +75,22 @@ export class Sprites {
     this.ready = true;
   }
   clear() { this.count = 0; }
-  // x, y: canto do quadro em células da janela. `column` e `columns` recortam uma faixa vertical
-  // do quadro, para desenhar um corpo coluna a coluna.
-  add(name, frame, x, y, flip = 0, column = 0, columns = 0) {
+  // x, y: canto do recorte, sem girar, em células da janela. `column`/`columns` e `row`/`rows`
+  // recortam o quadro (0 = quadro inteiro). `turn`: 0 = como desenhado, 1 = 90°, 2 = 45°,
+  // 3 = 135°; o giro é em torno do centro do recorte.
+  add(name, frame, x, y, flip = 0, column = 0, columns = 0, turn = 0, row = 0, rows = 0) {
     const sheet = this.at[name];
     if (!sheet || this.count >= MAX) return;
-    const o = this.count++ * 8, data = this.data, width = columns || sheet.width;
-    data[o] = x; data[o + 1] = y; data[o + 2] = width; data[o + 3] = sheet.height;
-    data[o + 4] = sheet.x + (frame % sheet.frames) * sheet.width + column; data[o + 5] = sheet.y;
-    data[o + 6] = flip; data[o + 7] = 0;
+    const o = this.count++ * STRIDE, data = this.data;
+    const width = columns || sheet.width, height = rows || sheet.height;
+    const side = Math.ceil(Math.max(width, height) * 1.4143) + 1;
+    const boxW = turn === 0 ? width : turn === 1 ? height : side;
+    const boxH = turn === 0 ? height : turn === 1 ? width : side;
+    data[o] = x + ((width - boxW) >> 1); data[o + 1] = y + ((height - boxH) >> 1);
+    data[o + 2] = boxW; data[o + 3] = boxH;
+    data[o + 4] = sheet.x + (frame % sheet.frames) * sheet.width + column; data[o + 5] = sheet.y + row;
+    data[o + 6] = width; data[o + 7] = height;
+    data[o + 8] = flip; data[o + 9] = turn; data[o + 10] = 0; data[o + 11] = 0;
   }
   draw(view) {
     if (!this.ready || !this.count) return;
@@ -92,7 +99,7 @@ export class Sprites {
     gl.uniform2i(this.size, view.width, view.height); gl.uniform1i(this.originY, view.y);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * 8);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * STRIDE);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
   }

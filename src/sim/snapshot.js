@@ -26,14 +26,17 @@ export function snapshot(w,root,x0,y0,width,height,data) {
 }
 
 export const UNIT=Object.freeze({ESPORO:0,ATIVA:1,DIVIDINDO:2,EPS:3,MORRENDO:4});
+const swim=[0,1,2,1,0,-1,-2,-1], axis=[[1,0],[0,1],[1,1],[1,-1]];
 // Unidades de população do Bacillus para o render: uma por ladrilho de tw × th células ancorado
 // no mundo, quando a colônia ocupa pelo menos 1/UNIT_SHARE dele. O estado sai da simulação:
 // seca = esporo; biomassa abaixo do teto = dividindo; acima = morrendo; estável = ativa, ou com
-// EPS quando o ladrilho tem areia colada. Saída, 4 valores por unidade: x e y do canto do
-// quadro em células da janela, estado, espelho. Só leitura.
+// EPS quando o ladrilho tem areia colada. A unidade viva nada num vaivém curto e muda de
+// orientação a cada UNIT_TUMBLE tiques; esporo e célula morrendo ficam parados. Saída, 6 valores
+// por unidade: x e y do canto do quadro em células da janela, estado, espelho, giro (0 = deitada,
+// 1 = em pé, 2 e 3 = diagonais) e tamanho (1 a 6, pela biomassa). Só leitura.
 export function units(w,root,x0,y0,width,height,out,tw=P.UNIT_W,th=P.UNIT_H) {
   let n=0;
-  const limit=out.length>>2, need=Math.max(1,Math.ceil(tw*th/P.UNIT_SHARE));
+  const limit=Math.floor(out.length/6), need=Math.max(1,Math.ceil(tw*th/P.UNIT_SHARE));
   for(let ty=Math.floor(y0/th)-1;ty*th<y0+height;ty++) for(let tx=Math.floor(x0/tw)-1;tx*tw<x0+width;tx++) {
     let cells=0, wet=0, bound=0, top=-1, bx=0, by=0;
     for(let y=ty*th;y<ty*th+th;y++) for(let x=tx*tw;x<tx*tw+tw;x++) {
@@ -54,10 +57,13 @@ export function units(w,root,x0,y0,width,height,out,tw=P.UNIT_W,th=P.UNIT_H) {
     // O corpo (9 × 4, a partir da coluna 2 e da linha 4 do quadro) cai dentro do ladrilho.
     const h=hash(w.seed,tx,ty,21);
     const alive=state!==UNIT.ESPORO && state!==UNIT.MORRENDO;
-    const sway=alive && (((w.tick>>3)+(h>>>16))&7)===0 ? 1 : 0;
-    out[n*4]=tx*tw+h%Math.max(1,tw-8)-2+sway-x0;
-    out[n*4+1]=ty*th+(h>>>8)%Math.max(1,th-3)-4-y0;
-    out[n*4+2]=state;out[n*4+3]=(h>>>4)&1;
+    const clock=w.tick+(h>>>20), phase=alive ? Math.floor(clock/P.UNIT_TUMBLE) : 0;
+    const turn=hash(w.seed,tx+phase*8191,ty,22)&3;
+    // Vaivém ao longo do próprio eixo: parte de 0 e volta a 0, para a troca de giro não saltar.
+    const stroke=alive ? swim[Math.floor((clock%P.UNIT_TUMBLE)*swim.length/P.UNIT_TUMBLE)] : 0;
+    out[n*6]=tx*tw+h%Math.max(1,tw-8)-2+stroke*axis[turn][0]-x0;
+    out[n*6+1]=ty*th+(h>>>8)%Math.max(1,th-3)-4+stroke*axis[turn][1]-y0;
+    out[n*6+2]=state;out[n*6+3]=(h>>>4)&1;out[n*6+4]=turn;out[n*6+5]=1+Math.min(5,Math.floor(top/48));
     n++;
   }
   return n;

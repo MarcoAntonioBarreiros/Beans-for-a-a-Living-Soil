@@ -59,9 +59,19 @@ ferramentas fazem o papel dele.
 - **Densidade medida** (`?unidade=LxA` troca o ladrilho): com 12 × 6 as bolhas de EPS cobrem o
   solo inteiro; com 18 × 10 leem-se as unidades e o túnel; com 24 × 14 fica mais limpo e mais
   ralo. Padrão: 18 × 10, até o Marco escolher.
+- **Orientação e movimento**: a unidade viva nada num vaivém curto ao longo do próprio eixo e
+  muda de orientação (deitada, em pé ou nas diagonais) a cada `UNIT_TUMBLE` tiques; esporo e
+  célula morrendo ficam parados. O giro é em passos de 45°, sem suavização.
+- **Três formas de mostrar a colônia** (`?bacterias=`): `sprite`, o quadro aprovado de 12 × 12;
+  `micro`, um grupo de bastonetes de 5 × 2 recortados do mesmo sprite, tantos quanto a biomassa
+  da unidade, com a película de EPS em pontos claros; `pontos`, os pontos esverdeados de antes.
+  O padrão é `sprite` até o Marco escolher. Só o `micro` cabe na escala da raiz: o corpo de
+  9 células do sprite é mais grosso que qualquer raiz do motor.
 - Com os sprites carregados, os pontos provisórios da colônia não são desenhados.
-- **Prova de arte** (`?cena=arte`): os sprites aprovados sobre o solo real, sem simulação, para
-  julgar escala, paleta e luz. A minhoca é montada das peças e ondula coluna a coluna.
+- **Prova de arte** (`?cena=arte`): os sprites aprovados sobre o solo real, sem simulação e sem
+  raiz, para julgar escala, paleta, luz e movimento. Em cima, os estados parados; no meio, o ciclo
+  de vida do Bacillus, a microcolônia e uma hifa crescendo, em laço de 14 s; embaixo, o Miguelito
+  e a minhoca montada das peças, que ondula coluna a coluna.
 
 ## Cena comparativa (`?cena=eps`)
 
