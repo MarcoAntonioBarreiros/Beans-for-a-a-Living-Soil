@@ -1,0 +1,119 @@
+import { P } from './params.js';
+import { generate } from './gen.js';
+import { Biology } from './bio.js';
+
+const sum = array => array.reduce((a, b) => a + b, 0);
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+export class World {
+  constructor(seed = 1, options = {}) {
+    this.seed = seed | 0;
+    this.width = options.width ?? P.WORLD_W;
+    this.pageH = options.pageH ?? P.PAGE_H;
+    this.height = this.pageH * (options.pages ?? P.HOT_PAGES);
+    this.aw = options.aw ?? P.ACTIVE_W;
+    this.ah = options.ah ?? P.ACTIVE_H;
+    this.chunk = options.chunk ?? P.CHUNK;
+    this.generator = options.generator ?? generate;
+    this.sleep = options.sleep ?? true;
+    this.tick = this.top = this.ax = this.ay = 0;
+    this.fx = this.width >> 1;
+    this.fy = P.SURFACE;
+    const size = this.width * this.height;
+    this.mat = new Uint8Array(size);
+    this.flags = new Uint8Array(size);
+    this.wat = new Uint8Array(size);
+    this.bio = new Biology(size);
+    this.cols = this.width / this.chunk;
+    this.quiet = new Uint8Array(this.cols * this.height / this.chunk);
+    this.cold = new Map();
+    this.visited = new Set();
+    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0 };
+    this.lastGenerated = -1;
+    this.dormantWater = 0;
+    for (let y = 0; y < this.height; y += this.pageH) this.loadPage(y / this.pageH, y * this.width);
+    this.place(this.fx, this.fy, true);
+  }
+  index(x, y) { return (y - this.top) * this.width + x; }
+  inside(x, y) { return x >= this.ax && x < this.ax + this.aw && y >= this.ay && y < this.ay + this.ah; }
+  chunkAt(x, y) { return Math.floor((y - this.top) / this.chunk) * this.cols + Math.floor(x / this.chunk); }
+  awake(c) { return !this.sleep || this.quiet[c] < P.SLEEP_TICKS; }
+  touch(x, y) {
+    const s = this.chunk;
+    const left = Math.max(0, Math.floor((x - 1) / s));
+    const right = Math.min(this.cols - 1, Math.floor((x + 1) / s));
+    const first = Math.max(0, Math.floor((y - this.top - 1) / s));
+    const last = Math.min(this.height / s - 1, Math.floor((y - this.top + 1) / s));
+    for (let row = first; row <= last; row++)
+      for (let col = left; col <= right; col++) this.quiet[row * this.cols + col] = 0;
+  }
+  congelar(page, offset) {
+    const end = offset + this.pageH * this.width;
+    const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
+    this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
+      wat, bio, tiqueCongelada: this.tick, agua: sum(wat), biomassa: sum(bio.intensity) });
+  }
+  descongelar(page, offset) {
+    const data = this.cold.get(page);
+    for (const key of ['mat', 'wat', 'flags']) this[key].set(data[key], offset);
+    this.bio.restore(offset, data.bio);
+    this.cold.delete(page);
+  }
+  loadPage(page, offset) {
+    if (this.cold.has(page)) return this.descongelar(page, offset);
+    const total = this.generator(this.seed, this.width, page * this.pageH, this.pageH, this.mat, this.wat, offset);
+    if (page > this.lastGenerated) {
+      this.ledger.gerada += total;
+      this.lastGenerated = page;
+    } else this.dormantWater -= total;
+  }
+  slide(dir) {
+    const n = this.pageH * this.width, size = this.mat.length;
+    const down = dir === 1, outgoing = down ? 0 : size - n;
+    const page = (this.top + outgoing / this.width) / this.pageH;
+    if (this.visited.has(page)) this.congelar(page, outgoing);
+    else this.dormantWater += sum(this.wat.subarray(outgoing, outgoing + n));
+    const target = down ? 0 : n, start = down ? n : 0, end = down ? size : size - n;
+    const blank = down ? size - n : 0;
+    for (const layer of [this.mat, this.flags, this.wat]) {
+      layer.copyWithin(target, start, end);
+      layer.fill(0, blank, blank + n);
+    }
+    this.bio.shift(target, start, end, blank, n);
+    const cells = this.chunk * this.chunk;
+    this.quiet.copyWithin(target / cells, start / cells, end / cells);
+    this.quiet.fill(0, blank / cells, (blank + n) / cells);
+    this.top += dir * this.pageH;
+    this.loadPage((this.top + blank / this.width) / this.pageH, blank);
+  }
+  place(x, y, initial = false) {
+    this.fx = x; this.fy = y;
+    const s = this.chunk, left = this.ax, top = this.ay;
+    const align = n => Math.floor(n / s) * s;
+    if (initial || Math.abs(x - (left + (this.aw >> 1))) >= s)
+      this.ax = clamp(align(x - (this.aw >> 1)), 0, this.width - this.aw);
+    const above = Math.floor(this.ah / 3);
+    if (initial || Math.abs(y - (top + above)) >= s)
+      this.ay = Math.max(0, align(y - above));
+    if (!initial && left === this.ax && top === this.ay) return;
+    while (this.ay < this.top) this.slide(-1);
+    while (this.ay + this.ah > this.top + this.height) this.slide(1);
+    for (let cy = this.ay; cy < this.ay + this.ah; cy += s) {
+      this.visited.add(Math.floor(cy / this.pageH));
+      for (let cx = this.ax; cx < this.ax + this.aw; cx += s)
+        if (initial || cx < left || cx >= left + this.aw || cy < top || cy >= top + this.ah)
+          this.quiet[this.chunkAt(cx, cy)] = 0;
+    }
+  }
+  account() {
+    for (let y = this.ay; y < this.ay + this.ah; y += this.chunk) {
+      const first = this.chunkAt(this.ax, y);
+      for (let c = first; c < first + this.aw / this.chunk; c++)
+        if (this.quiet[c] < P.SLEEP_TICKS) this.quiet[c]++;
+    }
+  }
+  totalWater() {
+    let total = this.dormantWater + sum(this.wat);
+    for (const page of this.cold.values()) total += page.agua;
+    return total;
+  }
+}
