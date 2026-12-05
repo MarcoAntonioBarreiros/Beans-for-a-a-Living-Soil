@@ -95,6 +95,11 @@ Marco. Detalhes em `arquitetura.md`.
 - O E1a será implementado por um agente de código a partir de `handoff-codex.md`.
 - Fluxo: branch por etapa; merge na `main` só com autorização do Marco.
 
+## 2026-12-05 — Medição dos efeitos do E1a
+
+- Marco confirmou a sequência do handoff. Os efeitos entram no passo 10. No passo 11, com o
+  painel disponível, cada efeito é medido na mesma cena antes e depois de ser ligado.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
