@@ -1,0 +1,8 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:14px system-ui,sans-serif;color:#f6ecd7;background:#231d18}
+body{margin:0;overflow:hidden}
+main{position:fixed;inset:0;overflow:hidden}
+canvas{display:block;image-rendering:pixelated;touch-action:none}
+#diagnostico,.girar{position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:2rem;background:#231d18}
+#diagnostico:empty,.girar{display:none}
+@media(orientation:portrait){.girar{display:grid;z-index:10}}

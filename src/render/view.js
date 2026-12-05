@@ -1,0 +1,47 @@
+export class View {
+  constructor(canvas, w, limit) {
+    this.canvas=canvas; this.world=w; this.limit=limit;
+    this.x=this.y=0; this.follow=true;
+    this.pixels=new Uint8Array(w.aw*w.ah*4);
+    const host=canvas.parentElement;
+    const resize=entry=>{
+      const dpr=window.devicePixelRatio || 1;
+      const box=entry?.devicePixelContentBoxSize?.[0];
+      const pw=box?.inlineSize ?? Math.round(host.clientWidth*dpr);
+      const ph=box?.blockSize ?? Math.round(host.clientHeight*dpr);
+      canvas.width=Math.max(1,Math.min(limit,pw));
+      canvas.height=Math.max(1,Math.min(limit,ph));
+      canvas.style.width=canvas.width/dpr+'px';
+      canvas.style.height=canvas.height/dpr+'px';
+      this.scale=Math.max(1,Math.floor(canvas.height/190),Math.ceil(canvas.width/w.aw),Math.ceil(canvas.height/w.ah));
+      this.width=Math.ceil(canvas.width/this.scale); this.height=Math.ceil(canvas.height/this.scale);
+      this.position();
+    };
+    resize();
+    this.observer=new ResizeObserver(entries=>resize(entries[0]));
+    try { this.observer.observe(host,{box:'device-pixel-content-box'}); }
+    catch { this.observer.observe(host); }
+    window.addEventListener('resize',()=>resize());
+  }
+  position() {
+    const w=this.world;
+    if(this.follow) {
+      this.x=w.fx-(this.width>>1);
+      this.y=w.fy-Math.floor(this.height/3);
+    }
+    this.x=Math.max(w.ax,Math.min(w.ax+w.aw-this.width,this.x));
+    this.y=Math.max(w.ay,Math.min(w.ay+w.ah-this.height,this.y));
+  }
+  snapshot() {
+    this.position();
+    const w=this.world, data=this.pixels;
+    let p=0;
+    for(let y=this.y;y<this.y+this.height;y++){
+      let i=w.index(this.x,y);
+      for(let x=0;x<this.width;x++,i++){
+        data[p++]=w.mat[i]; data[p++]=w.wat[i];
+        data[p++]=w.bio.organismo(i); data[p++]=w.bio.intensidade(i);
+      }
+    }
+  }
+}
