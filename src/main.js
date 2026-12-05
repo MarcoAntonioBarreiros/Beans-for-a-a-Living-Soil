@@ -12,12 +12,14 @@ function start() {
   const renderer=new Renderer(canvas,w), view=new View(canvas,w,renderer.limit);
   const sim=new Simulation(w), clock=new Clock(()=>sim.step());
   controls(view,sim,clock,P);
+  const bloom=document.querySelector('#bloom');
+  bloom.onchange=()=>{renderer.bloom=bloom.checked;};
   let previous;
   function frame(now) {
     const us=Math.round(now*1000);
     if(previous!==undefined && canvas.width>=canvas.height) clock.advance(us-previous);
     previous=us;
-    view.snapshot(); renderer.draw(view);
+    view.snapshot(sim.root); renderer.draw(view);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

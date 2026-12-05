@@ -1,3 +1,5 @@
+import { snapshot } from '../sim/snapshot.js';
+
 export class View {
   constructor(canvas, w, limit) {
     this.canvas=canvas; this.world=w; this.limit=limit;
@@ -32,16 +34,8 @@ export class View {
     this.x=Math.max(w.ax,Math.min(w.ax+w.aw-this.width,this.x));
     this.y=Math.max(w.ay,Math.min(w.ay+w.ah-this.height,this.y));
   }
-  snapshot() {
+  snapshot(root) {
     this.position();
-    const w=this.world, data=this.pixels;
-    let p=0;
-    for(let y=this.y;y<this.y+this.height;y++){
-      let i=w.index(this.x,y);
-      for(let x=0;x<this.width;x++,i++){
-        data[p++]=w.mat[i]; data[p++]=w.wat[i];
-        data[p++]=w.bio.organismo(i); data[p++]=w.bio.intensidade(i);
-      }
-    }
+    snapshot(this.world,root,this.x,this.y,this.width,this.height,this.pixels);
   }
 }
