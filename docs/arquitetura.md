@@ -51,10 +51,11 @@ biológica. São **camadas independentes**; nenhuma substitui a outra.
 | Camada | Array | Conteúdo |
 |---|---|---|
 | Física | `mat` Uint8 | id do material |
-| Física | `flags` Uint8 | bit 0: carimbo de paridade do tique (anti-atualização dupla); demais bits livres |
+| Física | `flags` Uint8 | bit 0: carimbo de paridade do tique (anti-atualização dupla); bit 1: movida neste tique; bits 2–7: falta de apoio do agregado (`e1c-biologia.md`) |
 | Ambiental | `wat` Uint8 | unidades de água da célula (§7) |
 | Biológica | `bioOrg` Uint8 | organismo dominante (0 = nenhum) |
 | Biológica | `bioInt` Uint8 | intensidade/biomassa simplificada |
+| Biológica | `bioEps` Uint8 | EPS deixado pela colônia no grão; persiste sem ela |
 
 Agentes ficam fora da grade, em estruturas próprias: grafo radicular (§8); mais tarde, Miguelito e
 organismos móveis. Um agente pode ter "pegada" na grade (a raiz ocupa células `RAIZ`), mas sua
@@ -115,11 +116,11 @@ guardam dados.
 
 ### 4.4 Memória
 
-- Custo: 5 bytes por célula → ~1,3 MB por página; janela quente ~5,2 MB.
+- Custo: 6 bytes por célula → ~1,6 MB por página; janela quente ~6,3 MB.
 - Toda página que já esteve na região ativa conta como **modificada** (a própria simulação a altera)
   e é mantida no armazém frio: **nenhuma modificação se perde**. Páginas geradas e nunca simuladas
   são descartadas ao sair e regeneradas pela semente.
-- A memória cresce ~5 MB a cada 1.000 linhas de profundidade visitadas. Para a profundidade prevista
+- A memória cresce ~6 MB a cada 1.000 linhas de profundidade visitadas. Para a profundidade prevista
   de uma partida isso é pequeno; o painel mostra o número de páginas frias e a memória estimada.
 - Limite previsto: ao passar de `COLD_PAGES_MAX`, páginas frias mais antigas são compactadas. A
   interface (`congelar(página)` / `descongelar(página)`) existe desde o E1a e, nele, apenas copia.
@@ -234,7 +235,8 @@ O modelo é qualitativo: preserva a direção dos fenômenos, não valores hidro
 ## 9. Camada biológica
 
 - Representação do E1: **um organismo dominante por célula** (`bioOrg`) e sua intensidade (`bioInt`).
-- Todo acesso passa por `bio.js` (`organismo(i)`, `intensidade(i)`, `definir(i, org, int)`); nenhum
+- Todo acesso passa por `bio.js` (`organismo(i)`, `intensidade(i)`, `eps(i)`, `definir(i, org, int)`,
+  `definirEps(i, eps)`); nenhum
   outro módulo lê os arrays diretamente, exceto o empacotamento para o render.
 - **Não é limitação permanente**: no futuro, hifas, bactérias e outros organismos poderão coexistir
   na mesma célula (por exemplo, um canal de intensidade por guilda). Como o acesso é encapsulado,

@@ -4,7 +4,7 @@ import { controls } from './input/pointer.js';
 import { Simulation,Clock } from './sim/step.js';
 import { View } from './render/view.js';
 import { Renderer } from './render/gl.js';
-import { setupBenchmark } from './sim/bench.js';
+import { setupBenchmark,setupScene,sceneBlocks } from './sim/bench.js';
 import { Panel } from './ui/panel.js';
 
 function start() {
@@ -15,6 +15,12 @@ function start() {
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
   const sim=new Simulation(w,bench!=='B1');
   setupBenchmark(sim,bench);
+  setupScene(sim,query.get('cena'));
+  if(query.get('cena')==='eps') {
+    // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
+    const blocks=sceneBlocks(w), span=blocks.controle.x1-blocks.inoculado.x0+1;
+    view.follow=false;view.x=blocks.inoculado.x0-Math.max(0,(view.width-span)>>1);view.y=0;view.position();
+  }
   let panel;
   const clock=new Clock(()=>{
     if(!panel){sim.step();return;}

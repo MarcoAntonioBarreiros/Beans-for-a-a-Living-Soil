@@ -12,7 +12,7 @@ export class Physics {
     const j = i + dx + dy*w.width, target = w.mat[j], m = w.mat[i];
     const floating = m === M.ORGANICA && dy < 0;
     if (floating ? target !== M.AGUA : target !== M.AR &&
-        !(target === M.AGUA && (m === M.AREIA || m === M.ARGILA))) return false;
+        !(target === M.AGUA && (m === M.AREIA || m === M.ARGILA || m === M.AGREGADO))) return false;
     if (w.flags[j] & 2) return false;
     // Afundar em água tem resistência: o grão desce devagar e a água não sobe em jato.
     if (target === M.AGUA && !floating && period < P.SINK_PERIOD) period = P.SINK_PERIOD;
@@ -33,9 +33,37 @@ export class Physics {
     w.touch(x,y); w.touch(nx,ny);
     return true;
   }
+  // Falta de apoio vinda de um vizinho lateral: agregado passa a sua mais um; qualquer outro
+  // sólido em repouso segura a um passo (o agregado está colado no solo ao lado); poro, água e
+  // lama não seguram.
+  lean(w,j) {
+    const m = w.mat[j];
+    if (m === M.AGREGADO) return (w.flags[j] >> 2) + 1;
+    if (m === M.AR || m === M.AGUA || (m === M.ARGILA && w.wat[j] >= P.MUD_WATER)) return P.SUPPORT_SPAN;
+    return 1;
+  }
+  // Coesão: o agregado fica no lugar enquanto tem apoio. Os bits altos de `flags` guardam a
+  // falta de apoio: 0 = assentado; cresce 1 a cada célula de distância do apoio; em
+  // SUPPORT_SPAN ele se solta e cai até pousar. Quem está caindo não cola nas paredes.
+  bound(w,x,y,i) {
+    const flags = w.flags[i], old = flags >> 2, span = P.SUPPORT_SPAN;
+    let need = 0;
+    if (w.inside(x,y+1)) {
+      const below = w.mat[i+w.width];
+      need = below === M.AGREGADO ? w.flags[i+w.width] >> 2 : below === M.AR || below === M.AGUA ? span : 0;
+      if (need && old < span) {
+        need = Math.min(need, w.inside(x-1,y) ? this.lean(w,i-1) : 1, w.inside(x+1,y) ? this.lean(w,i+1) : 1);
+      }
+      if (need > span) need = span;
+    }
+    if (need !== old) { w.flags[i] = (flags & 3) | (need << 2); w.touch(x,y); }
+    if (need >= span) this.move(w,x,y,i,0,1,1);
+  }
   cell(w,x,y,i) {
     const m = w.mat[i];
-    if (m < M.AREIA || m > M.AGUA || (w.flags[i] & 3) === (2 | (w.tick & 1))) return;
+    if ((w.flags[i] & 3) === (2 | (w.tick & 1))) return;
+    if (m === M.AGREGADO) { this.bound(w,x,y,i); return; }
+    if (m < M.AREIA || m > M.AGUA) return;
     if (m === M.ARGILA && w.wat[i] < P.MUD_WATER) return;
     const period = m === M.ARGILA ? P.MUD_PERIOD : m === M.ORGANICA ? P.ORGANIC_PERIOD : 1;
     if (m === M.ORGANICA && this.move(w,x,y,i,0,-1,1)) return;

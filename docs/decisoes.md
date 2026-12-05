@@ -194,6 +194,32 @@ emitia até três pontas novas e engrossava por cima.
   eixo até o jogador cavar ou regar. É o papel de obstáculo que o briefing dá à pedra.
 - **Mantido**: material posto com o pincel entra com zero de água.
 
+## 2026-12-05 — Etapa E1c: integração biológica antecipada
+
+O Marco pediu a revisão do planejamento biológico: mancha colorida não serve como representação
+final, e ele quer bactérias e fungos como organismos com forma, em grande número, com dinâmica de
+crescimento, fisiologia e população. Análise feita sobre o código; ele e o GPT aprovaram a E1c com
+duas ressalvas, que definiram a ordem. Escopo e regras em `e1c-biologia.md`.
+
+- **Substitui** "E1 dividido em E1a e E1b" quanto à ordem (entra a E1c) e a decisão da trilha A1
+  "micróbios são colônias na grade, não sprites": passam a ser unidades de população com sprite.
+- **Ordem da E1c**: (1) EPS e coesão com apoio, com a cena comparativa; (2) teste de densidade e
+  sobreposição das unidades no motor, antes de gerar todos os estados do Bacillus; (3) unidades de
+  população com sprite; (4) minhoca; (5) fungo. Motivo da ordem: a sustentação é o problema técnico
+  que mais muda o jogo e precisava ser testada antes de se presumir torrões e galerias estáveis.
+- **Passo 1 feito nesta data**: camada de EPS por célula; areia com EPS suficiente é agregado e,
+  perdendo o EPS, volta a areia; o agregado só fica no lugar com apoio (antes ficava suspenso no
+  ar); a colônia também cresce no solo a até 2 células de matéria orgânica (antes só junto a raiz
+  jovem ou na própria matéria orgânica, e inocular areia não fazia nada); cena `?cena=eps`.
+- **Medido na cena (semente 1)**: no bloco inoculado o teto do túnel se acomoda em arco e 83
+  células ficam abertas; no controle sobram 0 e a superfície afunda. Média de 4,3 ms por tique no
+  Node. Aos 60 s o bloco inoculado guardava menos da água da rega que o controle (117.957 contra
+  142.932 unidades): o agregado recebe água mais devagar que a areia.
+- **Provisório**: a colônia aparece em pontos esverdeados, sem brilho, até as unidades com sprite.
+- **Em aberto na E1c**: a colônia se espalha sem gastar o substrato, então um inóculo acaba
+  tomando toda a matéria orgânica ligada; falta consumo de substrato. Falta decidir se o agregado
+  deve receber água mais rápido ou mais devagar que a areia.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

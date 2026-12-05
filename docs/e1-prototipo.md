@@ -39,7 +39,7 @@ Valores iniciais; ficam em `params.js`.
 | 5 | `PEDRA` | 0 | estática, impenetrável |
 | 6 | `COMPACTADO` | 30 | estático; raiz não entra; pode ser cavado pela ferramenta |
 | 7 | `RAIZ` | 40 | estática; pegada do grafo radicular |
-| 8 | `AGREGADO` | 120 | areia estabilizada: não cai, retém mais água e a perde mais devagar |
+| 8 | `AGREGADO` | 120 | areia colada por EPS: fica no lugar enquanto tem apoio e cai como torrão sem ele; retém mais água e a perde mais devagar (regras em `e1c-biologia.md`) |
 
 Condutividade para difusão: alta em areia, média em orgânica e agregado, baixa em argila, quase nula
 em compactado.
@@ -77,7 +77,8 @@ Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
 
 ### Colônia piloto (Bacillus produtor de EPS)
 
-Representação em `arquitetura.md` §9. Regras do E1a:
+Representação em `arquitetura.md` §9. Regras do E1a (substrato, EPS e agregação foram revistos
+na E1c; vale `e1c-biologia.md`):
 
 - Inoculada pela ferramenta sobre `RAIZ`, sobre solo encostado em raiz ou sobre `ORGANICA`.
 - Cresce onde há substrato e umidade: teto de intensidade alto junto a raiz jovem (onde há

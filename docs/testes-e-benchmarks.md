@@ -57,6 +57,11 @@ para inspecionar o movimento. Em T7, duas caixas de areia com umidade inicial 7/
 a mesma escavação. Na caixa inoculada o agregado sustenta o vão; na outra a areia desaba. Um
 segundo cenário confere que a raiz lê a mesma água do mesmo jeito na areia e no agregado.
 
+Cena comparativa da E1c: `http://localhost:8000/?cena=eps&seed=1`. Dois blocos iguais de areia
+úmida com matéria orgânica, um de cada lado da raiz; só o da esquerda é inoculado. Aos 10 s os dois
+recebem o mesmo túnel e, aos 14 s, a mesma água. O teste automático confere que o túnel do bloco
+inoculado fica aberto e o do controle desaba.
+
 ## 3. Metas iniciais
 
 | Aparelho | Meta |

@@ -55,10 +55,12 @@ void main(){
     }
     if(enabled(32))base*=.65+.35*exp(-max(0.,depth)/275.);
   }
-  if((bio&1)!=0)base=mix(base,vec3(.52,.58,.28),.53*data.a);
+  // Provisório até as unidades com sprite: a colônia aparece em pontos, mais densos quanto
+  // maior a biomassa, e não como mancha.
+  bool speck=(bio&1)!=0 && grain(world+ivec2(17,31))<.06+.34*data.a;
+  if(speck)base=mix(base,vec3(.52,.58,.28),.7);
   vec3 glow=vec3(0.);
   if(enabled(64)){
-    if((bio&2)!=0)glow+=vec3(.20,.31,.095)*data.a;
     if((bio&4)!=0)glow+=vec3(.95,.71,.29);
   }
   color=vec4(min(vec3(1.),base+glow*.55),1.);

@@ -5,14 +5,18 @@ import { Root } from '../src/sim/root.js';
 import { Colony,inoculate } from '../src/sim/bio.js';
 import { P,M } from '../src/sim/params.js';
 import { Simulation } from '../src/sim/step.js';
-import { balance } from '../src/sim/water.js';
+import { World } from '../src/sim/world.js';
+import { Physics } from '../src/sim/materials.js';
+import { setupScene,sceneBlocks } from '../src/sim/bench.js';
+import { balance,paint } from '../src/sim/water.js';
 test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde biomassa no seco',()=>{
   const w=box();w.mat.fill(M.PEDRA);
   const root=new Root(w,10,10), colony=new Colony(w);
   const base=w.index(10,10);w.wat[base]=30;
   const sand=put(w,10,11,M.AREIA,20),organic=put(w,11,10,M.ORGANICA,80);
-  const control=put(w,11,12,M.AREIA,20);
-  inoculate(w,root,10,10);inoculate(w,root,11,12);
+  // Controle longe da raiz e fora do alcance da matéria orgânica: ali o inóculo não pega.
+  const control=put(w,14,14,M.AREIA,20);
+  inoculate(w,root,10,10);inoculate(w,root,14,14);
   assert.equal(w.bio.organismo(control),0);
   const water=w.totalWater();
   const run=n=>{for(let t=0;t<n;t++){w.tick++;colony.run(w,root);w.account();}};
@@ -54,4 +58,38 @@ test('T7 — a raiz lê a mesma água do mesmo jeito na areia e no agregado',()=
   assert.equal(depth(M.AGREGADO,10),depth(M.AREIA,10));
   // Seca de verdade continua parando a raiz nos dois.
   assert.equal(depth(M.AGREGADO,6),1);assert.equal(depth(M.AREIA,6),1);
+});
+test('T7 — o EPS acompanha o grão que cai e some com a ferramenta',()=>{
+  const w=box();w.mat.fill(M.PEDRA);
+  const grain=put(w,8,8,M.AREIA,30);put(w,8,9,M.AR);
+  w.bio.definirEps(grain,77);w.tick=1;new Physics(w).run(w);
+  assert.equal(w.bio.eps(w.index(8,9)),77);assert.equal(w.bio.eps(grain),0);
+  paint(w,'CAVAR',8,9);assert.equal(w.bio.eps(w.index(8,9)),0);
+});
+
+test('T7 — sem matéria orgânica nem raiz o inóculo não pega; com ela, cola a areia úmida',()=>{
+  const agg=organic=>{
+    const w=box();
+    for(let y=1;y<23;y++)for(let x=1;x<23;x++)put(w,x,y,y<4?M.AR:M.AREIA,y<4?0:40);
+    if(organic)for(let y=10;y<=16;y+=3)for(let x=8;x<=16;x+=4)put(w,x,y,M.ORGANICA,150);
+    const sim=new Simulation(w,false),start=balance(w);
+    sim.actions.enqueue({tique:1,ferramenta:'INOCULAR',x:12,y:13,raio:5});
+    for(let t=1;t<=200;t++){sim.step();assert.equal(balance(w),start);}
+    return w.mat.filter(m=>m===M.AGREGADO).length;
+  };
+  assert.equal(agg(false),0);assert.ok(agg(true)>30);
+});
+
+test('E1c — na cena comparativa o túnel do bloco inoculado fica aberto e o do controle desaba',()=>{
+  const w=new World(1),sim=new Simulation(w);
+  setupScene(sim,'eps');
+  for(let t=1;t<=P.SCENE_DIG_TICK+60;t++)sim.step();
+  assert.equal(balance(w),0);
+  const open=b=>{
+    let n=0;const dig=b.y0+P.SCENE_DIG_DEPTH;
+    for(let y=dig-P.BRUSH_RADIUS;y<=dig+P.BRUSH_RADIUS;y++)for(let x=b.x0;x<=b.x1;x++)if(w.mat[w.index(x,y)]===M.AR)n++;
+    return n;
+  };
+  const blocks=sceneBlocks(w);
+  assert.ok(open(blocks.inoculado)>40);assert.ok(open(blocks.controle)<10);
 });

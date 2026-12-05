@@ -12,7 +12,7 @@ function digest(sim) {
   for(let y=w.ay;y<w.ay+w.ah;y++) {
     const i=w.index(w.ax,y);
     for(const layer of [w.mat,w.flags,w.wat]) hash.update(layer.subarray(i,i+w.aw));
-    const bio=w.bio.freeze(i,i+w.aw);hash.update(bio.org);hash.update(bio.intensity);
+    const bio=w.bio.freeze(i,i+w.aw);hash.update(bio.org);hash.update(bio.intensity);hash.update(bio.eps);
   }
   const root=sim.root;
   hash.update(JSON.stringify([w.seed,w.tick,w.ax,w.ay,w.fx,w.fy,w.ledger,

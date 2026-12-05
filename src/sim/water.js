@@ -18,7 +18,7 @@ export function paint(w,tool,x,y) {
   w.ledger.removida+=w.wat[i];
   w.wat[i]=m===M.AGUA ? P.W_AGUA : 0;
   w.ledger.adicionada+=w.wat[i];
-  w.bio.definir(i,0,0); w.flags[i]=0;
+  w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0;
   transform(w,x,y,m);
 }
 

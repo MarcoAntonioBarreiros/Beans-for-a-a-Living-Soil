@@ -150,9 +150,10 @@ Regras:
 |---|---|---|
 | **E1a** | Núcleo do sandbox: mundo, materiais, água, raiz autônoma, colônia piloto, ferramentas, render WebGL 2 com direção visual inicial, painel, testes da simulação | Testes passam, medições feitas, e o Marco aprova a simulação **e** o potencial visual |
 | **E1b** | Robustez: presets, restauração de contexto, percentis, estresse prolongado | Estável nos aparelhos medidos |
+| **E1c** | Integração biológica antecipada: EPS e coesão do solo, cena comparativa, micróbios como unidades de população com sprite, minhoca, fungo (`e1c-biologia.md`) | Tirar o organismo muda o comportamento do solo, e observar e interferir nisso é interessante |
 | E2 | Miguelito na simulação, custo de carbono, câmera | É divertido guiar o Miguelito à frente da raiz |
 | E3 | Horizontes e perigos: pé-de-grade, alumínio e gesso, frente de secagem, chuva; processos da planta fora da região ativa | A descida tem tensão e decisões |
-| E4 | Organismos e patógenos, supressividade | Reações em cadeia legíveis |
+| E4 | Elenco completo de organismos e patógenos, supressividade, sobre o sistema da E1c | Reações em cadeia legíveis |
 | E5 | Parte aérea, fenologia, colheita, pontuação, palhada | Partida completa |
 | E6 | Pixel art final, áudio, didática, PWA | Teste em escola |
 | E7 | Google Play | — |
