@@ -1,4 +1,7 @@
 export const P = Object.freeze({
+  ROOT_DRY: 32, ROOT_RETRY: 9, ROOT_FAST: 2, ROOT_DELAY: 10, CLAY_DELAY: 3,
+  ROOT_NOISE: 1150, BRANCH_SCALE: 4096, BRANCH_BASE: 10, BRANCH_ORGANIC: 65,
+  DIR_DOWN: 6, DIR_DIAGONAL: 4, DIR_SIDE: 3, LATERAL_WEIGHT: 3,
   BRUSH_RADIUS: 3, BRUSH_MAX: 12,
   EVAP_DEPTH: 12, EVAP_PERIOD: 45, DIFFUSION_DIVISOR: 12, DOWN_BIAS: 2,
   WET_SAND: 27, MUD_WATER: 126, WET_SLIDE_PERIOD: 4, MUD_PERIOD: 7, ORGANIC_PERIOD: 3,
@@ -15,3 +18,4 @@ export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 
 export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120);
 export const INTAKE = Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8);
 export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8);

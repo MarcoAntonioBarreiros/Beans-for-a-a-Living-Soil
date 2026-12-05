@@ -2,6 +2,7 @@ import { P } from './params.js';
 import { Actions } from './actions.js';
 import { Physics } from './materials.js';
 import { Water, paint } from './water.js';
+import { Root } from './root.js';
 
 export class Simulation {
   constructor(world) {
@@ -10,6 +11,7 @@ export class Simulation {
     this.physics = new Physics(world);
     this.water = new Water(world);
     this.paint = paint;
+    this.root = new Root(world);
   }
   step() {
     const w = this.world;
@@ -18,6 +20,7 @@ export class Simulation {
     w.place(w.fx, w.fy);
     this.physics.run(w);
     this.water.run(w);
+    this.root.run(w);
     w.account();
   }
 }
