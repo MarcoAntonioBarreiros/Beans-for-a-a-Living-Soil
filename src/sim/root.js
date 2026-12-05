@@ -4,8 +4,8 @@ import { transform } from './water.js';
 
 export const INTERNAL=0, ACTIVE=1, PAUSED=2;
 const offsets=[[0,1],[-1,1],[1,1],[-1,0],[1,0]];
-// Engrossamento: um lado, o outro, e por cima nos trechos horizontais.
-const girth=[[1,0],[-1,0],[0,-1]];
+// Engrossamento: um lado, depois o outro.
+const girth=[[1,0],[-1,0]];
 const NOWHERE={x:-1,y:-1};
 
 function humidity(w,x,y) {
@@ -60,16 +60,24 @@ export class Root {
     const spent=Math.floor(P.LATERAL_WEIGHT*this.comprimento[id]/this.alvo[id]);
     return P.DIR_DIAGONAL+Math.max(0,P.LATERAL_WEIGHT-spent);
   }
+  // Há barreira física embaixo do nó: pedra, compactado, o limite da região ou raiz demais
+  // para atravessar. Solo seco não é barreira.
+  barred(w,id) {
+    let x=this.x[id], y=this.y[id]+1;
+    for(let hop=0;hop<P.ROOT_CROSS && w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ;hop++) y++;
+    return !w.inside(x,y) || !PERMEABILITY[w.mat[w.index(x,y)]];
+  }
   // Com `exclude`, escolhe a primeira célula de um ramo novo: só abaixo ou nas diagonais, e
-  // nunca embaixo da raiz principal. Só o eixo principal corre de lado sobre uma barreira; o
-  // ramo lateral pausa. Raízes se cruzam: a ponta atravessa até ROOT_CROSS células de raiz.
+  // nunca embaixo da raiz principal. Só o eixo principal corre de lado, e só sobre barreira
+  // física; diante de solo seco ele pausa. O ramo lateral sempre pausa. Raízes se cruzam: a
+  // ponta atravessa até ROOT_CROSS células de raiz.
   best(w,id,exclude=null) {
     const x=this.x[id],y=this.y[id], branch=exclude!==null;
     let best=null, score=-1;
     let openBelow=false;
     for(let k=0;k<offsets.length;k++) {
       const [dx,dy]=offsets[k];
-      if(!dy && (openBelow || branch || this.ordem[id])) break;
+      if(!dy && (openBelow || branch || this.ordem[id] || !this.barred(w,id))) break;
       if(branch && !dx && !this.ordem[id]) continue;
       let nx=x+dx, ny=y+dy;
       for(let hop=0;hop<P.ROOT_CROSS && w.inside(nx,ny) && w.mat[w.index(nx,ny)]===M.RAIZ;hop++) {
@@ -119,15 +127,19 @@ export class Root {
       }
     }
   }
-  // Sem avanço do eixo principal por ROOT_REROUTE tiques, um ápice novo de ordem 0 nasce do nó
-  // do eixo mais próximo da ponta que ainda tenha saída. A ponta parada continua viva.
+  // Eixo principal parado em barreira por ROOT_REROUTE tiques: um ápice novo de ordem 0 nasce do
+  // nó do eixo mais próximo da ponta que ainda tenha saída. A ponta parada continua viva.
   reroute(w) {
     if(w.tick-this.avanco<P.ROOT_REROUTE) return;
     this.avanco=w.tick;
-    let waiting=0;
+    // Só vale para ponta parada em barreira: ponta nova diante de solo seco pararia igual.
+    let waiting=0, barred=false;
     for(const id of this.tips)
-      if(!this.ordem[id] && this.estado[id]===PAUSED && w.inside(this.x[id],this.y[id])) waiting++;
-    if(waiting>=P.ROOT_LEADERS) return;
+      if(!this.ordem[id] && this.estado[id]===PAUSED && w.inside(this.x[id],this.y[id])) {
+        waiting++;
+        if(this.barred(w,id)) barred=true;
+      }
+    if(!barred || waiting>=P.ROOT_LEADERS) return;
     for(let k=this.eixo.length-1,n=0;k>=0 && n<P.ROOT_REROUTE_SPAN;k--,n++) {
       const id=this.eixo[k];
       if(this.estado[id]!==INTERNAL || !w.inside(this.x[id],this.y[id])) continue;

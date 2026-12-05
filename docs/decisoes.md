@@ -177,6 +177,23 @@ geométricas demais. Diagnóstico feito no Node com a simulação sem navegador;
   e pela água que ele guarda quando a água passa. O ciclo "seca → colônia → raiz avança" inteiro
   depende da frente de secagem (E3).
 
+## 2026-12-05 — Parada sem monte e ramificação de base menor
+
+O Marco viu o eixo principal virar um monte claro, parecido com areia acumulada, e achou a
+ramificação excessiva. Reproduzido no Node: o eixo parado diante de solo seco corria de lado,
+emitia até três pontas novas e engrossava por cima.
+
+- O eixo só corre de lado, e só emite ponta nova de trás, quando o que está embaixo é barreira
+  física (`PEDRA`, `COMPACTADO`, raiz demais para atravessar). Diante de solo seco ele pausa e
+  retoma quando a água chega.
+- O engrossamento por cima dos trechos horizontais saiu; ficou só o lateral.
+- Chance de ramificação pela metade (`BRANCH_SCALE` 1024 → 2048). Motivo: deixar espaço para o
+  *Azospirillum* aumentar as laterais nas etapas seguintes. Em quatro sementes, aos 60 s, a média
+  caiu de 91 para 51 segmentos.
+- **Mantido de propósito**: a raiz não sobe, então a concavidade de uma pedra grande prende o
+  eixo até o jogador cavar ou regar. É o papel de obstáculo que o briefing dá à pedra.
+- **Mantido**: material posto com o pincel entra com zero de água.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

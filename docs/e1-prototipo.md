@@ -57,7 +57,7 @@ Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
   capacidade) e alonga com a ordem do ramo. A água disponível é `wat` sobre a referência do
   material (`AVAIL`): igual à capacidade, exceto no agregado, que usa a referência da areia.
 - Destinos candidatos: abaixo e as duas diagonais de baixo (tendência gravitrópica); os lados entram
-  quando abaixo está bloqueado, e só para o eixo principal. Pontuação = peso da direção ×
+  quando abaixo há barreira física (não solo seco), e só para o eixo principal. Pontuação = peso da direção ×
   permeabilidade do material × umidade local + ruído por hash.
 - Rumo: o eixo principal desce e serpenteia de leve. Cada ramo lateral guarda o seu lado, sai em
   diagonal e perde o desvio ao longo do comprimento, até descer.
@@ -65,8 +65,9 @@ Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
   `AGREGADO`, `ARGILA` (mais lenta). Bloqueiam: `COMPACTADO` e `PEDRA`. Raízes se cruzam: a ponta
   atravessa até `ROOT_CROSS` células de `RAIZ` e sai do outro lado.
 - Solo seco abaixo de um limiar, ou nenhum destino possível: o ápice **pausa** e é reavaliado
-  periodicamente. Se o eixo principal fica parado, um ápice novo de ordem 0 nasce do nó do eixo
-  mais próximo que tenha saída; a ponta parada continua viva.
+  periodicamente. Se o eixo principal fica parado em barreira física, um ápice novo de ordem 0
+  nasce do nó do eixo mais próximo que tenha saída; a ponta parada continua viva. A raiz não
+  sobe: a concavidade de uma pedra prende o eixo até o jogador cavar ou regar.
 - Ramificação: probabilidade por célula avançada, maior em solo úmido e orgânico, com distância
   mínima entre ramos. O eixo ramifica mais que o lateral de 1ª ordem; a 2ª ordem não ramifica.
   O ramo lateral tem comprimento final; ao completá-lo, a ponta vira nó interno. Limite de ápices
