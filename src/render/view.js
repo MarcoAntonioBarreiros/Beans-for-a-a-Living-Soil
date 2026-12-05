@@ -9,8 +9,11 @@ export class View {
     const resize=entry=>{
       const dpr=window.devicePixelRatio || 1;
       const box=entry?.devicePixelContentBoxSize?.[0];
-      const pw=box?.inlineSize ?? Math.round(host.clientWidth*dpr);
-      const ph=box?.blockSize ?? Math.round(host.clientHeight*dpr);
+      const width=Math.round((entry?.contentRect.width ?? host.clientWidth)*dpr);
+      const height=Math.round((entry?.contentRect.height ?? host.clientHeight)*dpr);
+      // Alguns modos de emulação informam o tamanho físico do monitor anfitrião.
+      const pw=box && Math.abs(box.inlineSize-width)<=1 ? box.inlineSize : width;
+      const ph=box && Math.abs(box.blockSize-height)<=1 ? box.blockSize : height;
       canvas.width=Math.max(1,Math.min(limit,pw));
       canvas.height=Math.max(1,Math.min(limit,ph));
       canvas.style.width=canvas.width/dpr+'px';

@@ -34,12 +34,12 @@ export function controls(view,sim,clock,params) {
   }
   pause(false);
   let pointer=null, pan=false, lastX,lastY, originX,originY,startX,startY;
-  function stroke(x0,y0,x1,y1) {
+  function stroke(x0,y0,x1,y1,first) {
     const dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0);
     const sx=x0<x1?1:-1, sy=y0<y1?1:-1;
     let error=dx+dy;
     for(;;) {
-      if(sim.world.inside(x0,y0))
+      if((first || x0!==lastX || y0!==lastY) && sim.world.inside(x0,y0))
         sim.actions.enqueue({tique:sim.world.tick+1,ferramenta:tool,x:x0,y:y0,raio:radius});
       if(x0===x1 && y0===y1) break;
       const twice=error*2;
@@ -56,7 +56,7 @@ export function controls(view,sim,clock,params) {
       view.follow=false;view.x=originX+startX-px;view.y=originY+startY-py;view.position();
     } else {
       const x=view.x+Math.max(0,Math.min(view.width-1,px)), y=view.y+Math.max(0,Math.min(view.height-1,py));
-      if(first || x!==lastX || y!==lastY) stroke(first?x:lastX,first?y:lastY,x,y);
+      if(first || x!==lastX || y!==lastY) stroke(first?x:lastX,first?y:lastY,x,y,first);
       lastX=x;lastY=y;
     }
   }

@@ -16,3 +16,8 @@ button:disabled{color:#9a998a;cursor:default}
 input[type=range]{width:48px;accent-color:#c6cf9e}
 button:focus-visible,input:focus-visible{outline:2px solid #ffda84;outline-offset:-2px}
 @media(max-height:460px){button{padding:7px}#ferramentas{bottom:3px}}
+#painel{position:fixed;top:8px;left:8px;max-width:min(490px,94vw);max-height:calc(100% - 62px);overflow:auto;border:1px solid #776e58;border-radius:7px;background:#20221dee;padding:7px 12px;color:#e3e5d1}
+#painel summary{font-weight:650;cursor:pointer}
+#painel pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.45 ui-monospace,Consolas,monospace;margin:.5em 0}
+#painel pre:empty{display:none}
+#medir{border:1px solid #767b64;padding:5px 9px;margin:2px 0}

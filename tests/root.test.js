@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box,put } from './box.js';
 import { Root,PAUSED } from '../src/sim/root.js';
-import { M } from '../src/sim/params.js';
+import { M,P } from '../src/sim/params.js';
+import { World } from '../src/sim/world.js';
+import { Simulation } from '../src/sim/step.js';
 import { Actions } from '../src/sim/actions.js';
 import { paint,balance } from '../src/sim/water.js';
 
@@ -33,6 +35,30 @@ function verifyGraph(w,root) {
     assert.equal(root.pai[node],-1);
   }
 }
+test('T5/T6 — o eixo não fica preso nos ramos, os laterais mantêm o rumo e a ramificação continua',()=>{
+  const w=new World(1,{width:64,pageH:32,pages:12,aw:64,ah:192,chunk:8,generator:()=>0});
+  for(let y=0;y<w.height;y++) for(let x=0;x<w.width;x++) {
+    const i=w.index(x,y);
+    w.mat[i]=!x || x===w.width-1 ? M.PEDRA : y<P.SURFACE ? M.AR : M.AREIA;
+    w.wat[i]=w.mat[i]===M.AREIA ? 40 : 0;
+  }
+  const sim=new Simulation(w), r=sim.root;
+  let half=0;
+  for(let t=1;t<=700;t++){sim.step();if(t===350)half=r.nextSegment;}
+  const tip=r.tips.find(id=>!r.ordem[id]);
+  assert.equal(r.estado[tip],1);assert.ok(r.y[tip]>P.SURFACE+90);
+  assert.ok(half>3 && r.nextSegment>half);
+  assert.ok(Math.max(...r.ordem)<=P.BRANCH_MAX_ORDER);
+  // Um ramo lateral quase nunca dá um passo contra o próprio lado.
+  let steps=0,against=0;
+  for(let id=1;id<r.x.length;id++) if(r.lado[id] && r.ordem[r.pai[id]]===r.ordem[id]) {
+    const dx=r.x[id]-r.x[r.pai[id]];steps++;if(dx && Math.sign(dx)!==r.lado[id]) against++;
+  }
+  assert.ok(steps>100 && against*20<steps);
+  // O eixo engrossa com a idade e continua sendo um grafo válido.
+  assert.ok(r.x.length>r.eixo.length+r.x.filter((_,id)=>r.ordem[id]>0).length);
+  verifyGraph(w,r);
+});
 test('T6 — ramificações mantêm nós únicos e segmentos estáveis em solo úmido',()=>{
   const w=box();w.mat.fill(M.ORGANICA);w.wat.fill(190);
   const r=new Root(w,12,0);

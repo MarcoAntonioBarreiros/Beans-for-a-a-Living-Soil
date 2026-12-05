@@ -6,12 +6,12 @@ import { Root } from './root.js';
 import { Colony,inoculate } from './bio.js';
 
 export class Simulation {
-  constructor(world) {
+  constructor(world, withRoot=true) {
     this.world = world;
     this.actions = new Actions();
     this.physics = new Physics(world);
     this.water = new Water(world);
-    this.root = new Root(world);
+    this.root = withRoot ? new Root(world) : null;
     this.colony = new Colony(world);
     this.paint = (w,tool,x,y) => tool==='INOCULAR' ? inoculate(w,this.root,x,y) : paint(w,tool,x,y);
   }
@@ -22,7 +22,7 @@ export class Simulation {
     w.place(w.fx, w.fy);
     this.physics.run(w);
     this.water.run(w);
-    this.root.run(w);
+    this.root?.run(w);
     this.colony.run(w,this.root);
     w.account();
   }

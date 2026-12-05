@@ -8,6 +8,13 @@
 <main><canvas id="solo" aria-label="Perfil do solo"></canvas></main>
 <nav id="ferramentas" aria-label="Ferramentas do solo"><label><input id="bloom" type="checkbox" checked>Bloom</label></nav>
 <p id="diagnostico" role="alert"></p>
+<aside id="painel" hidden aria-label="Painel de medição">
+  <details open><summary id="cenario">Diagnóstico</summary>
+    <pre id="resumo"></pre>
+    <button type="button" id="medir">Medir efeitos</button>
+    <pre id="comparacao"></pre>
+  </details>
+</aside>
 <p class="girar">Gire o aparelho para explorar o solo em paisagem.</p>
 <script type="module" src="./src/main.js"></script>
 </html>

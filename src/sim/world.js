@@ -51,7 +51,7 @@ export class World {
     const end = offset + this.pageH * this.width;
     const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
     this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
-      wat, bio, tiqueCongelada: this.tick, agua: sum(wat), biomassa: sum(bio.intensity) });
+      wat, bio, tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
   }
   descongelar(page, offset) {
     const data = this.cold.get(page);
@@ -101,9 +101,13 @@ export class World {
     while (this.ay + this.ah > this.top + this.height) this.slide(1);
     for (let cy = this.ay; cy < this.ay + this.ah; cy += s) {
       this.visited.add(Math.floor(cy / this.pageH));
-      for (let cx = this.ax; cx < this.ax + this.aw; cx += s)
-        if (initial || cx < left || cx >= left + this.aw || cy < top || cy >= top + this.ah)
-          this.quiet[this.chunkAt(cx, cy)] = 0;
+      for (let cx = this.ax; cx < this.ax + this.aw; cx += s) {
+        if (initial || cx < left || cx >= left + this.aw || cy < top || cy >= top + this.ah) {
+          // A borda que continuou ativa volta a ter vizinhos acessíveis.
+          this.touch(cx,cy);this.touch(cx+s-1,cy);
+          this.touch(cx,cy+s-1);this.touch(cx+s-1,cy+s-1);
+        }
+      }
     }
   }
   account() {

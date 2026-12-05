@@ -107,8 +107,77 @@ Marco. Detalhes em `arquitetura.md`.
 - A conta de geração credita cada página uma única vez. Ao descartar uma página intacta,
   só seu total de água fica contabilizado até a regeneração.
 
-## Em aberto
+## 2026-12-05 — Cenas de referência e comparação visual
 
+- B1 começa a medir depois de 120 tiques de assentamento, sem semear a raiz. Isso permite
+  observar o custo de repouso do terreno gerado. B2 usa a raiz central e duas ações no primeiro
+  tique, um pulso de água e uma inoculação. B3 mantém os 240 chunks acordados.
+- O painel fecha cada cenário após 60 segundos em paisagem e conserva o resumo. A comparação
+  visual congela a mesma cena, alterna um efeito por vez e mantém os demais ligados. Para cada
+  configuração, descarta oito quadros de transição e mede os 48 seguintes.
+
+## 2026-12-05 — Correções depois do primeiro teste do Marco no E1a
+
+O Marco testou o E1a e apontou: partículas subindo no início, raiz que não parece raiz, formas
+geométricas demais. Diagnóstico feito no Node com a simulação sem navegador; ele pediu a correção
+("acertar a raiz e o resto"). Regras completas em `e1-prototipo.md`; números em `params.js`.
+
+**Raiz** (substitui as regras de direção e ramificação do planejamento inicial)
+- Cada ramo guarda o seu rumo. O lateral sai em diagonal para o seu lado e perde o desvio em três
+  terços do comprimento, até descer como o eixo. Motivo: sem rumo guardado, o ruído trocava o lado
+  a cada célula e a raiz saía em xadrez.
+- Ramo lateral tem comprimento final sorteado; ao completá-lo, a ponta vira nó interno. Não é
+  bloqueio: é maturidade. Sem isso os ramos desciam em paralelo e viravam uma faixa maciça.
+- Hierarquia: ramifica o eixo e, com menos chance, o lateral de 1ª ordem; a 2ª ordem não ramifica.
+  Ordem maior cresce mais devagar. Há distância mínima entre ramos do mesmo eixo.
+- O teto de 64 vale para os ápices que crescem ao mesmo tempo dentro da região ativa. Antes
+  contava todo ápice já criado, e a ramificação acabava para sempre nos primeiros 15 segundos.
+- **Raízes se cruzam**: a ponta atravessa até 6 células de `RAIZ` e sai do outro lado. Motivo: o
+  corte é uma projeção; com raiz bloqueando raiz, o eixo ficava preso nos próprios ramos em todas
+  as sementes medidas. `COMPACTADO` e `PEDRA` continuam bloqueando.
+- Só o eixo principal corre de lado sobre uma barreira; o lateral pausa ali.
+- Se o eixo fica 60 tiques sem avançar, um ápice novo de ordem 0 nasce do nó do eixo mais
+  próximo da ponta que tenha saída (no máximo 3 pontas principais paradas na região). A ponta
+  parada continua viva e retoma se o solo mudar.
+- O eixo engrossa com a idade (uma célula aos 240 tiques, outra aos 480). A célula nova é um nó
+  interno do grafo, filho do nó do eixo: a correspondência 1:1 entre célula e nó se mantém.
+- O eixo serpenteia: a cada 24 células de profundidade pende para um lado ou segue reto.
+- **Poro e água livre são passagem franca**: o limiar de secura vale para solo, não para `AR` nem
+  `AGUA`. Motivo: a ponta ficava parada para sempre na cavidade de ar sobre um bolsão de água, e
+  não respondia a poro cavado em solo seco, o que contraria "bioporo é de graça".
+
+**Materiais**
+- Areia e lama afundam em água com resistência (`SINK_PERIOD`). A gravidade não mudou. Motivo: um
+  bolsão sob areia subia inteiro em menos de um segundo.
+- A raiz e a colônia leem a água do agregado pela referência da areia (`AVAIL`). A capacidade do
+  agregado continua o dobro. Motivo: com a leitura relativa à capacidade, virar agregado cortava a
+  umidade lida pela metade e a raiz parava onde antes passava.
+
+**Geração**
+- Ruído suave em duas oitavas no lugar da interpolação linear de uma oitava; limiares recalibrados
+  para manter as proporções de materiais. Água livre caiu de 6 % para ~3,5 % do horizonte B.
+- O terreno nasce em repouso: parede de bioporo em agregado, argila abaixo do limiar de lama,
+  bolsão de água dentro de uma lente de argila. Em 30 tiques, 16 deslocamentos para cima contra
+  26.948 antes (semente 1, região ativa inicial, sem raiz).
+- Matéria orgânica concentrada junto à superfície; limite entre A e B ondulado; cada bioporo com
+  a sua curva e a sua profundidade.
+- Camada compactada em lajes de espessura, profundidade e falhas variáveis, com pontas
+  arredondadas. **O topo de cada laje é plano de propósito**: a raiz não sobe, e um topo ondulado
+  cria becos sem saída.
+
+**Render**
+- O retrato leva a ordem do ramo; a raiz ficou um pouco menos clara e escurece a cada ordem.
+
+**Testes**
+- O segundo cenário de T7 dependia de a raiz não entrar em ar seco; com poro franco, o controle
+  também passa. Foi trocado por dois: o agregado sustenta o vão cavado e a areia desaba; a mesma
+  água é lida igual na areia e no agregado. Novos: eixo livre, rumo dos laterais e ramificação
+  contínua (T5/T6); terreno em repouso (T1).
+- **Limite conhecido**: com as regras do E1a, a colônia muda a raiz pela estabilidade do agregado
+  e pela água que ele guarda quando a água passa. O ciclo "seca → colônia → raiz avança" inteiro
+  depende da frente de secagem (E3).
+
+## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
 - Partida com fim (ciclo da cultura) ou descida infinita.

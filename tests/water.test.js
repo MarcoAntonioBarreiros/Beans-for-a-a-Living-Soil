@@ -5,6 +5,17 @@ import { P,M } from '../src/sim/params.js';
 import { Physics } from '../src/sim/materials.js';
 import { Water,transform,paint,balance } from '../src/sim/water.js';
 
+test('T8 — um reservatório acima da capacidade difunde o excedente sem truncar',()=>{
+  const w=box();w.mat.fill(M.PEDRA);
+  const source=put(w,9,10,M.ORGANICA,255), target=put(w,10,10,M.AREIA,59);
+  const initial=balance(w), water=new Water(w);
+  transform(w,9,10,M.RAIZ);
+  water.run(w);
+  assert.equal(w.wat[target],60);assert.equal(w.wat[source],254);
+  for(let n=0;n<10;n++)water.run(w);
+  assert.equal(w.wat[source],254);assert.equal(balance(w),initial);
+});
+
 function verify(w,start) {
   assert.equal(balance(w),start);
   for(let i=0;i<w.mat.length;i++) {

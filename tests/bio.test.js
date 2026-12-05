@@ -4,6 +4,8 @@ import { box,put } from './box.js';
 import { Root } from '../src/sim/root.js';
 import { Colony,inoculate } from '../src/sim/bio.js';
 import { P,M } from '../src/sim/params.js';
+import { Simulation } from '../src/sim/step.js';
+import { balance } from '../src/sim/water.js';
 test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde biomassa no seco',()=>{
   const w=box();w.mat.fill(M.PEDRA);
   const root=new Root(w,10,10), colony=new Colony(w);
@@ -22,4 +24,34 @@ test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde bio
   assert.equal(w.totalWater(),water);
   w.wat[sand]=0;w.touch(10,11);run(500);
   assert.equal(w.bio.organismo(sand),0);assert.equal(w.mat[sand],M.AREIA);
+});
+
+test('T7 — a areia inoculada vira agregado e sustenta o vão cavado; sem colônia, desaba',()=>{
+  for(const inoculated of [false,true]){
+    const w=box(); w.mat.fill(M.PEDRA);
+    put(w,12,17,M.AREIA,7);put(w,12,16,M.ARGILA,4);
+    const sim=new Simulation(w), start=balance(w);
+    const action=(tique,ferramenta,x,y)=>sim.actions.enqueue({tique,ferramenta,x,y,raio:0});
+    if(inoculated) action(1,'INOCULAR',12,17);
+    action(81,'CAVAR',12,18);action(81,'CAVAR',12,19);
+    for(let t=1;t<=83;t++){
+      sim.step();assert.equal(balance(w),start);
+      if(t===80)assert.equal(w.mat[w.index(12,17)],inoculated?M.AGREGADO:M.AREIA);
+    }
+    assert.equal(w.mat[w.index(12,17)]===M.AGREGADO,inoculated);
+    assert.equal(w.mat[w.index(12,19)]===M.AREIA,!inoculated);
+  }
+});
+
+test('T7 — a raiz lê a mesma água do mesmo jeito na areia e no agregado',()=>{
+  const depth=(m,water)=>{
+    const w=box(); w.mat.fill(m); w.wat.fill(water);
+    const root=new Root(w,12,1);
+    for(w.tick=1;w.tick<=120;w.tick++) root.run(w);
+    return Math.max(...root.y);
+  };
+  assert.ok(depth(M.AREIA,10)>8);
+  assert.equal(depth(M.AGREGADO,10),depth(M.AREIA,10));
+  // Seca de verdade continua parando a raiz nos dois.
+  assert.equal(depth(M.AGREGADO,6),1);assert.equal(depth(M.AREIA,6),1);
 });

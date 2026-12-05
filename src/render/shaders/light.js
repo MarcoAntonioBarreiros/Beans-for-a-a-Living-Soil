@@ -10,10 +10,10 @@ layout(location=0) out vec4 color;
 layout(location=1) out vec4 emission;
 const vec3 horizonA[9]=vec3[9](
  vec3(.29,.22,.16),vec3(.66,.47,.30),vec3(.49,.295,.20),vec3(.33,.245,.17),
- vec3(.17,.44,.53),vec3(.44,.42,.36),vec3(.49,.335,.235),vec3(.92,.79,.52),vec3(.50,.37,.24));
+ vec3(.17,.44,.53),vec3(.44,.42,.36),vec3(.49,.335,.235),vec3(.87,.73,.48),vec3(.50,.37,.24));
 const vec3 horizonB[9]=vec3[9](
  vec3(.32,.175,.12),vec3(.76,.51,.30),vec3(.68,.31,.185),vec3(.35,.245,.16),
- vec3(.19,.46,.55),vec3(.49,.405,.35),vec3(.56,.32,.22),vec3(.96,.80,.54),vec3(.58,.39,.25));
+ vec3(.19,.46,.55),vec3(.49,.405,.35),vec3(.56,.32,.22),vec3(.90,.75,.50),vec3(.58,.39,.25));
 const float cap[9]=float[9](${Array.from(CAP,(v,i)=>(i===4?P.W_AGUA:Math.max(1,v))+'.0').join(',')});
 bool enabled(int bit){return (uEffects & bit)!=0;}
 float grain(ivec2 p){
@@ -30,6 +30,7 @@ void main(){
   float depth=float(world.y-${P.SURFACE});
   float h=enabled(1)?smoothstep(112.,${P.HORIZON_A+28}.0,depth):0.;
   vec3 base=mix(horizonA[m],horizonB[m],h);
+  if(m==7){int order=(bio>>3)&3;base*=order==0?1.:order==1?.87:.76;}
   float n=enabled(2)?grain(world):.5;
   if(m==0 && depth<0.){
     base=mix(vec3(.66,.77,.72),vec3(.87,.82,.66),clamp(float(world.y)/${P.SURFACE}.0,0.,1.));

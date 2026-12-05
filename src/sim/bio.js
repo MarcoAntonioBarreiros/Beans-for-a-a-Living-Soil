@@ -1,4 +1,4 @@
-import { M,P,CAP } from './params.js';
+import { M,P,CAP,AVAIL } from './params.js';
 import { transform } from './water.js';
 
 // O restante do motor trata a ocupação como uma única camada lógica.
@@ -19,7 +19,9 @@ export class Biology {
     this.definir(b, org, intensity);
   }
   freeze(start, end) {
-    return { org: this.bioOrg.slice(start, end), intensity: this.bioInt.slice(start, end) };
+    const intensity=this.bioInt.slice(start,end);
+    return { org: this.bioOrg.slice(start, end), intensity,
+      biomassa: intensity.reduce((total,value)=>total+value,0) };
   }
   restore(offset, data) {
     this.bioOrg.set(data.org, offset);
@@ -37,8 +39,8 @@ const adjacent=[[0,0],[0,1],[-1,0],[1,0],[0,-1]];
 export function substrate(w,root,x,y,young=true) {
   const m=w.mat[w.index(x,y)];
   if(!CAP[m]) return 0;
-  for(const [dx,dy] of adjacent) {
-    const nx=x+dx, ny=y+dy;
+  for(let k=0;root && k<adjacent.length;k++) {
+    const nx=x+adjacent[k][0], ny=y+adjacent[k][1];
     if(!w.inside(nx,ny) || w.mat[w.index(nx,ny)]!==M.RAIZ) continue;
     const id=root.at.get(ny*w.width+nx);
     if(id!==undefined && (!young || w.tick-root.tiqueNascimento[id]<=P.BIO_YOUNG)) return P.BIO_HIGH;
@@ -46,7 +48,7 @@ export function substrate(w,root,x,y,young=true) {
   return m===M.ORGANICA?P.BIO_MEDIUM:0;
 }
 export function wetEnough(w,i) {
-  return w.wat[i]*255 >= P.BIO_DRY*CAP[w.mat[i]] && w.wat[i]>0;
+  return w.wat[i]*255 >= P.BIO_DRY*AVAIL[w.mat[i]] && w.wat[i]>0;
 }
 export function inoculate(w,root,x,y) {
   const i=w.index(x,y);

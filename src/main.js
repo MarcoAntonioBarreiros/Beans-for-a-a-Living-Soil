@@ -4,22 +4,41 @@ import { controls } from './input/pointer.js';
 import { Simulation,Clock } from './sim/step.js';
 import { View } from './render/view.js';
 import { Renderer } from './render/gl.js';
+import { setupBenchmark } from './sim/bench.js';
+import { Panel } from './ui/panel.js';
 
 function start() {
   const query=new URLSearchParams(location.search);
   const canvas=document.querySelector('#solo');
   const w=new World(Number(query.get('seed')??1));
   const renderer=new Renderer(canvas,w), view=new View(canvas,w,renderer.limit);
-  const sim=new Simulation(w), clock=new Clock(()=>sim.step());
-  controls(view,sim,clock,P);
+  const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
+  const sim=new Simulation(w,bench!=='B1');
+  setupBenchmark(sim,bench);
+  let panel;
+  const clock=new Clock(()=>{
+    if(!panel){sim.step();return;}
+    const start=performance.now();sim.step();panel.step(performance.now()-start);
+  });
+  const input=controls(view,sim,clock,P);
+  if(bench || query.get('painel')==='1') panel=new Panel(sim,clock,view,renderer,input,bench);
   const bloom=document.querySelector('#bloom');
   bloom.onchange=()=>{renderer.bloom=bloom.checked;};
   let previous;
   function frame(now) {
     const us=Math.round(now*1000);
-    if(previous!==undefined && canvas.width>=canvas.height) clock.advance(us-previous);
+    if(canvas.width<canvas.height){
+      previous=us;
+      if(panel) panel.prev=now;
+      requestAnimationFrame(frame);return;
+    }
+    if(previous!==undefined) clock.advance(us-previous);
     previous=us;
-    view.snapshot(sim.root); renderer.draw(view);
+    const start=panel?performance.now():0;
+    view.snapshot(sim.root);
+    const prepared=panel?performance.now():0;
+    renderer.draw(view);
+    if(panel)panel.update(now,prepared-start,performance.now()-prepared);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -14,6 +14,8 @@ export class Physics {
     if (floating ? target !== M.AGUA : target !== M.AR &&
         !(target === M.AGUA && (m === M.AREIA || m === M.ARGILA))) return false;
     if (w.flags[j] & 2) return false;
+    // Afundar em água tem resistência: o grão desce devagar e a água não sobe em jato.
+    if (target === M.AGUA && !floating && period < P.SINK_PERIOD) period = P.SINK_PERIOD;
     if (period > 1 && hash(w.seed,w.tick,y*w.width+x,4) % period) {
       w.quiet[w.chunkAt(x,y)] = 0;
       return true;

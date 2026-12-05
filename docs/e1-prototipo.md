@@ -16,11 +16,14 @@ O E1 é um sandbox sem personagem, dividido em duas partes:
 
 - Geração procedural por semente (URL `?seed=`), função de coordenada.
 - Superfície em `y = 16` (acima, `AR`). Dois horizontes:
-  - **A** (até ~150 células abaixo da superfície): matéria orgânica, areia e argila em manchas;
-    bioporos (canais finos de `AR`); mais úmido.
-  - **B** (abaixo): matriz de argila e areia, lentes de areia, pedras, bolsões de `AGUA`, e **uma
-    faixa de `COMPACTADO`** com falhas, para ver a raiz contornar.
+  - **A** (até ~150 células abaixo da superfície, com limite ondulado): matéria orgânica (mais
+    junto à superfície), areia e argila em manchas; bioporos (canais finos de `AR` com parede de
+    `AGREGADO`); mais úmido.
+  - **B** (abaixo): matriz de argila e areia, lentes de areia, pedras, bolsões de `AGUA` dentro de
+    lentes de argila, e **uma camada de `COMPACTADO`** em lajes de topo plano com falhas, para ver
+    a raiz contornar.
 - Umidade inicial decrescente com a profundidade, com bolsões úmidos.
+- O terreno nasce em repouso: nada desliza nem afunda antes da primeira ação.
 
 ### Materiais
 
@@ -29,7 +32,7 @@ Valores iniciais; ficam em `params.js`.
 | id | Material | `cap` | Comportamento |
 |---|---|---|---|
 | 0 | `AR` (poro) | 0 | vazio |
-| 1 | `AREIA` | 60 | cai; bloqueada, desliza na diagonal (ângulo de repouso); úmida desliza menos |
+| 1 | `AREIA` | 60 | cai; bloqueada, desliza na diagonal (ângulo de repouso); úmida desliza menos; afunda devagar em `AGUA` |
 | 2 | `ARGILA` | 150 | estática; acima de um limiar de saturação comporta-se como lama (cede e escorre devagar); volta a firmar ao secar. É estado do mesmo material, não outro id |
 | 3 | `ORGANICA` | 220 | leve; cai devagar; boia em `AGUA` |
 | 4 | `AGUA` | — | líquido: cai e se espalha; `wat` de 1 a `W_AGUA = 240`; infiltra conforme `arquitetura.md` §7 |
@@ -50,16 +53,25 @@ Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
 
 - Nasce na superfície, no centro do mundo.
 - Cada ápice ativo avança uma célula quando seu temporizador vence; o intervalo encurta com a
-  umidade local (média de `wat/cap` na vizinhança 3 × 3 do destino, entre células com `cap > 0`).
+  umidade local (média da água disponível na vizinhança 3 × 3 do destino, entre células com
+  capacidade) e alonga com a ordem do ramo. A água disponível é `wat` sobre a referência do
+  material (`AVAIL`): igual à capacidade, exceto no agregado, que usa a referência da areia.
 - Destinos candidatos: abaixo e as duas diagonais de baixo (tendência gravitrópica); os lados entram
-  quando abaixo está bloqueado. Pontuação = peso da direção × permeabilidade do material × umidade
-  local + ruído por hash.
-- Penetráveis: `AR` (livre), `AREIA`, `ORGANICA`, `AGREGADO`, `ARGILA` (mais lenta), `AGUA`.
-  Bloqueiam: `COMPACTADO`, `PEDRA`, `RAIZ`.
+  quando abaixo está bloqueado, e só para o eixo principal. Pontuação = peso da direção ×
+  permeabilidade do material × umidade local + ruído por hash.
+- Rumo: o eixo principal desce e serpenteia de leve. Cada ramo lateral guarda o seu lado, sai em
+  diagonal e perde o desvio ao longo do comprimento, até descer.
+- Penetráveis: `AR` e `AGUA` (passagem franca, sem limiar de secura), `AREIA`, `ORGANICA`,
+  `AGREGADO`, `ARGILA` (mais lenta). Bloqueiam: `COMPACTADO` e `PEDRA`. Raízes se cruzam: a ponta
+  atravessa até `ROOT_CROSS` células de `RAIZ` e sai do outro lado.
 - Solo seco abaixo de um limiar, ou nenhum destino possível: o ápice **pausa** e é reavaliado
-  periodicamente.
-- Ramificação: probabilidade por célula avançada, maior em solo úmido e orgânico; o ápice lateral
-  tem peso horizontal. Limite de ápices simultâneos (`MAX_APICES = 64`).
+  periodicamente. Se o eixo principal fica parado, um ápice novo de ordem 0 nasce do nó do eixo
+  mais próximo que tenha saída; a ponta parada continua viva.
+- Ramificação: probabilidade por célula avançada, maior em solo úmido e orgânico, com distância
+  mínima entre ramos. O eixo ramifica mais que o lateral de 1ª ordem; a 2ª ordem não ramifica.
+  O ramo lateral tem comprimento final; ao completá-lo, a ponta vira nó interno. Limite de ápices
+  crescendo ao mesmo tempo na região ativa (`MAX_APICES = 64`).
+- O eixo principal engrossa com a idade, até três células.
 - Sem economia de carbono, absorção ou transporte no E1.
 
 ### Colônia piloto (Bacillus produtor de EPS)
