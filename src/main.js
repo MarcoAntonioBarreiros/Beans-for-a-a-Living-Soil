@@ -29,8 +29,8 @@ function start() {
   // ?unidade=LxA muda o ladrilho das unidades bacterianas, para o teste de densidade.
   const tile=/^(\d+)x(\d+)$/.exec(query.get('unidade')??'');
   if(tile){view.unitW=Math.max(2,Number(tile[1]));view.unitH=Math.max(2,Number(tile[2]));}
-  // ?bacterias=sprite|micro|pontos escolhe como a colônia aparece.
-  const bacteria=['micro','pontos'].includes(query.get('bacterias'))?query.get('bacterias'):'sprite';
+  // ?bacterias=micro|sprite|pontos escolhe como a colônia aparece; o padrão é micro.
+  const bacteria=['sprite','pontos'].includes(query.get('bacterias'))?query.get('bacterias'):'micro';
   renderer.specks=bacteria==='pontos';
   let panel;
   const clock=new Clock(()=>{

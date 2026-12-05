@@ -252,6 +252,8 @@ minhoca) e pediu para testar no motor.
   antes vinha de pontas empilhadas diante de solo seco, que já não ocorre. `ROOT_CROSS` foi a 8
   para um ramo ainda conseguir atravessar o eixo.
 - As cenas ficam centradas quando a janela muda de tamanho.
+- **Forma padrão das bactérias: microbastonetes** (escolha do Marco). O sprite de 12 × 12 e os
+  pontos continuam disponíveis por `?bacterias=sprite` e `?bacterias=pontos`.
 
 ## Em aberto
 

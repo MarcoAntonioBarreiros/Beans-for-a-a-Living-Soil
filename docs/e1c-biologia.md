@@ -65,8 +65,8 @@ ferramentas fazem o papel dele.
 - **Três formas de mostrar a colônia** (`?bacterias=`): `sprite`, o quadro aprovado de 12 × 12;
   `micro`, um grupo de bastonetes de 5 × 2 recortados do mesmo sprite, tantos quanto a biomassa
   da unidade, com a película de EPS em pontos claros; `pontos`, os pontos esverdeados de antes.
-  O padrão é `sprite` até o Marco escolher. Só o `micro` cabe na escala da raiz: o corpo de
-  9 células do sprite é mais grosso que qualquer raiz do motor.
+  O padrão é `micro`, escolhido pelo Marco, porque é o que cabe na escala da raiz. O sprite de
+  12 × 12 fica para ampliações e ícones.
 - Com os sprites carregados, os pontos provisórios da colônia não são desenhados.
 - **Prova de arte** (`?cena=arte`): os sprites aprovados sobre o solo real, sem simulação e sem
   raiz, para julgar escala, paleta, luz e movimento. Em cima, os estados parados; no meio, o ciclo
