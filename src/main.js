@@ -1,4 +1,6 @@
 import { World } from './sim/world.js';
+import { P } from './sim/params.js';
+import { controls } from './input/pointer.js';
 import { Simulation,Clock } from './sim/step.js';
 import { View } from './render/view.js';
 import { Renderer } from './render/gl.js';
@@ -9,6 +11,7 @@ function start() {
   const w=new World(Number(query.get('seed')??1));
   const renderer=new Renderer(canvas,w), view=new View(canvas,w,renderer.limit);
   const sim=new Simulation(w), clock=new Clock(()=>sim.step());
+  controls(view,sim,clock,P);
   let previous;
   function frame(now) {
     const us=Math.round(now*1000);

@@ -6,3 +6,13 @@ canvas{display:block;image-rendering:pixelated;touch-action:none}
 #diagnostico,.girar{position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:2rem;background:#231d18}
 #diagnostico:empty,.girar{display:none}
 @media(orientation:portrait){.girar{display:grid;z-index:10}}
+#ferramentas{position:fixed;bottom:max(9px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:calc(100% - 12px);display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #796b51;border-radius:9px;background:#25251ff0;box-shadow:0 3px 10px #140c0860;overflow-x:auto}
+.grupo{display:flex;gap:2px}
+button,label{font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap;color:#f0e9d7}
+button{border:0;background:transparent;border-radius:5px;padding:9px;cursor:pointer}
+button:hover{background:#49493e}button[aria-pressed=true]{color:#22291e;background:#d7ddb8}
+button:disabled{color:#9a998a;cursor:default}
+#ferramentas label{display:flex;align-items:center;gap:4px;padding:0 5px}
+input[type=range]{width:48px;accent-color:#c6cf9e}
+button:focus-visible,input:focus-visible{outline:2px solid #ffda84;outline-offset:-2px}
+@media(max-height:460px){button{padding:7px}#ferramentas{bottom:3px}}
