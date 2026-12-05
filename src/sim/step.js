@@ -1,16 +1,19 @@
 import { P } from './params.js';
 import { Actions } from './actions.js';
+import { Physics } from './materials.js';
 
 export class Simulation {
   constructor(world) {
     this.world = world;
     this.actions = new Actions();
+    this.physics = new Physics(world);
   }
   step() {
     const w = this.world;
     w.tick++;
     this.actions.apply(w, this.paint);
     w.place(w.fx, w.fy);
+    this.physics.run(w);
     w.account();
   }
 }
