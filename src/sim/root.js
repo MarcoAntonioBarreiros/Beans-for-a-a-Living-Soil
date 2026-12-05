@@ -4,8 +4,6 @@ import { transform } from './water.js';
 
 export const INTERNAL=0, ACTIVE=1, PAUSED=2;
 const offsets=[[0,1],[-1,1],[1,1],[-1,0],[1,0]];
-// Engrossamento: um lado, depois o outro.
-const girth=[[1,0],[-1,0]];
 const NOWHERE={x:-1,y:-1};
 
 function humidity(w,x,y) {
@@ -27,7 +25,9 @@ export class Root {
     this.lado=[];this.comprimento=[];this.alvo=[];this.intervalo=[];
     // Lado do último ramo emitido pelo eixo: o próximo tende a sair do lado oposto.
     this.ultimo=[];
-    this.tips=[];this.eixo=[];this.grossura=[0,0];this.nextSegment=1;
+    // Nós de eixo por ordem (0 = principal, 1 = lateral), na ordem de criação, e até onde
+    // cada estágio de engrossamento já percorreu cada lista.
+    this.tips=[];this.eixo=[];this.ramo=[];this.eixos=[this.eixo,this.ramo];this.grossura=[[],[]];this.nextSegment=1;
     this.avanco=w.tick;
     this.tips.push(this.add(w,x,y,-1,0,0,P.ROOT_FAST,0,0,0,0));
     this.eixo.push(this.tips[0]);
@@ -101,28 +101,36 @@ export class Root {
     const delay=P.ROOT_FAST+Math.floor((255-c.wet)*P.ROOT_DELAY/255)
       +(c.m===M.ARGILA?P.CLAY_DELAY:0)+order*P.ROOT_ORDER_DELAY;
     const node=this.add(w,c.x,c.y,id,segment,order,delay,side,length,target,gap);
-    if(!order) this.eixo.push(node);
+    if(order<2) this.eixos[order].push(node);
     return node;
   }
-  // A raiz principal engrossa com a idade: ganha uma célula aos ROOT_THICK_1 tiques e outra
-  // aos ROOT_THICK_2. A célula nova é um nó interno, filho do nó do eixo e da mesma idade.
+  // A raiz engrossa com a idade, por hierarquia: o eixo principal chega a ROOT_GIRTH_AXIS
+  // células de cada lado, o lateral de 1ª ordem a ROOT_GIRTH_LATERAL, a radicela fica com uma
+  // célula. Cada estágio acrescenta uma célula, alternando os lados, de dentro para fora; assim
+  // a raiz afina em direção à ponta. A célula nova é um nó interno, filho do nó do eixo e da
+  // mesma idade. O trecho que corre deitado sobre uma barreira engrossa para cima.
   thicken(w) {
-    for(let stage=0;stage<2;stage++) {
-      const age=stage ? P.ROOT_THICK_2 : P.ROOT_THICK_1;
-      while(this.grossura[stage]<this.eixo.length) {
-        const id=this.eixo[this.grossura[stage]];
-        if(w.tick-this.tiqueNascimento[id]<age) break;
-        this.grossura[stage]++;
-        const x=this.x[id], y=this.y[id];
-        // Ponta parada não engrossa: a célula ao lado é a saída dela.
-        if(this.estado[id]!==INTERNAL || !w.inside(x,y)) continue;
-        for(let k=0;k<girth.length;k++) {
-          const nx=x+(stage ? -girth[k][0] : girth[k][0]), ny=y+girth[k][1];
+    for(let order=0;order<2;order++) {
+      const list=this.eixos[order], cursors=this.grossura[order];
+      const stages=2*(order ? P.ROOT_GIRTH_LATERAL : P.ROOT_GIRTH_AXIS);
+      for(let stage=0;stage<stages;stage++) {
+        const age=(stage+1)*P.ROOT_THICK_STEP*(order+1), reach=(stage>>1)+1, sign=stage&1 ? -1 : 1;
+        while((cursors[stage]??0)<list.length) {
+          const id=list[cursors[stage]??0];
+          if(w.tick-this.tiqueNascimento[id]<age) break;
+          cursors[stage]=(cursors[stage]??0)+1;
+          const x=this.x[id], y=this.y[id];
+          // Ponta parada não engrossa: a célula ao lado é a saída dela.
+          if(this.estado[id]!==INTERNAL || !w.inside(x,y)) continue;
+          const parent=this.pai[id], flat=parent>=0 && this.y[parent]===y;
+          const nx=flat ? x : x+sign*reach, ny=flat ? y-stage-1 : y;
+          // Só cresce encostada no que já é raiz, para não deixar célula solta além de uma pedra.
+          const ix=flat ? x : x+sign*(reach-1), iy=flat ? y-stage : y;
           if(!w.inside(nx,ny) || !PERMEABILITY[w.mat[w.index(nx,ny)]]) continue;
-          const node=this.add(w,nx,ny,id,this.segmento[id],0,0,0,0,0,0);
+          if(w.mat[w.index(ix,iy)]!==M.RAIZ) continue;
+          const node=this.add(w,nx,ny,id,this.segmento[id],order,0,0,0,0,0);
           this.estado[node]=INTERNAL;
           this.tiqueNascimento[node]=this.tiqueNascimento[id];
-          break;
         }
       }
     }

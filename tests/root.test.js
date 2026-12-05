@@ -55,8 +55,11 @@ test('T5/T6 — o eixo não fica preso nos ramos, os laterais mantêm o rumo e a
     const dx=r.x[id]-r.x[r.pai[id]];steps++;if(dx && Math.sign(dx)!==r.lado[id]) against++;
   }
   assert.ok(steps>100 && against*20<steps);
-  // O eixo engrossa com a idade e continua sendo um grafo válido.
-  assert.ok(r.x.length>r.eixo.length+r.x.filter((_,id)=>r.ordem[id]>0).length);
+  // A raiz engrossa por hierarquia e afina em direção à ponta, e continua sendo um grafo válido.
+  const width=(y,order)=>{let n=0;for(let x=1;x<w.width-1;x++){const id=r.at.get(y*w.width+x);if(id!==undefined && r.ordem[id]===order)n++;}return n;};
+  assert.ok(width(P.SURFACE+12,0)>=4 && width(P.SURFACE+12,0)<=2*P.ROOT_GIRTH_AXIS+1);
+  assert.equal(width(r.y[tip]-2,0),1);
+  assert.ok(r.ramo.some(id=>r.at.get(r.y[id]*w.width+r.x[id]+1)!==undefined && r.at.get(r.y[id]*w.width+r.x[id]-1)!==undefined));
   verifyGraph(w,r);
 });
 test('T6 — ramificações mantêm nós únicos e segmentos estáveis em solo úmido',()=>{

@@ -245,8 +245,13 @@ minhoca) e pediu para testar no motor.
   mais grossa que a raiz. Entrou a forma `micro` (bastonetes de 5 × 2) como alternativa que cabe
   na escala. O Marco disse que, sem solução para as bactérias, prefere os pontos de antes; as três
   formas ficam disponíveis por `?bacterias=` até ele escolher.
-- **Em aberto**: engrossar a raiz (eixo, laterais e radicelas com espessuras diferentes) para ela
-  ficar proporcional ao Miguelito e à minhoca.
+- **Raiz engrossada** (aprovado pelo Marco): eixo com até 7 células, lateral de 1ª ordem com 3,
+  radicela com 1, crescendo um estágio a cada 90 tiques no eixo e a cada 180 no lateral
+  (`ROOT_THICK_STEP`, `ROOT_GIRTH_AXIS`, `ROOT_GIRTH_LATERAL`). Substitui o engrossamento em dois
+  estágios até 3 células. O trecho deitado sobre barreira volta a engrossar para cima; o monte de
+  antes vinha de pontas empilhadas diante de solo seco, que já não ocorre. `ROOT_CROSS` foi a 8
+  para um ramo ainda conseguir atravessar o eixo.
+- As cenas ficam centradas quando a janela muda de tamanho.
 
 ## Em aberto
 

@@ -72,7 +72,10 @@ Estrutura e invariantes em `arquitetura.md` §8. Regras do E1a:
   mínima entre ramos. O eixo ramifica mais que o lateral de 1ª ordem; a 2ª ordem não ramifica.
   O ramo lateral tem comprimento final; ao completá-lo, a ponta vira nó interno. Limite de ápices
   crescendo ao mesmo tempo na região ativa (`MAX_APICES = 64`).
-- O eixo principal engrossa com a idade, até três células.
+- A raiz engrossa com a idade, por hierarquia: o eixo principal chega a 7 células, o lateral de
+  1ª ordem a 3, a radicela fica com 1. Cada estágio acrescenta uma célula, de dentro para fora,
+  e por isso a raiz afina em direção à ponta. O trecho deitado sobre uma barreira engrossa para
+  cima.
 - Sem economia de carbono, absorção ou transporte no E1.
 
 ### Colônia piloto (Bacillus produtor de EPS)

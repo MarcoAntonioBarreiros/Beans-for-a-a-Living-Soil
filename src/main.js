@@ -21,11 +21,11 @@ function start() {
   setupScene(sim,query.get('cena'));
   if(query.get('cena')==='eps') {
     // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
-    const blocks=sceneBlocks(w), span=blocks.controle.x1-blocks.inoculado.x0+1;
-    view.follow=false;view.x=blocks.inoculado.x0-Math.max(0,(view.width-span)>>1);view.y=0;view.position();
+    const blocks=sceneBlocks(w);
+    view.follow=false;view.center={x:(blocks.inoculado.x0+blocks.controle.x1+1)>>1,y:0};view.position();
   }
   const arte=query.get('cena')==='arte';
-  if(arte){view.follow=false;view.x=(w.width>>1)-(view.width>>1);view.y=0;view.position();}
+  if(arte){view.follow=false;view.center={x:w.width>>1,y:0};view.position();}
   // ?unidade=LxA muda o ladrilho das unidades bacterianas, para o teste de densidade.
   const tile=/^(\d+)x(\d+)$/.exec(query.get('unidade')??'');
   if(tile){view.unitW=Math.max(2,Number(tile[1]));view.unitH=Math.max(2,Number(tile[2]));}

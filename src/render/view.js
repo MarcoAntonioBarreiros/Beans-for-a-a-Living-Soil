@@ -5,6 +5,9 @@ export class View {
   constructor(canvas, w, limit) {
     this.canvas=canvas; this.world=w; this.limit=limit;
     this.x=this.y=0; this.follow=true;
+    // Centro fixo de uma cena (célula do mundo no meio da largura, e a linha do topo); vale
+    // enquanto a câmera não segue a raiz nem foi arrastada.
+    this.center=null;
     this.pixels=new Uint8Array(w.aw*w.ah*4);
     // Unidades de população visíveis: 6 valores por unidade (ver `units`).
     this.units=new Int16Array(4096*6);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
@@ -36,6 +39,9 @@ export class View {
     if(this.follow) {
       this.x=w.fx-(this.width>>1);
       this.y=w.fy-Math.floor(this.height/3);
+    } else if(this.center) {
+      this.x=this.center.x-(this.width>>1);
+      this.y=this.center.y;
     }
     this.x=Math.max(w.ax,Math.min(w.ax+w.aw-this.width,this.x));
     this.y=Math.max(w.ay,Math.min(w.ay+w.ah-this.height,this.y));

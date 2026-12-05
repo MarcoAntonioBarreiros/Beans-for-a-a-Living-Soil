@@ -53,7 +53,7 @@ export function controls(view,sim,clock,params) {
     const py=Math.floor((event.clientY-rect.top)*canvas.height/rect.height/view.scale);
     if(pan) {
       if(first){startX=px;startY=py;originX=view.x;originY=view.y;}
-      view.follow=false;view.x=originX+startX-px;view.y=originY+startY-py;view.position();
+      view.follow=false;view.center=null;view.x=originX+startX-px;view.y=originY+startY-py;view.position();
     } else {
       const x=view.x+Math.max(0,Math.min(view.width-1,px)), y=view.y+Math.max(0,Math.min(view.height-1,py));
       if(first || x!==lastX || y!==lastY) stroke(first?x:lastX,first?y:lastY,x,y,first);
