@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { box,put } from './box.js';
+import { Root } from '../src/sim/root.js';
+import { Colony,inoculate } from '../src/sim/bio.js';
+import { P,M } from '../src/sim/params.js';
+test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde biomassa no seco',()=>{
+  const w=box();w.mat.fill(M.PEDRA);
+  const root=new Root(w,10,10), colony=new Colony(w);
+  const base=w.index(10,10);w.wat[base]=30;
+  const sand=put(w,10,11,M.AREIA,20),organic=put(w,11,10,M.ORGANICA,80);
+  const control=put(w,11,12,M.AREIA,20);
+  inoculate(w,root,10,10);inoculate(w,root,11,12);
+  assert.equal(w.bio.organismo(control),0);
+  const water=w.totalWater();
+  const run=n=>{for(let t=0;t<n;t++){w.tick++;colony.run(w,root);w.account();}};
+  run(P.BIO_PERIOD);assert.equal(w.mat[sand],M.AREIA);
+  run(230);
+  assert.equal(w.mat[sand],M.AGREGADO);assert.equal(w.mat[control],M.AREIA);
+  assert.ok(w.bio.intensidade(organic)>0 && w.bio.intensidade(base)>0);
+  assert.equal(w.mat[organic],M.ORGANICA);assert.equal(w.mat[base],M.RAIZ);
+  assert.equal(w.totalWater(),water);
+  w.wat[sand]=0;w.touch(10,11);run(500);
+  assert.equal(w.bio.organismo(sand),0);assert.equal(w.mat[sand],M.AREIA);
+});

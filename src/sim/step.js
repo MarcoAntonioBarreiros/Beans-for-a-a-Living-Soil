@@ -3,6 +3,7 @@ import { Actions } from './actions.js';
 import { Physics } from './materials.js';
 import { Water, paint } from './water.js';
 import { Root } from './root.js';
+import { Colony,inoculate } from './bio.js';
 
 export class Simulation {
   constructor(world) {
@@ -10,8 +11,9 @@ export class Simulation {
     this.actions = new Actions();
     this.physics = new Physics(world);
     this.water = new Water(world);
-    this.paint = paint;
     this.root = new Root(world);
+    this.colony = new Colony(world);
+    this.paint = (w,tool,x,y) => tool==='INOCULAR' ? inoculate(w,this.root,x,y) : paint(w,tool,x,y);
   }
   step() {
     const w = this.world;
@@ -21,6 +23,7 @@ export class Simulation {
     this.physics.run(w);
     this.water.run(w);
     this.root.run(w);
+    this.colony.run(w,this.root);
     w.account();
   }
 }
