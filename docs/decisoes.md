@@ -284,6 +284,15 @@ minhoca) e pediu para testar no motor.
 - Sem espaçamento a rede virava um tapete (60 % das células); com `FUNGUS_CROWD` fica em fios.
 - A hifa cola só o grão em que está, e não os vizinhos, para a malha não endurecer tudo.
 
+## 2026-12-05 — Publicação de teste para celular e tablet
+
+- A pedido do Marco, o GitHub Pages foi ligado a partir da branch `e1c-biologia` (raiz), para ele
+  testar no celular e no tablet: https://marcoantoniobarreiros.github.io/Beans-for-a-a-Living-Soil/
+- A `main` não foi tocada. É uma publicação de teste: a regra "a `main` é o que o Pages publica"
+  volta a valer quando houver merge autorizado, e aí a origem do Pages passa a ser a `main`.
+- O repositório ainda tem o nome com o "a" repetido. Se for renomeado, o endereço acima muda.
+- Cada push nessa branch atualiza o site em cerca de um minuto.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
