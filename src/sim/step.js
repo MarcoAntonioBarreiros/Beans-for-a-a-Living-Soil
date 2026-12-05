@@ -1,0 +1,39 @@
+import { P } from './params.js';
+import { Actions } from './actions.js';
+
+export class Simulation {
+  constructor(world) {
+    this.world = world;
+    this.actions = new Actions();
+  }
+  step() {
+    const w = this.world;
+    w.tick++;
+    this.actions.apply(w, this.paint);
+    w.place(w.fx, w.fy);
+    w.account();
+  }
+}
+
+export class Clock {
+  constructor(step) {
+    this.step = step;
+    this.paused = false;
+    this.credit = this.dropped = 0;
+  }
+  advance(microseconds) {
+    if (this.paused) return 0;
+    this.credit += microseconds * P.TICK_HZ;
+    const due = Math.floor(this.credit / 1000000);
+    this.credit %= 1000000;
+    const count = Math.min(due, P.MAX_SUBSTEPS);
+    this.dropped += due - count;
+    for (let i = 0; i < count; i++) this.step();
+    return count;
+  }
+  pause(value) {
+    this.paused = value;
+    this.credit = 0;
+  }
+  single() { if (this.paused) this.step(); }
+}

@@ -1,0 +1,18 @@
+export class Actions {
+  constructor() { this.byTick = new Map(); }
+  enqueue(action) {
+    const batch = this.byTick.get(action.tique);
+    if (batch) batch.push({ ...action });
+    else this.byTick.set(action.tique, [{ ...action }]);
+  }
+  apply(world, visit) {
+    const batch = this.byTick.get(world.tick);
+    if (!batch) return;
+    for (const { ferramenta, x, y, raio } of batch) {
+      for (let cy = Math.max(world.ay, y-raio); cy <= Math.min(world.ay+world.ah-1, y+raio); cy++)
+        for (let cx = Math.max(world.ax, x-raio); cx <= Math.min(world.ax+world.aw-1, x+raio); cx++)
+          if ((cx-x)**2 + (cy-y)**2 <= raio**2) visit(world, ferramenta, cx, cy);
+    }
+    this.byTick.delete(world.tick);
+  }
+}
