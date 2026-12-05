@@ -10,8 +10,8 @@ ferramentas fazem o papel dele.
 ## Ordem
 
 1. **EPS e coesão com apoio**, com a cena comparativa. Feito.
-2. **Teste de densidade**: unidades bacterianas de marcação desenhadas no motor, para medir
-   sobreposição e legibilidade antes de gerar todos os estados no Retro Diffusion.
+2. **Teste de densidade**: unidades bacterianas desenhadas no motor a partir do estado da
+   simulação, para medir sobreposição e legibilidade. Feito; regras abaixo.
 3. **Unidades de população com sprite** (Bacillus): cada sprite é uma microcolônia contada pela
    simulação; divide, esporula, produz EPS e morre conforme substrato e umidade.
 4. **Minhoca**: agente móvel com corpo em peças, que abre galeria e deixa coprólito.
@@ -44,6 +44,24 @@ ferramentas fazem o papel dele.
   cai como torrão até pousar; enquanto cai, não cola nas paredes.
 - Consequência: um teto de agregado aguenta um vão de cerca de 2 × (`SUPPORT_SPAN` − 1) células e
   se acomoda em arco quando o vão é maior. Torrão afunda devagar em água, como a areia.
+
+## Sprites e unidades (passo 2)
+
+- **Passada de sprites**: depois da passada de células e antes do bloom, na resolução das
+  células. Um pixel do sprite é uma célula; posição sempre inteira; sem transparência parcial.
+  O sprite recebe metade do escurecimento por profundidade do solo e nenhum por umidade
+  (contrato de assets da trilha A1). Os arquivos ficam em `assets/sprites/`.
+- **Unidade bacteriana**: uma por ladrilho de `UNIT_W` × `UNIT_H` células ancorado no mundo,
+  quando a colônia ocupa pelo menos 1/`UNIT_SHARE` dele. O estado sai da simulação: seca =
+  esporo; biomassa abaixo do teto = dividindo; acima = morrendo; estável = ativa, ou com EPS
+  quando o ladrilho tem areia colada. Por enquanto a unidade é derivada da camada por célula, só
+  no retrato; a simulação ainda não conta unidades (isso é o passo 3).
+- **Densidade medida** (`?unidade=LxA` troca o ladrilho): com 12 × 6 as bolhas de EPS cobrem o
+  solo inteiro; com 18 × 10 leem-se as unidades e o túnel; com 24 × 14 fica mais limpo e mais
+  ralo. Padrão: 18 × 10, até o Marco escolher.
+- Com os sprites carregados, os pontos provisórios da colônia não são desenhados.
+- **Prova de arte** (`?cena=arte`): os sprites aprovados sobre o solo real, sem simulação, para
+  julgar escala, paleta e luz. A minhoca é montada das peças e ondula coluna a coluna.
 
 ## Cena comparativa (`?cena=eps`)
 

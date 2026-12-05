@@ -220,6 +220,21 @@ duas ressalvas, que definiram a ordem. Escopo e regras em `e1c-biologia.md`.
   tomando toda a matéria orgânica ligada; falta consumo de substrato. Falta decidir se o agregado
   deve receber água mais rápido ou mais devagar que a areia.
 
+## 2026-12-05 — E1c, passo 2: sprites no motor e teste de densidade
+
+O Marco aprovou os assets do lote 11 (Bacillus em 5 estados, 3 peças de fungo, 4 peças da
+minhoca) e pediu para testar no motor.
+
+- Os oficiais da trilha A1 entraram em `assets/sprites/` (organismos, Miguelito, planta).
+- Passada de sprites no render e unidades bacterianas derivadas do estado da simulação; regras
+  em `e1c-biologia.md`. Cenas: `?cena=eps` (com `?unidade=LxA`) e `?cena=arte`.
+- **Densidade**: ladrilho de 12 × 6 esconde o solo sob as bolhas de EPS (a ressalva do GPT se
+  confirmou); 18 × 10 fica legível e virou o padrão provisório; 24 × 14 é a opção mais rala.
+  A escolha final é do Marco.
+- **Achado para o E2 e o E5**: o céu do mundo tem 16 células (`SURFACE`), menos que o Miguelito
+  (32) e que a planta (até 54). Na prova de arte ele aparece dentro do solo só para comparar a
+  escala. Aumentar o céu mexe na geração e fica para decidir.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

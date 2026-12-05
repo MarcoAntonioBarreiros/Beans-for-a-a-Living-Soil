@@ -62,6 +62,9 @@ Cena comparativa da E1c: `http://localhost:8000/?cena=eps&seed=1`. Dois blocos i
 recebem o mesmo túnel e, aos 14 s, a mesma água. O teste automático confere que o túnel do bloco
 inoculado fica aberto e o do controle desaba.
 
+Unidades bacterianas: `?cena=eps&unidade=18x10` troca o tamanho do ladrilho (largura × altura em
+células) para comparar densidades. Prova de arte, sem simulação: `?cena=arte`.
+
 ## 3. Metas iniciais
 
 | Aparelho | Meta |

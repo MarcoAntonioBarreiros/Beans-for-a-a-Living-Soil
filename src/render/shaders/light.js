@@ -5,7 +5,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uState;
 uniform ivec2 uOrigin,uSize;
-uniform int uEffects;
+uniform int uEffects,uSpecks;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 emission;
 const vec3 horizonA[9]=vec3[9](
@@ -57,7 +57,7 @@ void main(){
   }
   // Provisório até as unidades com sprite: a colônia aparece em pontos, mais densos quanto
   // maior a biomassa, e não como mancha.
-  bool speck=(bio&1)!=0 && grain(world+ivec2(17,31))<.06+.34*data.a;
+  bool speck=uSpecks==1 && (bio&1)!=0 && grain(world+ivec2(17,31))<.06+.34*data.a;
   if(speck)base=mix(base,vec3(.52,.58,.28),.7);
   vec3 glow=vec3(0.);
   if(enabled(64)){

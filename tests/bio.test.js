@@ -8,6 +8,7 @@ import { Simulation } from '../src/sim/step.js';
 import { World } from '../src/sim/world.js';
 import { Physics } from '../src/sim/materials.js';
 import { setupScene,sceneBlocks } from '../src/sim/bench.js';
+import { units,UNIT } from '../src/sim/snapshot.js';
 import { balance,paint } from '../src/sim/water.js';
 test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde biomassa no seco',()=>{
   const w=box();w.mat.fill(M.PEDRA);
@@ -92,4 +93,32 @@ test('E1c — na cena comparativa o túnel do bloco inoculado fica aberto e o do
   };
   const blocks=sceneBlocks(w);
   assert.ok(open(blocks.inoculado)>40);assert.ok(open(blocks.controle)<10);
+});
+test('E1c — as unidades saem do estado da simulação e não dependem da janela',()=>{
+  const w=box();
+  for(let y=1;y<23;y++)for(let x=1;x<23;x++)put(w,x,y,y<4?M.AR:M.AREIA,y<4?0:40);
+  for(let y=7;y<=19;y+=3)for(let x=4;x<=20;x+=4)put(w,x,y,M.ORGANICA,150);
+  const sim=new Simulation(w,false);
+  sim.actions.enqueue({tique:1,ferramenta:'INOCULAR',x:12,y:13,raio:9});
+  const seen=()=>{
+    const out=new Int16Array(400),n=units(w,null,0,0,24,24,out,6,4),states=new Set();
+    for(let k=0;k<n;k++)states.add(out[k*4+2]);
+    return {n,states,out};
+  };
+  assert.equal(seen().n,0);
+  for(let t=1;t<=20;t++)sim.step();
+  assert.ok(seen().states.has(UNIT.DIVIDINDO));
+  for(let t=21;t<=240;t++)sim.step();
+  const grown=seen();
+  assert.ok(grown.n>6 && grown.states.has(UNIT.EPS) && !grown.states.has(UNIT.DIVIDINDO));
+  // Outra janela sobre o mesmo mundo mostra as mesmas unidades, nas mesmas células.
+  const key=(out,n,x0,y0)=>{const s=new Set();for(let k=0;k<n;k++)s.add(`${out[k*4]+x0},${out[k*4+1]+y0},${out[k*4+2]}`);return s;};
+  const small=new Int16Array(400),m=units(w,null,6,4,12,12,small,6,4),all=key(grown.out,grown.n,0,0);
+  assert.ok(m>0);
+  for(const unit of key(small,m,6,4))assert.ok(all.has(unit));
+  // No seco a colônia vira esporo antes de sumir.
+  const before=w.mat.slice(),water=w.wat.slice();
+  for(let i=0;i<w.wat.length;i++)if(w.mat[i]!==M.AGUA)w.wat[i]=0;
+  assert.deepEqual([...seen().states],[UNIT.ESPORO]);
+  assert.deepEqual(w.mat,before);w.wat.set(water);
 });

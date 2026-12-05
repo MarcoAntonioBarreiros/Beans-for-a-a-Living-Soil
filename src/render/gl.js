@@ -1,5 +1,6 @@
 import { vertex, compose } from './shaders/cells.js';
 import { surface,blur } from './shaders/light.js';
+import { Sprites } from './sprites.js';
 
 function program(gl,fragment) {
   const id=gl.createProgram();
@@ -36,6 +37,7 @@ export class Renderer {
     this.origin=gl.getUniformLocation(this.cell,'uOrigin');
     this.size=gl.getUniformLocation(this.cell,'uSize');
     this.effectMask=gl.getUniformLocation(this.cell,'uEffects');
+    this.speckFlag=gl.getUniformLocation(this.cell,'uSpecks');
     this.blurSize=gl.getUniformLocation(this.blur,'uSize');
     this.axis=gl.getUniformLocation(this.blur,'uAxis');
     this.down=gl.getUniformLocation(this.blur,'uDown');
@@ -61,7 +63,9 @@ export class Renderer {
       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('O alvo de bloom está incompleto.');
     }
     gl.disable(gl.DITHER);
-    gl.bindVertexArray(gl.createVertexArray());
+    this.sprites=new Sprites(gl);
+    this.vao=gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
   }
   draw(v) {
     const gl=this.gl;
@@ -71,7 +75,12 @@ export class Renderer {
     gl.viewport(0,0,v.width,v.height); gl.useProgram(this.cell);
     gl.uniform2i(this.origin,v.x,v.y);gl.uniform2i(this.size,v.width,v.height);
     gl.uniform1i(this.effectMask,this.effects);
+    // Com os sprites carregados, as unidades substituem os pontos provisórios da colônia.
+    gl.uniform1i(this.speckFlag,Number(!this.sprites.ready));
+    gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES,0,3);
+    this.sprites.draw(v);
+    gl.bindVertexArray(this.vao);
     const bw=Math.ceil(v.width/4), bh=Math.ceil(v.height/4);
     if(this.bloom) {
       gl.useProgram(this.blur);gl.viewport(0,0,bw,bh);

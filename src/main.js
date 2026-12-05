@@ -6,6 +6,7 @@ import { View } from './render/view.js';
 import { Renderer } from './render/gl.js';
 import { setupBenchmark,setupScene,sceneBlocks } from './sim/bench.js';
 import { Panel } from './ui/panel.js';
+import { showcase } from './render/showcase.js';
 
 function start() {
   const query=new URLSearchParams(location.search);
@@ -21,6 +22,11 @@ function start() {
     const blocks=sceneBlocks(w), span=blocks.controle.x1-blocks.inoculado.x0+1;
     view.follow=false;view.x=blocks.inoculado.x0-Math.max(0,(view.width-span)>>1);view.y=0;view.position();
   }
+  const arte=query.get('cena')==='arte';
+  if(arte){view.follow=false;view.x=(w.width>>1)-(view.width>>1);view.y=0;view.position();}
+  // ?unidade=LxA muda o ladrilho das unidades bacterianas, para o teste de densidade.
+  const tile=/^(\d+)x(\d+)$/.exec(query.get('unidade')??'');
+  if(tile){view.unitW=Math.max(2,Number(tile[1]));view.unitH=Math.max(2,Number(tile[2]));}
   let panel;
   const clock=new Clock(()=>{
     if(!panel){sim.step();return;}
@@ -42,6 +48,11 @@ function start() {
     previous=us;
     const start=panel?performance.now():0;
     view.snapshot(sim.root);
+    const sprites=renderer.sprites;
+    sprites.clear();
+    for(let n=0;n<view.unitCount;n++)
+      sprites.add('bacillus',view.units[n*4+2],view.units[n*4],view.units[n*4+1],view.units[n*4+3]);
+    if(arte)showcase(sprites,view,w.tick);
     const prepared=panel?performance.now():0;
     renderer.draw(view);
     if(panel)panel.update(now,prepared-start,performance.now()-prepared);
