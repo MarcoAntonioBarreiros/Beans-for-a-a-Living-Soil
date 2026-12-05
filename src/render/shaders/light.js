@@ -8,13 +8,13 @@ uniform ivec2 uOrigin,uSize;
 uniform int uEffects,uSpecks;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 emission;
-const vec3 horizonA[9]=vec3[9](
+const vec3 horizonA[10]=vec3[10](
  vec3(.29,.22,.16),vec3(.66,.47,.30),vec3(.49,.295,.20),vec3(.33,.245,.17),
- vec3(.17,.44,.53),vec3(.44,.42,.36),vec3(.49,.335,.235),vec3(.87,.73,.48),vec3(.50,.37,.24));
-const vec3 horizonB[9]=vec3[9](
+ vec3(.17,.44,.53),vec3(.44,.42,.36),vec3(.49,.335,.235),vec3(.87,.73,.48),vec3(.50,.37,.24),vec3(.40,.27,.17));
+const vec3 horizonB[10]=vec3[10](
  vec3(.32,.175,.12),vec3(.76,.51,.30),vec3(.68,.31,.185),vec3(.35,.245,.16),
- vec3(.19,.46,.55),vec3(.49,.405,.35),vec3(.56,.32,.22),vec3(.90,.75,.50),vec3(.58,.39,.25));
-const float cap[9]=float[9](${Array.from(CAP,(v,i)=>(i===4?P.W_AGUA:Math.max(1,v))+'.0').join(',')});
+ vec3(.19,.46,.55),vec3(.49,.405,.35),vec3(.56,.32,.22),vec3(.90,.75,.50),vec3(.58,.39,.25),vec3(.43,.27,.16));
+const float cap[10]=float[10](${Array.from(CAP,(v,i)=>(i===4?P.W_AGUA:Math.max(1,v))+'.0').join(',')});
 bool enabled(int bit){return (uEffects & bit)!=0;}
 float grain(ivec2 p){
   uint h=uint(p.x)*0x9e3779b1u ^ uint(p.y)*0x85ebca77u;
@@ -54,6 +54,12 @@ void main(){
       if(material(p+ivec2(0,1))==0)base*=.73;
     }
     if(enabled(32))base*=.65+.35*exp(-max(0.,depth)/275.);
+  }
+  // EPS: película clara sobre o solo colado, com brilhos esparsos; sem halo.
+  float film=float(bio>>5)/7.;
+  if(film>0. && m!=0 && m!=4){
+    base=mix(base,vec3(.78,.90,.88),.15*film);
+    if(grain(world*ivec2(3,5)+ivec2(11,7))<.09*film)base+=vec3(.09,.13,.13);
   }
   // Provisório até as unidades com sprite: a colônia aparece em pontos, mais densos quanto
   // maior a biomassa, e não como mancha.

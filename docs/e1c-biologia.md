@@ -12,9 +12,9 @@ ferramentas fazem o papel dele.
 1. **EPS e coesão com apoio**, com a cena comparativa. Feito.
 2. **Teste de densidade**: unidades bacterianas desenhadas no motor a partir do estado da
    simulação, para medir sobreposição e legibilidade. Feito; regras abaixo.
-3. **Unidades de população com sprite** (Bacillus): cada sprite é uma microcolônia contada pela
-   simulação; divide, esporula, produz EPS e morre conforme substrato e umidade.
-4. **Minhoca**: agente móvel com corpo em peças, que abre galeria e deixa coprólito.
+3. **Enxame de Bacillus**: células móveis simuladas, em pixels, que nadam, procuram a raiz,
+   aderem e viram biofilme com EPS. Feito; substituiu a ideia de unidades com sprite.
+4. **Minhoca**: agente móvel que abre galeria na grade e a reveste de coprólito. Feito.
 5. **Fungo**: rede de hifas no modelo de grafo da raiz, com sprite só em pontas e esporos.
 
 ## Regras do passo 1
@@ -72,6 +72,45 @@ ferramentas fazem o papel dele.
   raiz, para julgar escala, paleta, luz e movimento. Em cima, os estados parados; no meio, o ciclo
   de vida do Bacillus, a microcolônia e uma hifa crescendo, em laço de 14 s; embaixo, o Miguelito
   e a minhoca montada das peças, que ondula coluna a coluna.
+
+## Enxame (passo 3)
+
+O Marco escolheu simular o Bacillus em pixels, sem sprite com halo. Módulo `src/sim/swarm.js`.
+
+- **Célula móvel**: agente fora da grade, com posição, rumo e energia. Até `SWARM_MAX`.
+- **Nada só onde há água**: água livre ou solo com água disponível a partir de `SWARM_WET`. Em
+  poro vazio, cai. No seco, ou quando a energia acaba, deixa um **esporo** na célula.
+- **Corrida e tombo**: segue no rumo e, de vez em quando, troca para o lado que cheira melhor
+  (raiz jovem e matéria orgânica a até `SWARM_SMELL` células).
+- **Adesão**: depois de nadar um pouco, a célula que está sobre substrato úmido vira biomassa da
+  colônia daquele lugar; se o lugar já está colonizado, só às vezes e até o teto dele.
+- **Colônia**: cresce até o teto, produz EPS e cola a areia, como no passo 1. Sem substrato ou no
+  seco recua até o nível de esporo (`BIO_DORMANT`) e fica dormente; volta a crescer quando há
+  água e substrato. O biofilme só avança por contato sobre a raiz jovem; para outros lugares a
+  colônia chega nadando. A colônia madura junto à raiz jovem solta células móveis novas.
+- **Inocular** solta uma célula móvel por célula do pincel.
+- **Desenho**: cada célula móvel é um bastonete de 3 × 1 no rumo do nado; o biofilme, o mesmo
+  bastonete parado, tanto mais denso quanto a biomassa; o esporo, um ponto claro. O EPS é uma
+  película clara sobre o solo colado. O sprite de 12 × 12 fica para ampliações e ícones
+  (`?bacterias=sprite` ainda o mostra; `?bacterias=pontos` mostra os pontos antigos).
+
+## Minhoca (passo 4)
+
+Módulo `src/sim/worm.js`; ferramenta **Minhoca** e cena `?cena=minhoca`.
+
+- **Agente móvel**: a cabeça avança uma célula a cada `WORM_PERIOD` tiques; o corpo é o caminho
+  recente da cabeça (`WORM_LENGTH` células) e só o render o desenha, com as peças aprovadas.
+- **Cava de verdade**: as células a até `WORM_RADIUS` da cabeça viram poro. A água delas sai pela
+  conta `removida`, como numa escavação. Não come pedra nem raiz e evita água livre; atravessa a
+  camada compactada.
+- **Reveste a galeria**: areia, matéria orgânica e agregado em volta viram `COPROLITO`, numa
+  parede de `WORM_LINING` células. É um material novo, firme, que a raiz atravessa com
+  facilidade. Foi preciso porque, numa vista em corte, o teto de uma galeria horizontal não tem
+  parede lateral em que se apoiar: o agregado, que depende de apoio, desabava.
+- **Caminho**: trechos retos ou em arco; a cada trecho escolhe o lado com mais matéria orgânica
+  e umidade, e desvia de pedra, água e das bordas. Fica a pelo menos `WORM_DEPTH` células da
+  superfície. Até `WORM_MAX` minhocas, afastadas entre si.
+- A galeria é poro: a raiz a atravessa de graça e a água escorre por ela.
 
 ## Cena comparativa (`?cena=eps`)
 

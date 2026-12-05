@@ -3,7 +3,9 @@ import { Actions } from './actions.js';
 import { Physics } from './materials.js';
 import { Water, paint } from './water.js';
 import { Root } from './root.js';
-import { Colony,inoculate } from './bio.js';
+import { Colony } from './bio.js';
+import { Swarm } from './swarm.js';
+import { Worms } from './worm.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -13,7 +15,11 @@ export class Simulation {
     this.water = new Water(world);
     this.root = withRoot ? new Root(world) : null;
     this.colony = new Colony(world);
-    this.paint = (w,tool,x,y) => tool==='INOCULAR' ? inoculate(w,this.root,x,y) : paint(w,tool,x,y);
+    this.swarm = new Swarm(world);
+    this.worms = new Worms();
+    // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
+    this.paint = (w,tool,x,y) => tool==='INOCULAR' ? this.swarm.release(w,x,y)
+      : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : paint(w,tool,x,y);
   }
   step() {
     const w = this.world;
@@ -23,7 +29,9 @@ export class Simulation {
     this.physics.run(w);
     this.water.run(w);
     this.root?.run(w);
-    this.colony.run(w,this.root);
+    this.swarm.run(w,this.root);
+    this.colony.run(w,this.root,this.swarm);
+    this.worms.run(w);
     w.account();
   }
 }

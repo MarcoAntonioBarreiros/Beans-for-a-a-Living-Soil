@@ -7,7 +7,8 @@ import { Renderer } from './render/gl.js';
 import { setupBenchmark,setupScene,sceneBlocks } from './sim/bench.js';
 import { Panel } from './ui/panel.js';
 import { showcase } from './render/showcase.js';
-import { drawUnits } from './render/bacteria.js';
+import { drawUnits,drawSwarm } from './render/bacteria.js';
+import { drawWorm } from './render/worm.js';
 
 function start() {
   const query=new URLSearchParams(location.search);
@@ -29,9 +30,18 @@ function start() {
   // ?unidade=LxA muda o ladrilho das unidades bacterianas, para o teste de densidade.
   const tile=/^(\d+)x(\d+)$/.exec(query.get('unidade')??'');
   if(tile){view.unitW=Math.max(2,Number(tile[1]));view.unitH=Math.max(2,Number(tile[2]));}
-  // ?bacterias=micro|sprite|pontos escolhe como a colônia aparece; o padrão é micro.
-  const bacteria=['sprite','pontos'].includes(query.get('bacterias'))?query.get('bacterias'):'micro';
-  renderer.specks=bacteria==='pontos';
+  // ?bacterias=enxame|sprite|pontos escolhe como a colônia aparece; o padrão é o enxame simulado.
+  const bacteria=['sprite','pontos'].includes(query.get('bacterias'))?query.get('bacterias'):'enxame';
+  renderer.specks=bacteria==='pontos';view.unitMode=bacteria==='sprite';
+  // ?cena=minhoca solta uma minhoca perto da raiz e a câmera a acompanha, até ser arrastada
+  // ou até "Seguir raiz".
+  const wormScene=query.get('cena')==='minhoca';
+  if(wormScene) {
+    sim.actions.enqueue({tique:1,ferramenta:'MINHOCA',x:(w.width>>1)+44,y:P.SURFACE+34,raio:0});
+    view.follow=false;view.center={x:(w.width>>1)+44,y:0};
+  }
+  // Para inspeção no console e em testes de navegador; o jogo não depende disto.
+  globalThis.deepRoots={sim,view,renderer};
   let panel;
   const clock=new Clock(()=>{
     if(!panel){sim.step();return;}
@@ -52,10 +62,15 @@ function start() {
     if(previous!==undefined) clock.advance(us-previous);
     previous=us;
     const start=panel?performance.now():0;
+    if(wormScene && view.center && sim.worms.list.length) {
+      view.center.x=sim.worms.list[0].x;view.center.y=sim.worms.list[0].y-(view.height>>1);
+    }
     view.snapshot(sim.root);
     const sprites=renderer.sprites;
     sprites.clear();
-    if(bacteria!=='pontos')drawUnits(sprites,view,bacteria,w.tick);
+    if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);
+    else if(bacteria==='sprite')drawUnits(sprites,view,bacteria,w.tick);
+    for(const worm of sim.worms.list)drawWorm(sprites,view,worm,w.tick);
     if(arte)showcase(sprites,view,w.tick);
     const prepared=panel?performance.now():0;
     renderer.draw(view);

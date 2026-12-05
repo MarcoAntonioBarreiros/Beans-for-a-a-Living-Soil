@@ -1,5 +1,6 @@
 import { M,P,CAP,AVAIL } from './params.js';
 import { transform } from './water.js';
+import { hash } from './rng.js';
 
 // O restante do motor trata a ocupação como uma única camada lógica: organismo dominante,
 // intensidade (biomassa) e EPS. O EPS é o que a colônia deixa no grão e persiste sem ela.
@@ -69,7 +70,7 @@ export function inoculate(w,root,x,y) {
 
 export class Colony {
   constructor(w) { this.seeds=new Int32Array(w.aw*w.ah); }
-  run(w,root) {
+  run(w,root,swarm=null) {
     if(w.tick%P.BIO_PERIOD) return;
     let count=0;
     for(let y=w.ay;y<w.ay+w.ah;y++) for(let cx=w.ax;cx<w.ax+w.aw;cx+=w.chunk) {
@@ -82,16 +83,23 @@ export class Colony {
         const wet=wetEnough(w,i);
         const ceiling=intensity && wet ? substrate(w,root,x,y) : 0;
         if(intensity) {
-          const next=intensity<ceiling ? Math.min(ceiling,intensity+P.BIO_GROW) : Math.max(ceiling,intensity-P.BIO_LOSS);
+          // Sem substrato ou no seco a colônia recua até o nível de esporo e fica ali, dormente.
+          const next=intensity<ceiling ? Math.min(ceiling,intensity+P.BIO_GROW) : Math.max(ceiling,P.BIO_DORMANT,intensity-P.BIO_LOSS);
           if(next!==intensity){w.bio.definir(i,next?1:0,next);w.touch(x,y);intensity=next;}
           if(ceiling===P.BIO_HIGH) w.quiet[chunk]=0;
+          // A colônia madura junto à raiz jovem solta células móveis, que vão colonizar adiante.
+          if(swarm && intensity>=P.SWARM_EMIT && ceiling===P.BIO_HIGH
+              && hash(w.seed,w.tick,y*w.width+x,32)%P.SWARM_EMIT_RATE===0 && swarm.release(w,x,y)) {
+            intensity-=P.SWARM_BIOMASS;w.bio.definir(i,1,intensity);
+          }
           if(intensity>=P.BIO_SPREAD && ceiling) {
-            // A nova colônia só participa no próximo ciclo biológico.
+            // O biofilme só avança por contato sobre a raiz jovem e o solo colado nela; para os
+            // outros lugares a colônia chega nadando. A nova colônia só participa no próximo ciclo.
             for(let k=1;k<adjacent.length;k++){
               const nx=x+adjacent[k][0],ny=y+adjacent[k][1];
               if(!w.inside(nx,ny)) continue;
               const j=w.index(nx,ny);
-              if(!w.bio.organismo(j) && wetEnough(w,j) && substrate(w,root,nx,ny)){
+              if(!w.bio.organismo(j) && wetEnough(w,j) && substrate(w,root,nx,ny)===P.BIO_HIGH){
                 w.bio.definir(j,1,0);this.seeds[count++]=j;
               }
             }
@@ -109,7 +117,7 @@ export class Colony {
               w.bio.definirEps(j,Math.min(P.EPS_REACH,near+(P.EPS_GAIN>>1)));w.touch(nx,ny);
             }
           }
-        } else if(!intensity && !wet && eps) {
+        } else if(intensity<=P.BIO_DORMANT && !wet && eps) {
           eps=Math.max(0,eps-P.EPS_LOSS);w.bio.definirEps(i,eps);w.touch(x,y);
         }
         // A areia com EPS suficiente é agregado; perdendo o EPS, volta a ser areia solta.

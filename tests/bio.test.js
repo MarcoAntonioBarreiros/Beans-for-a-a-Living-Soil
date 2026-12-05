@@ -8,7 +8,9 @@ import { Simulation } from '../src/sim/step.js';
 import { World } from '../src/sim/world.js';
 import { Physics } from '../src/sim/materials.js';
 import { setupScene,sceneBlocks } from '../src/sim/bench.js';
-import { units,UNIT } from '../src/sim/snapshot.js';
+import { units,UNIT,glyphs } from '../src/sim/snapshot.js';
+import { Swarm } from '../src/sim/swarm.js';
+import { Worms } from '../src/sim/worm.js';
 import { balance,paint } from '../src/sim/water.js';
 test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde biomassa no seco',()=>{
   const w=box();w.mat.fill(M.PEDRA);
@@ -28,7 +30,7 @@ test('T7 — colônia coexiste com raiz e matéria orgânica, agrega e perde bio
   assert.equal(w.mat[organic],M.ORGANICA);assert.equal(w.mat[base],M.RAIZ);
   assert.equal(w.totalWater(),water);
   w.wat[sand]=0;w.touch(10,11);run(500);
-  assert.equal(w.bio.organismo(sand),0);assert.equal(w.mat[sand],M.AREIA);
+  assert.ok(w.bio.intensidade(sand)<=P.BIO_DORMANT);assert.equal(w.mat[sand],M.AREIA);
 });
 
 test('T7 — a areia inoculada vira agregado e sustenta o vão cavado; sem colônia, desaba',()=>{
@@ -106,9 +108,9 @@ test('E1c — as unidades saem do estado da simulação e não dependem da janel
     return {n,states,out};
   };
   assert.equal(seen().n,0);
-  for(let t=1;t<=20;t++)sim.step();
+  for(let t=1;t<=50;t++)sim.step();
   assert.ok(seen().states.has(UNIT.DIVIDINDO));
-  for(let t=21;t<=240;t++)sim.step();
+  for(let t=51;t<=300;t++)sim.step();
   const grown=seen();
   assert.ok(grown.n>6 && grown.states.has(UNIT.EPS) && !grown.states.has(UNIT.DIVIDINDO));
   // Outra janela sobre o mesmo mundo mostra as mesmas unidades, nas mesmas células.
@@ -121,4 +123,83 @@ test('E1c — as unidades saem do estado da simulação e não dependem da janel
   for(let i=0;i<w.wat.length;i++)if(w.mat[i]!==M.AGUA)w.wat[i]=0;
   assert.deepEqual([...seen().states],[UNIT.ESPORO]);
   assert.deepEqual(w.mat,before);w.wat.set(water);
+});
+test('E1c — o enxame nada no solo úmido, adere perto da matéria orgânica e vira esporo sem alimento',()=>{
+  const field=organic=>{
+    const w=box();
+    for(let y=1;y<23;y++)for(let x=1;x<23;x++)put(w,x,y,M.AREIA,40);
+    if(organic)for(let y=4;y<=20;y+=4)for(let x=14;x<=20;x+=3)put(w,x,y,M.ORGANICA,150);
+    const sim=new Simulation(w,false),start=balance(w);
+    for(let y=10;y<=14;y++)for(let x=3;x<=6;x++)sim.actions.enqueue({tique:1,ferramenta:'INOCULAR',x,y,raio:0});
+    return {w,sim,start};
+  };
+  // Sem alimento: as células saem do lugar, a energia acaba e ficam esporos, sem colar nada.
+  const bare=field(false);
+  bare.sim.step();
+  assert.equal(bare.sim.swarm.count,20);
+  for(let t=2;t<=30;t++)bare.sim.step();
+  let moved=0;
+  for(let a=0;a<bare.sim.swarm.count;a++)if(bare.sim.swarm.x[a]>6 || bare.sim.swarm.y[a]<10 || bare.sim.swarm.y[a]>14)moved++;
+  assert.ok(moved>5);
+  for(let t=31;t<=400;t++)bare.sim.step();
+  assert.equal(bare.sim.swarm.count,0);
+  assert.ok(bare.w.bio.bioInt.some(v=>v>0) && bare.w.bio.bioInt.every(v=>v<=P.BIO_SEED));
+  assert.equal(bare.w.mat.filter(m=>m===M.AGREGADO).length,0);
+  assert.equal(balance(bare.w),bare.start);
+  // Com matéria orgânica do outro lado da caixa, parte do enxame chega lá, adere e cola a areia.
+  const fed=field(true);
+  for(let t=1;t<=600;t++)fed.sim.step();
+  let bound=0,reached=0;
+  for(let y=1;y<23;y++)for(let x=1;x<23;x++){
+    const i=fed.w.index(x,y);
+    if(fed.w.mat[i]===M.AGREGADO)bound++;
+    if(x>=12 && fed.w.bio.intensidade(i)>P.BIO_SEED)reached++;
+  }
+  assert.ok(bound>10 && reached>5);
+  // O biofilme aparece em bastonetes, tantos quanto a biomassa.
+  const out=new Int16Array(4000),few=glyphs(fed.w,0,0,24,24,out);
+  for(let y=2;y<22;y++)for(let x=2;x<22;x++)fed.w.bio.definir(fed.w.index(x,y),1,240);
+  assert.ok(glyphs(fed.w,0,0,24,24,out)>few+10);
+  // No seco ninguém nada: a célula solta vira esporo onde está.
+  const dry=box();
+  for(let y=1;y<23;y++)for(let x=1;x<23;x++)put(dry,x,y,M.AREIA,4);
+  const swarm=new Swarm(dry);dry.tick=3;
+  assert.ok(swarm.release(dry,12,12) && !swarm.release(dry,12,12));
+  swarm.run(dry,null);
+  assert.equal(swarm.count,0);assert.equal(dry.bio.intensidade(dry.index(12,12)),P.BIO_SEED);
+});
+
+test('E1c — a minhoca abre galeria de verdade, reveste a parede e respeita pedra, raiz e água',()=>{
+  const w=new World(1,{width:96,pageH:32,pages:8,aw:96,ah:128,chunk:8,generator:()=>0});
+  for(let y=0;y<w.height;y++)for(let x=0;x<w.width;x++){
+    const i=w.index(x,y);
+    w.mat[i]=!x || x===w.width-1 ? M.PEDRA : y<P.SURFACE ? M.AR : M.AREIA;
+    w.wat[i]=w.mat[i]===M.AREIA ? 40 : 0;
+  }
+  // Uma pedra, uma poça e um trecho de raiz no caminho. Sem raiz crescendo, a região fica parada.
+  for(let y=70;y<80;y++)for(let x=20;x<40;x++)w.mat[w.index(x,y)]=M.PEDRA;
+  for(let y=60;y<66;y++)for(let x=60;x<72;x++){w.mat[w.index(x,y)]=M.AGUA;w.wat[w.index(x,y)]=P.W_AGUA;}
+  for(let y=30;y<70;y++)w.mat[w.index(30,y)]=M.RAIZ;
+  w.ledger.gerada=w.totalWater();
+  const count=m=>w.mat.filter(v=>v===m).length;
+  const sim=new Simulation(w,false),stone=count(M.PEDRA),air=count(M.AR),root=count(M.RAIZ);
+  assert.ok(!sim.worms.spawn(w,48,P.SURFACE+2));
+  sim.actions.enqueue({tique:1,ferramenta:'MINHOCA',x:48,y:50,raio:2});
+  for(let t=1;t<=900;t++){
+    sim.step();assert.equal(balance(w),0);
+    // A cabeça nunca entra na pedra nem na poça.
+    const head=sim.worms.list[0];
+    assert.ok(!(head.x>=20 && head.x<40 && head.y>=70 && head.y<80) && !(head.x>=60 && head.x<72 && head.y>=60 && head.y<66));
+  }
+  assert.equal(sim.worms.list.length,1);
+  const worm=sim.worms.list[0];
+  assert.ok(worm.steps>60);
+  assert.ok(count(M.AR)>air+300 && count(M.COPROLITO)>100);
+  assert.equal(count(M.PEDRA),stone);
+  assert.equal(count(M.RAIZ),root);
+  // A galeria recente está aberta: o caminho do corpo passa por poro ou por raiz.
+  const n=Math.min(worm.steps,P.WORM_LENGTH);
+  let open=0;
+  for(let k=0;k<n;k++){const m=w.mat[w.index(worm.pathX[k],worm.pathY[k])];if(m===M.AR || m===M.RAIZ)open++;}
+  assert.ok(open*4>=n*3,`galeria aberta em ${open} de ${n} células do corpo`);
 });

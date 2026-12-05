@@ -19,7 +19,7 @@ test('T8 — um reservatório acima da capacidade difunde o excedente sem trunca
 function verify(w,start) {
   assert.equal(balance(w),start);
   for(let i=0;i<w.mat.length;i++) {
-    assert.ok(w.mat[i]<=M.AGREGADO && w.wat[i]<=P.W_AGUA);
+    assert.ok(w.mat[i]<=M.COPROLITO && w.wat[i]<=P.W_AGUA);
     if(w.mat[i]===M.AGUA) assert.ok(w.wat[i]>0);
     assert.ok(w.bio.intensidade(i)<=255 && w.bio.organismo(i)<=1);
   }

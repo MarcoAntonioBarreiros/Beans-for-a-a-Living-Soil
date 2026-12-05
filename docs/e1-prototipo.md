@@ -39,6 +39,7 @@ Valores iniciais; ficam em `params.js`.
 | 5 | `PEDRA` | 0 | estática, impenetrável |
 | 6 | `COMPACTADO` | 30 | estático; raiz não entra; pode ser cavado pela ferramenta |
 | 7 | `RAIZ` | 40 | estática; pegada do grafo radicular |
+| 9 | `COPROLITO` | 160 | parede da galeria da minhoca: estático e firme; a raiz atravessa com facilidade (`e1c-biologia.md`) |
 | 8 | `AGREGADO` | 120 | areia colada por EPS: fica no lugar enquanto tem apoio e cai como torrão sem ele; retém mais água e a perde mais devagar (regras em `e1c-biologia.md`) |
 
 Condutividade para difusão: alta em areia, média em orgânica e agregado, baixa em argila, quase nula

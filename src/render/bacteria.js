@@ -38,3 +38,21 @@ export function drawUnits(sprites, view, mode, tick) {
     } else sprites.add('bacillus', state, x, y, units[n * 6 + 3], 0, 0, units[n * 6 + 4]);
   }
 }
+
+// Giro do bastonete para cada rumo de nado (ver HEADING): deitado, diagonal, em pé, diagonal.
+const turnOf = [0, 2, 1, 3, 0, 2, 1, 3];
+
+// Enxame simulado: cada célula móvel é um bastonete de 3 × 1 no rumo em que nada. O biofilme
+// (células aderidas) usa o mesmo bastonete, parado; o esporo é um ponto claro de 2 × 1.
+export function drawSwarm(sprites, view, swarm) {
+  const glyphs = view.glyphs;
+  for (let n = 0; n < view.glyphCount; n++) {
+    const active = glyphs[n * 4 + 3];
+    sprites.add('bacillus', active ? 1 : 0, glyphs[n * 4] - 1, glyphs[n * 4 + 1], 0, 3, active ? 3 : 2, glyphs[n * 4 + 2], 5, 1);
+  }
+  for (let a = 0; a < swarm.count; a++) {
+    const x = swarm.x[a] - view.x, y = swarm.y[a] - view.y;
+    if (x < -2 || y < -2 || x > view.width + 1 || y > view.height + 1) continue;
+    sprites.add('bacillus', 1, x - 1, y, 0, 3, 3, turnOf[swarm.dir[a]], 5, 1);
+  }
+}

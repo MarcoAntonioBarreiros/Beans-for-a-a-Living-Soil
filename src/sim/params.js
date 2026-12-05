@@ -6,10 +6,14 @@ export const P = Object.freeze({
   BENCH_FLOOD_HEIGHT: 6, BENCH_PILE_HALF: 30,
   SCENE_GAP: 14, SCENE_W: 58, SCENE_TOP: 4, SCENE_H: 40, SCENE_SAND: 40, SCENE_ORGANIC: 150,
   SCENE_DIG_TICK: 300, SCENE_DIG_DEPTH: 30, SCENE_WATER_TICK: 420,
-  UNIT_W: 18, UNIT_H: 10, UNIT_SHARE: 4, UNIT_TUMBLE: 40,
+  UNIT_W: 18, UNIT_H: 10, UNIT_SHARE: 4, UNIT_TUMBLE: 40, GLYPH_SHARE: 2400, GLYPH_TURN: 60,
   BIO_PERIOD: 4, BIO_SEED: 24, BIO_YOUNG: 720, BIO_LOW: 130, BIO_MEDIUM: 155, BIO_HIGH: 240, BIO_REACH: 2,
   BIO_DRY: 20, BIO_GROW: 8, BIO_LOSS: 6, BIO_SPREAD: 100, BIO_AGG: 112,
-  EPS_GAIN: 16, EPS_REACH: 128, EPS_BIND: 96, EPS_RELEASE: 48, EPS_LOSS: 4, SUPPORT_SPAN: 6,
+  EPS_GAIN: 16, EPS_REACH: 128, EPS_BIND: 96, EPS_RELEASE: 48, EPS_LOSS: 4, SUPPORT_SPAN: 6, BIO_DORMANT: 8,
+  SWARM_MAX: 4096, SWARM_PERIOD: 3, SWARM_WET: 64, SWARM_ENERGY: 90, SWARM_TUMBLE: 6, SWARM_SMELL: 6,
+  SWARM_BIOMASS: 24, SWARM_SETTLE: 8, SWARM_GRACE: 8, SWARM_EMIT: 200, SWARM_EMIT_RATE: 120,
+  WORM_MAX: 4, WORM_SPACE: 40, WORM_PERIOD: 10, WORM_RADIUS: 4, WORM_LINING: 2, WORM_LENGTH: 76, WORM_PROBE: 8,
+  WORM_FOOD: 30, WORM_STRAIGHT: 80, WORM_NOISE: 90, WORM_ARC: 7, WORM_DEPTH: 18,
   ROOT_DRY: 32, ROOT_RETRY: 9, ROOT_FAST: 2, ROOT_DELAY: 10, CLAY_DELAY: 3, ROOT_ORDER_DELAY: 5,
   ROOT_NOISE: 1150, BRANCH_SCALE: 2048, BRANCH_BASE: 10, BRANCH_ORGANIC: 65,
   BRANCH_GAP: 6, BRANCH_MAX_ORDER: 2, BRANCH_ORDER_SHIFT: 2, BRANCH_ALTERNATE: 1,
@@ -30,11 +34,11 @@ export const P = Object.freeze({
   TICK_HZ: 30, MAX_SUBSTEPS: 3, W_AGUA: 240, MAX_APICES: 64,
 });
 
-export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120);
+export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9);

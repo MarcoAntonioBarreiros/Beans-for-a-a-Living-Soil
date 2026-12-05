@@ -255,6 +255,24 @@ minhoca) e pediu para testar no motor.
 - **Forma padrão das bactérias: microbastonetes** (escolha do Marco). O sprite de 12 × 12 e os
   pontos continuam disponíveis por `?bacterias=sprite` e `?bacterias=pontos`.
 
+## 2026-12-05 — E1c: enxame simulado e minhoca que cava
+
+- **Bacillus como enxame de pixels** (decisão do Marco): em vez de sprite com halo ou de
+  unidades desenhadas, cada célula móvel é simulada: nada onde há água, procura a raiz jovem e a
+  matéria orgânica, adere, vira biofilme com EPS e, sem alimento ou no seco, deixa esporo.
+  Substitui o passo 3 planejado (unidades de população com sprite) e a forma `micro`.
+- O biofilme só avança por contato sobre a raiz jovem; o resto da colonização é pelo enxame.
+  Com isso a colônia deixou de se espalhar sem limite pela matéria orgânica. A colônia madura
+  junto à raiz solta células novas, e a colônia sem substrato fica dormente em vez de sumir.
+- **Minhoca** (pedido do Marco: só vale se interagir com a simulação): agente que come o solo e
+  abre galeria na grade, com o corpo desenhado pelas peças aprovadas ao longo do caminho.
+- **Material novo `COPROLITO`** (id 9) para a parede da galeria. Motivo: em corte, o teto de
+  uma galeria horizontal não tem onde se apoiar, e o agregado com regra de apoio desabava.
+  O coprólito já estava na lista de materiais previstos do briefing.
+- A água do solo comido pela minhoca sai pela conta `removida`.
+- `globalThis.deepRoots` expõe simulação, vista e render para inspeção e testes de navegador.
+- Medido (semente 1, Node): cena comparativa 2,9 ms por tique; minhoca cavando 1,2 a 2,6 ms.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

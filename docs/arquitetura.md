@@ -33,11 +33,16 @@ src/sim/materials.js         tabela de materiais e passo físico
 src/sim/water.js             infiltração, difusão, evaporação, livro-caixa
 src/sim/root.js              grafo radicular e crescimento
 src/sim/bio.js               camada biológica
+src/sim/swarm.js             enxame: células móveis do Bacillus
+src/sim/worm.js              minhoca: agente que cava e reveste a galeria
 src/sim/actions.js           fila de ações do jogador por tique
 src/sim/step.js              um tique completo, na ordem fixa
 src/render/gl.js             contexto, programas, alvos, envio de texturas
 src/render/shaders/*.js      fontes GLSL ES 3.00
 src/render/view.js           escala, câmera, retrato da janela
+src/render/sprites.js        atlas e passada de sprites
+src/render/bacteria.js       desenho do enxame e do biofilme
+src/render/worm.js           desenho da minhoca ao longo do caminho
 src/input/pointer.js         toque/mouse → ações
 src/ui/panel.js              painel de diagnóstico
 tests/*.test.js              testes da simulação (Node, sem DOM)

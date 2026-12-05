@@ -14,7 +14,7 @@ const SHEETS = {
   miguelitoAndar: ['miguelito/andar-sheet-8x32.png', 32, 8],
   planta: ['cenario/planta-2-folhas-primarias.png', 26, 1],
 };
-const MAX = 8192, ATLAS = 512, STRIDE = 12;
+const MAX = 16384, ATLAS = 512, STRIDE = 12;
 
 function shader(gl, type, source) {
   const sh = gl.createShader(type);

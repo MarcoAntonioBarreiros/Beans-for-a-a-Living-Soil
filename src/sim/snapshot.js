@@ -14,7 +14,8 @@ export function snapshot(w,root,x0,y0,width,height,data) {
       let state=organism && wetEnough(w,i) && substrate(w,root,x,y) ? 3 : organism;
       // Bits 3 e 4: ordem do ramo, para o render distinguir eixo, laterais e radicelas.
       if(root && w.mat[i]===M.RAIZ) state|=Math.min(root.ordem[root.at.get(y*w.width+x)]??0,3)<<3;
-      data[p++]=state;
+      // Bits 5 a 7: EPS da célula, em 8 níveis, para a película no render.
+      data[p++]=state|((w.bio.eps(i)>>5)<<5);
       data[p++]=w.bio.intensidade(i);
     }
   }
@@ -65,6 +66,29 @@ export function units(w,root,x0,y0,width,height,out,tw=P.UNIT_W,th=P.UNIT_H) {
     out[n*6+1]=ty*th+(h>>>8)%Math.max(1,th-3)-4+stroke*axis[turn][1]-y0;
     out[n*6+2]=state;out[n*6+3]=(h>>>4)&1;out[n*6+4]=turn;out[n*6+5]=1+Math.min(5,Math.floor(top/48));
     n++;
+  }
+  return n;
+}
+
+// Biofilme para o render: bastonetes parados sobre as células colonizadas, mais densos quanto
+// maior a biomassa; no nível de esporo ficam raros. Cada um troca de orientação devagar.
+// Saída, 4 valores por bastonete: x e y em células da janela, giro, e 1 se ativo (0 = esporo).
+export function glyphs(w,x0,y0,width,height,out) {
+  let n=0;
+  const limit=out.length>>2;
+  for(let y=y0;y<y0+height;y++) {
+    let i=w.index(x0,y);
+    for(let x=x0;x<x0+width;x++,i++) {
+      const value=w.bio.intensidade(i);
+      if(!value) continue;
+      const h=hash(w.seed,x,y,23);
+      if(h%P.GLYPH_SHARE>=value) continue;
+      if(n>=limit) return n;
+      const active=value>P.BIO_DORMANT;
+      const phase=active ? Math.floor((w.tick+(h>>>20))/P.GLYPH_TURN) : 0;
+      out[n*4]=x-x0;out[n*4+1]=y-y0;out[n*4+2]=hash(w.seed,x+phase*8191,y,24)&3;out[n*4+3]=Number(active);
+      n++;
+    }
   }
   return n;
 }

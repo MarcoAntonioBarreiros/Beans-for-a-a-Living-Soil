@@ -1,4 +1,4 @@
-import { snapshot,units } from '../sim/snapshot.js';
+import { snapshot,units,glyphs } from '../sim/snapshot.js';
 import { P } from '../sim/params.js';
 
 export class View {
@@ -11,6 +11,8 @@ export class View {
     this.pixels=new Uint8Array(w.aw*w.ah*4);
     // Unidades de população visíveis: 6 valores por unidade (ver `units`).
     this.units=new Int16Array(4096*6);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
+    // Bastonetes do biofilme: 4 valores por bastonete (ver `glyphs`). `unitMode` liga as unidades.
+    this.glyphs=new Int16Array(8192*4);this.glyphCount=0;this.unitMode=false;
     const host=canvas.parentElement;
     const resize=entry=>{
       const dpr=window.devicePixelRatio || 1;
@@ -49,6 +51,7 @@ export class View {
   snapshot(root) {
     this.position();
     snapshot(this.world,root,this.x,this.y,this.width,this.height,this.pixels);
-    this.unitCount=units(this.world,root,this.x,this.y,this.width,this.height,this.units,this.unitW,this.unitH);
+    if(this.unitMode) this.unitCount=units(this.world,root,this.x,this.y,this.width,this.height,this.units,this.unitW,this.unitH);
+    else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);
   }
 }
