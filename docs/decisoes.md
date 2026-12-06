@@ -708,6 +708,17 @@ minhoca) e pediu para testar no motor.
 - Teste da parede de uma célula: a parede passou a ir até o topo; as brasas sobem alto o bastante
   para passar por cima da antiga, que deixava a linha 0 aberta.
 
+## 2026-12-06 — Tiro reto e ambiente 0,20
+
+- **Projétil quase reto** (`PROJ_G` = 20, contra `PART_G` = 128 das outras partículas): o Marco
+  não conseguia acertar o teto para testar o "gruda e goteja", porque o tiro era sempre um arco
+  curto. A mira mostra o novo arco.
+- **Ambiente padrão 0,20** (fundo 0,10): ele gosta da escuridão do subsolo, mas acha que o jogo
+  vai precisar de 0,20. Em aberto: a alternativa de o próprio jogo ir clareando o subsolo aos
+  poucos (raiz crescendo, água infiltrando, minhoca, colêmbolo).
+- Observação dele: o ar comprimido e a faísca química só diferem na partícula inicial (o ar
+  também quebra o solo); as brasas são iguais. A diferença entre os dois fica para decidir.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

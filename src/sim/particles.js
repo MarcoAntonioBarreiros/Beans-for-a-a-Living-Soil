@@ -164,7 +164,8 @@ export class Particles {
     // Escorrendo pela parede (a gota que bateu de lado): desce devagar enquanto há parede ao lado.
     if (this.stick[k]) return this.creep(w, k);
     let vx = this.vx[k], vy = this.vy[k];
-    vy += gas ? -P.PART_GAS_LIFT : P.PART_G;
+    // O projétil do lançador cai bem menos (PROJ_G): o tiro vai quase reto até o alvo, até o teto.
+    vy += gas ? -P.PART_GAS_LIFT : kind === KIND.PROJETIL ? P.PROJ_G : P.PART_G;
     const drag = gas ? P.PART_GAS_DRAG : P.PART_DRAG;
     vx -= (vx * drag) >> 8; vy -= (vy * drag) >> 8;
     vx = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vx)); vy = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vy));

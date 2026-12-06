@@ -62,7 +62,7 @@ export function controls(view,sim,clock,params,options={}) {
     const {vx,vy}=shot(x,y), pts=[];
     let px=aimFrom.x*256+128, py=aimFrom.y*256+128, ux=vx, uy=vy;
     for(let t=0;t<48;t++){
-      uy+=params.PART_G;ux-=(ux*params.PART_DRAG)>>8;uy-=(uy*params.PART_DRAG)>>8;
+      uy+=params.PROJ_G;ux-=(ux*params.PART_DRAG)>>8;uy-=(uy*params.PART_DRAG)>>8;
       px+=ux;py+=uy;
       if(t%2===0)pts.push(px>>8,py>>8);
     }

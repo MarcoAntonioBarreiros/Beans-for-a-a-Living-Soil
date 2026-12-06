@@ -85,7 +85,8 @@ export const P = Object.freeze({
   EXPLO_SPARKS: 2000, EXPLO_SPARK_V: 900,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
-  LAUNCH_GAIN: 72, CAPSULE_DROPS: 360, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
+  // PROJ_G: gravidade do projétil (o tiro quase reto; o resto das partículas usa PART_G).
+  PROJ_G: 20, LAUNCH_GAIN: 72, CAPSULE_DROPS: 360, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
   SPARK_COUNT: 1200, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
@@ -136,7 +137,7 @@ export const LUZ = Object.freeze({
   // Ambiente (escuridão da base): frente e fundo. O fundo recebe só FUNDO_LUZ da luz que chega.
   // FUNDO_NITIDO: o fundo derivado da pintura (que vem desfocado) é trocado pela própria pintura,
   // escurecida e sem desfoque (1 = todo nítido); use 0 com um fundo.png pintado à parte.
-  AMBIENTE: 0.035, AMBIENTE_FUNDO: 0.018, FUNDO_LUZ: 0.3, FUNDO_NITIDO: 0,
+  AMBIENTE: 0.2, AMBIENTE_FUNDO: 0.1, FUNDO_LUZ: 0.3, FUNDO_NITIDO: 0,
   // Queda da luz por célula no ar (0,95 alcança ~100 células numa fonte forte); água absorve e puxa
   // para o verde-azulado (por célula, por canal); quanto passa, por célula, para dentro do solo (a
   // face iluminada mostra a pintura por algumas células; slider na cena) e da pedra (opaca).
