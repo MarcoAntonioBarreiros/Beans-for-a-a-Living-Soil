@@ -86,7 +86,8 @@ export class Particles {
   land(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
     // Quanto mais tempo sem lugar, mais longe procura.
-    const [tx, ty] = this.nearest(w, cx, cy, Math.min(16, 3 + (this.age[k] >> 3)));
+    // Até 16 células; presa há muito tempo (explosão grande), até 48.
+    const [tx, ty] = this.nearest(w, cx, cy, Math.min(this.age[k] > P.PART_AGE_MAX * 2 ? 48 : 16, 3 + (this.age[k] >> 3)));
     if (tx < 0) return false;
     const i = w.index(tx, ty), m = this.mat[k];
     if (!m) {
@@ -280,7 +281,9 @@ export class Particles {
   // Explosão física (ar comprimido): impulso radial que decai com a distância e é bloqueado pelo
   // que está no caminho. O que recebe mais energia que a própria dureza sai voando. Lê o estado
   // antes de soltar qualquer célula (a ordem não muda o resultado).
-  explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS) {
+  // (ox, oy): de onde saem as brasas, do lado de quem causou a explosão (o projétil antes de
+  // bater); sem ele, o centro, se for vazio.
+  explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS, ox = x0, oy = y0) {
     const out = [];
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
@@ -324,6 +327,25 @@ export class Particles {
     }
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);
+    // Brasas: faíscas em todas as direções, a partir do vazio mais perto do centro. Direção inteira
+    // sorteada no quadrado e aceita só dentro do círculo (sem seno nem cosseno: reproduzível).
+    if (!w.inside(ox, oy)) return;
+    const om = w.mat[w.index(ox, oy)];
+    if (om !== M.AR && om !== M.GAS) return;
+    const sx0 = ox, sy0 = oy;
+    const count = Math.trunc(P.EXPLO_SPARKS * energy / P.EXPLO_ENERGY);
+    for (let n = 0, tries = 0; n < count && tries < count * 2; tries++) {
+      const h = hash(w.seed, w.tick, tries, 84);
+      const dx = (h & 511) - 256, dy = ((h >>> 9) & 511) - 256, len = Math.round(Math.sqrt(dx * dx + dy * dy));
+      if (len < 16 || len > 256) continue;
+      const s = P.EXPLO_SPARK_V + ((h >>> 18) % P.EXPLO_SPARK_V);
+      const p = this.spawn(sx0 * ONE + HALF, sy0 * ONE + HALF, Math.trunc(dx * s / len), Math.trunc(dy * s / len) - 200, KIND.FAISCA);
+      if (p < 0) return;
+      const g = hash(w.seed, w.tick, tries, 85);
+      this.life[p] = P.SPARK_LIFE + g % P.SPARK_LIFE_VAR; this.glow[p] = 255;
+      this.cr[p] = 255; this.cg[p] = 200 + ((g >>> 8) & 47); this.cb[p] = 110 + ((g >>> 14) & 63);
+      n++;
+    }
   }
   // Um leque de partículas a partir de (cx, cy), em torno da normal (nx, ny) da superfície
   // atingida. `make(k, h)` completa cada uma. Só inteiros: direção = normal + tangente × t.
@@ -364,7 +386,7 @@ export class Particles {
     let nx = blockX ? -sign(this.vx[k]) * 256 : 0, ny = blockY ? -sign(this.vy[k]) * 256 : 0;
     if (!nx && !ny) ny = -256;
     if (nx && ny) { nx = (nx * 181) >> 8; ny = (ny * 181) >> 8; }
-    if (carga === CARGA.AR) { this.remove(k); this.explode(w, hx, hy); return; }
+    if (carga === CARGA.AR) { this.remove(k); this.explode(w, hx, hy, P.EXPLO_ENERGY, P.EXPLO_RADIUS, cx, cy); return; }
     // Estourou dentro de algo (disparado de dentro do solo): a carga sai do vazio mais próximo; sem
     // vazio por perto, não estoura (nada é criado).
     [cx, cy] = this.nearest(w, cx, cy, 16);

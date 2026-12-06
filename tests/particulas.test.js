@@ -81,7 +81,7 @@ test('M3 — determinismo: mesma semente e mesmos tiros dão o mesmo hash', () =
 
 test('M3 — nada atravessa uma parede de uma célula', () => {
   const w = tank(96, 64);
-  fill(w, 48, 1, 48, 62, M.PEDRA);              // parede vertical de 1 célula
+  fill(w, 48, 0, 48, 62, M.PEDRA);              // parede vertical de 1 célula, até o topo (as brasas sobem)
   fill(w, 1, 50, 47, 62, M.AREIA);
   const sim = start(w);
   // Tiros rápidos, explosão encostada na parede e cápsulas d'água contra ela.

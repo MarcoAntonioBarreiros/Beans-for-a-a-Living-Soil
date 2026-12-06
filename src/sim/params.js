@@ -79,11 +79,14 @@ export const P = Object.freeze({
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
-  EXPLO_RADIUS: 16, EXPLO_ENERGY: 200, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
+  // EXPLO_SPARKS: brasas que a explosão solta do centro (faíscas, sem massa), com velocidade de
+  // EXPLO_SPARK_V a 2 × EXPLO_SPARK_V.
+  EXPLO_RADIUS: 22, EXPLO_ENERGY: 260, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
+  EXPLO_SPARKS: 2000, EXPLO_SPARK_V: 900,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
-  LAUNCH_GAIN: 26, CAPSULE_DROPS: 140, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
-  SPARK_COUNT: 48, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
+  LAUNCH_GAIN: 72, CAPSULE_DROPS: 360, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
+  SPARK_COUNT: 1200, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
   // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado

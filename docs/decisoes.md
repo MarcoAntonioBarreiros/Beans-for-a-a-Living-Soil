@@ -692,6 +692,22 @@ minhoca) e pediu para testar no motor.
   do M4: o ácido mais viscoso, a força do lançador, partículas aos milhares, partícula que gruda no
   teto e pinga esfriando, e as reações em cadeia.
 
+## 2026-12-06 — Volta ao M3: lançador com força e partículas aos milhares
+
+- **Lançador**: `LAUNCH_GAIN` 26 → 72 por célula arrastada (o teto continua `PART_VMAX`).
+- **Explosão maior e com brasas**: raio 16 → 22, energia 200 → 260, e agora solta `EXPLO_SPARKS`
+  (2 000) brasas em todas as direções, faíscas sem massa que esfriam pela rampa do M5. Elas saem do
+  lado de quem causou a explosão (a célula onde o projétil estava antes de bater), nunca do outro
+  lado de uma parede; direção sorteada em inteiros (sem seno e cosseno, reproduzível).
+- **Faísca química** 48 → 1 200; **cápsula d'água** 140 → 360 gotas (cada gota é uma célula de
+  água inteira que entra na cena, por isso não subiu mais).
+- Grão preso no solo depois de uma explosão grande procura lugar para pousar até 48 células (antes
+  16), para não ficar no ar para sempre.
+- Medido em Node (tanque 256 × 160 de agregado): tiro de ar chega a 1 583 partículas com 1 400
+  brasas, 0,7 ms por tique em média e 6,9 ms no pior; faísca 700 a 0,3 ms. O teto é 20 000.
+- Teste da parede de uma célula: a parede passou a ir até o topo; as brasas sobem alto o bastante
+  para passar por cima da antiga, que deixava a linha 0 aberta.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
