@@ -228,6 +228,8 @@ void main(){
   for(int k=0;k<uFlashN;k++){
     float d=distance(cf,uFlash[k].xy)/max(uFlash[k].z,1.);
     float a=exp(-d*d*2.5)*uFlash[k].w;
+    // Onda de choque: anel fino que se abre a 3 raios da bola e some junto.
+    float ring=(d-3.)/.35;a+=exp(-ring*ring)*uFlash[k].w*.6;
     col+=a*mix(vec3(1.,.98,.94),vec3(.78,.74,.68),clamp(d,0.,1.));
   }
   color=vec4(tone(col),1.);

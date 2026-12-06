@@ -173,6 +173,7 @@ export class Particles {
     }
     const m = this.mat[k], gas = m === M.GAS, liquid = m === M.AGUA || m === M.MUCILAGEM;
     // Escorrendo pela parede (a gota que bateu de lado): desce devagar enquanto há parede ao lado.
+    if (this.stick[k] === 2) return this.hang(w, k);
     if (this.stick[k]) return this.creep(w, k);
     let vx = this.vx[k], vy = this.vy[k];
     // O projétil do lançador cai bem menos (PROJ_G): o tiro vai quase reto até o alvo, até o teto.
@@ -218,11 +219,18 @@ export class Particles {
     if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
     return true;
   }
+  // Ácido grudado no teto (slime): fica pendurado e pinga devagar; sem teto, volta a cair.
+  hang(w, k) {
+    const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
+    if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
+    if (hash(w.seed, w.tick, this.id[k], 88) % P.ACID_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.ACID_DRIP_V; }
+    return true;
+  }
   creep(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8, side = this.stick[k];
     // Sem parede ao lado: volta a cair. Com algo embaixo: pousa (vira água da grade).
     if (this.free(w, cx + side, cy)) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = 0; return true; }
-    const ny = this.y[k] + P.PART_CREEP;
+    const ny = this.y[k] + (this.solk[k] === 1 && this.sol[k] ? P.ACID_CREEP : P.PART_CREEP);
     if ((ny >> 8) !== cy && !this.free(w, cx, ny >> 8)) return !this.land(w, k);
     this.y[k] = ny;
     return true;
@@ -266,6 +274,13 @@ export class Particles {
           const back = (abs(vy) * P.PART_REST_LIQ) >> 8;
           this.lift(w, hx, hy, ((h >>> 12) % 512) - 256 + (vx >> 1), blockY ? -sign(vy) * back - 120 : -200);
         }
+        if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
+        return false;
+      }
+      if (this.solk[k] === 1 && this.sol[k]) {
+        // Ácido viscoso: não ricocheteia. No teto gruda como slime; na parede escorre devagar.
+        if (blockY && vy < 0) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
+        if (blockX && !blockY) { this.stick[k] = sign(vx) || 1; this.vx[k] = this.vy[k] = 0; return true; }
         if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
         return false;
       }
@@ -396,11 +411,14 @@ export class Particles {
     if (blockY) ry = -ry;
     rx = (rx * P.CAPSULE_KEEP) >> 8; ry = (ry * P.CAPSULE_KEEP) >> 8;
     const nx = blockX ? -sign(this.vx[k]) : 0, ny = blockY ? -sign(this.vy[k]) : (blockX ? 0 : -1);
-    const x = cx * ONE + HALF, y = cy * ONE + HALF, sp = P.CAPSULE_SPREAD;
+    const x = cx * ONE + HALF, y = cy * ONE + HALF, sp = P.CAPSULE_SPREAD, acidCeiling = this.carga[k] === CARGA.ACIDO && ny > 0;
     for (let n = 0; n < P.CAPSULE_DROPS; n++) {
       const h = hash(w.seed, this.id[k], n, 83);
       const push = P.CAPSULE_SPEED * ((h & 255) + 64) >> 8;
-      const p = this.spawn(x, y, rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), ry + ny * push + ((h >>> 18) % sp) - (sp >> 1));
+      let vx = rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), vy = ry + ny * push + ((h >>> 18) % sp) - (sp >> 1);
+      // Ácido no teto: metade espirra rente a ele, de volta para a superfície, e gruda (slime).
+      if (acidCeiling && (h >>> 28) & 1) { vx >>= 2; vy = -700 - ((h >>> 4) % 300); }
+      const p = this.spawn(x, y, vx, vy);
       if (p < 0) return;
       make(p, h);
     }

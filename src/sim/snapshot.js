@@ -211,11 +211,18 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
     // Poeira da explosão: fria, sem brilho; some aos poucos no fim da vida.
-    else if(parts.kind[k]===3){glow=0;fade=Math.min(256,parts.life[k]*24);}
+    // Poeira da explosão: acende ao sair e vai apagando até a cor do solo, deixando rastro.
+    else if(parts.kind[k]===3){
+      const t=Math.min(1,parts.life[k]/(P.DUST_LIFE+P.DUST_LIFE_VAR)), hot=t*t;
+      c=[c[0]+((255-c[0])*hot|0),c[1]+((236-c[1])*hot|0),c[2]+((200-c[2])*hot|0)];
+      glow=Math.round(LUZ.POEIRA_BRILHO*hot);total+=glow;fade=Math.min(256,parts.life[k]*24);
+    }
     // Gota de ácido em voo: fluorescente, lilás.
     else if(parts.solk[k]===1&&parts.sol[k]){c=ACID;glow=LUZ.GOTA_ACIDO;total+=glow;}
     const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
-    if(speed>256){
+    // Rastro: o que voa rápido; a poeira e o fio de ácido pingando, mesmo devagar.
+    const slow=parts.kind[k]===3||(parts.solk[k]===1&&parts.sol[k]);
+    if(speed>(slow?40:256)){
       const sx=Math.round(vx*256/speed), sy=Math.round(vy*256/speed);
       const n=speed>768?2:1;
       for(let t=n;t>=1;t--) put((parts.x[k]-sx*t)>>8,(parts.y[k]-sy*t)>>8,DRAW.TRAIL,c,glow,(fade*(t===1?150:90))>>8);

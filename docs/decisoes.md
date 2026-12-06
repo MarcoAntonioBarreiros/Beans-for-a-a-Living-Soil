@@ -737,6 +737,21 @@ minhoca) e pediu para testar no motor.
   200 tiques) e espera 200 tiques, porque a brasa grudada vive o dobro.
 - O ácido ainda não gruda: é o passo 3 (viscosidade).
 
+## 2026-12-06 — Onda do ar comprimido maior, poeira que acende e ácido como slime
+
+- **Onda maior** (o Marco adorou o ar comprimido e pediu mais): raio 22 → 30, energia 260 → 320,
+  poeira a 1 000–2 000 por tique. Em Node (tanque 200 × 120 de agregado): 1 901 partículas no
+  pico, 301 células de solo arrancadas, tique mais lento 7,9 ms. No desenho, um **anel de onda de
+  choque** fino se abre a 3 raios da bola do clarão e some junto.
+- **Poeira acende e apaga deixando rastro**: sai clara e quente (`POEIRA_BRILHO`, emite luz) e vai
+  apagando até a cor do solo de onde veio; desenha rastro mesmo devagar.
+- **Ácido viscoso, como slime** (passo 3 do que faltava do M3): a gota de ácido não ricocheteia;
+  no teto gruda e fica pendurada, pingando com chance 1/`ACID_DRIP` por tique (bem mais devagar
+  que a brasa), caindo devagar e com fio (rastro mesmo devagar); na parede escorre a `ACID_CREEP`
+  (a água escorre quase 4 vezes mais rápido). Quando a cápsula de ácido bate num teto, metade
+  espirra de volta e gruda. Em Node: 182 de 360 gotas no teto, pingando ao longo de ~13 s (a
+  brasa, ~4 s). Ainda falta a viscosidade do ácido já na grade (a poça escorre como água).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

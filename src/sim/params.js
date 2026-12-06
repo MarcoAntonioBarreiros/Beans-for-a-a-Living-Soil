@@ -82,8 +82,8 @@ export const P = Object.freeze({
   // A explosão (ar comprimido, bolsão de gás) é fria: solta EXPLO_DUST grãos de poeira (sem massa,
   // na cor do que estourou, sem brilho), com velocidade de EXPLO_DUST_V a 2 × EXPLO_DUST_V. A poeira
   // vive DUST_LIFE + até DUST_LIFE_VAR tiques, cai devagar (DUST_G) e freia no ar (DUST_DRAG).
-  EXPLO_RADIUS: 22, EXPLO_ENERGY: 260, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
-  EXPLO_DUST: 1600, EXPLO_DUST_V: 700, DUST_LIFE: 25, DUST_LIFE_VAR: 35, DUST_G: 30, DUST_DRAG: 26,
+  EXPLO_RADIUS: 30, EXPLO_ENERGY: 320, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
+  EXPLO_DUST: 1600, EXPLO_DUST_V: 1000, DUST_LIFE: 25, DUST_LIFE_VAR: 35, DUST_G: 30, DUST_DRAG: 26,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
   // PROJ_G: gravidade do projétil (o tiro quase reto; o resto das partículas usa PART_G).
@@ -93,6 +93,10 @@ export const P = Object.freeze({
   // velocidade; a cada tique pinga com chance 1/SPARK_DRIP (cai a SPARK_DRIP_V, esfriando). A que
   // cai no chão devagar (abaixo de SPARK_REST_V) fica ali, esfriando também pela metade.
   SPARK_STICK: 3, SPARK_DRIP: 45, SPARK_DRIP_V: 60, SPARK_REST_V: 500,
+  // Ácido viscoso (gota de ácido no ar): não ricocheteia; no teto gruda como slime e pinga com
+  // chance 1/ACID_DRIP por tique (bem mais devagar que a brasa), caindo a ACID_DRIP_V; na parede
+  // escorre a ACID_CREEP por tique (a água escorre a PART_CREEP).
+  ACID_DRIP: 150, ACID_DRIP_V: 20, ACID_CREEP: 18,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
   // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado
@@ -160,6 +164,8 @@ export const LUZ = Object.freeze({
   // (lilás vivo, na poça e nas gotas em voo): EMISSAO_ACIDO, e GOTA_ACIDO de brilho (0 a 255).
   EMISSAO: 6.0, EMISSAO_REACAO: 3.0, EMISSAO_PLUMA: 2.6, PULSO_PLUMA: 0.35, LUZ_FONTE: 0.3,
   EMISSAO_ACIDO: 1.4, GOTA_ACIDO: 120,
+  // POEIRA_BRILHO: brilho (0 a 255) da poeira da explosão ao sair; apaga pela vida.
+  POEIRA_BRILHO: 170,
   // O ácido esfria: o que acabou de chegar (gota caindo, poça nova, ácido despejado) brilha lilás
   // vivo e, a cada quadro, perde ACIDO_ESFRIA do calor até ficar só um roxo escuro, fraco
   // (ACIDO_FRIO da emissão). ACIDO_ACENDE: calor ganho por unidade de ácido que entra na célula.
