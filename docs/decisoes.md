@@ -582,7 +582,7 @@ minhoca) e pediu para testar no motor.
   da explosão, tinta da cena inteira em fonte forte). Proposta para o **M6**: temperatura e
   resfriamento das partículas, partícula que gruda (inclusive no teto) e depois pinga, rastro pela
   velocidade, mais volume e a cadeia de reações. Os handoffs virão do chat; o resumo das referências
-  está em `deep-roots-arteesumo-efeitos-m5-m6.md`.
+  está em `C:SERSMARCODOWNLOADSCLAUDEDEEP-ROOTS-ARTEesumo-efeitos-m5-m6.md`.
 - Líquidos e fluidos aprovados. A mucilagem hoje é solta (parece pó-de-serra amarela); fica como
   está por ora. Nota para o futuro: na realidade é um hidrogel pegajoso que faz fio e cola grãos.
 
