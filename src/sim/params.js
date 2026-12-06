@@ -37,6 +37,10 @@ export const P = Object.freeze({
   // Câmera das cenas pintadas: maior zoom (pixels da tela por célula) e, na fase gerada, a folga
   // entre a janela e a região ativa (a região, alinhada aos pedaços de 32, tem de conter a janela).
   ZOOM_MAX: 16, CAMERA_FOLGA: 48,
+  // Distância padrão da câmera da fase no computador (decidida pelo Marco): a janela com cerca de
+  // CAMERA_LARGURA células de largura (a escala inteira mais próxima disso). No tablet e no celular
+  // a distância ainda não foi fixada: abre com uma tela (ACTIVE_W × ACTIVE_H) e guarda o zoom escolhido.
+  CAMERA_LARGURA: 692,
   TICK_HZ: 30, MAX_SUBSTEPS: 3, W_AGUA: 240, MAX_APICES: 64,
   // Cena pintada (?cena=teste&pintura=nome): alcance da regra de apoio depois de perturbada,
   // raio da perturbação ao cavar e umidade inicial (fração de CAP, ×256).

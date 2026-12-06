@@ -52,13 +52,20 @@ export class View {
   }
   // Escala (pixels da tela por célula) para uma tela de cw × ch. A menor é a que ainda cabe: na
   // câmera presa, a janela dentro da região ativa; na livre, dentro da fase. Sem zoom escolhido, a
-  // livre mostra uma tela da fase (P.ACTIVE_W × P.ACTIVE_H), como a cena de teste.
+  // livre abre na distância padrão (ver padrao).
   escala(cw,ch) {
     const w=this.world;
     const menor=this.free ? Math.max(1,Math.ceil(cw/w.width),Math.ceil(ch/w.height))
       : Math.max(1,this.rows?Math.floor(ch/this.rows):1,Math.ceil(cw/(w.aw-this.margin)),Math.ceil(ch/(w.ah-this.margin)));
-    const auto=this.free ? Math.max(Math.ceil(cw/P.ACTIVE_W),Math.ceil(ch/P.ACTIVE_H)) : menor;
+    const auto=this.free ? this.padrao(cw,ch) : menor;
     return Math.max(menor,Math.min(P.ZOOM_MAX,this.zoom||auto));
+  }
+  // Distância padrão da câmera livre: no computador, a escala inteira que deixa a janela com a
+  // largura mais perto de P.CAMERA_LARGURA; no toque (tablet, celular), uma tela da fase.
+  padrao(cw,ch) {
+    if(View.toque) return Math.max(Math.ceil(cw/P.ACTIVE_W),Math.ceil(ch/P.ACTIVE_H));
+    const s=Math.max(1,Math.floor(cw/P.CAMERA_LARGURA));
+    return Math.abs(cw/(s+1)-P.CAMERA_LARGURA)<Math.abs(cw/s-P.CAMERA_LARGURA) ? s+1 : s;
   }
   // Região ativa de que a janela precisa na câmera livre (cabe a janela com a folga; nunca menor
   // que a tela padrão nem maior que a fase).
@@ -96,3 +103,5 @@ export class View {
     else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);
   }
 }
+// Aparelho de toque (o ponteiro principal é o dedo): tablet e celular.
+View.toque=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;

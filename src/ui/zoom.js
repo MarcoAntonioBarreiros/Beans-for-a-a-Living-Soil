@@ -1,13 +1,15 @@
 import { P } from '../sim/params.js';
 
 // Zoom da câmera nas cenas pintadas (só desenho e navegação): botões − e + na barra, com o tamanho
-// da janela em células ao lado. Cada aparelho guarda o seu zoom, por cena (localStorage), até a
-// distância ser fixada. ?px=N abre com N pixels da tela por célula; ?zoom=N aproxima N vezes a
-// partir do automático. Na fase gerada o zoom também afasta, e a região ativa cresce junto (main.js).
+// da janela em células ao lado. No computador a fase abre sempre na distância padrão
+// (P.CAMERA_LARGURA) e os botões valem até recarregar; no tablet e no celular, onde a distância
+// ainda não foi fixada, o aparelho guarda o zoom escolhido, por cena (localStorage). ?px=N abre
+// com N pixels da tela por célula; ?zoom=N aproxima N vezes a partir do automático. Na fase gerada
+// o zoom também afasta, e a região ativa cresce junto (main.js).
 export function controleZoom(view, bar, cena) {
-  const chave = 'deepRoots.zoom.' + cena, q = new URLSearchParams(location.search);
-  const ler = () => { try { return Number(localStorage.getItem(chave)) | 0; } catch { return 0; } };
-  const guardar = s => { try { localStorage.setItem(chave, String(s)); } catch { /* sem armazenamento */ } };
+  const chave = 'deepRoots.zoom.' + cena, q = new URLSearchParams(location.search), View = view.constructor;
+  const ler = () => { if (!View.toque) return 0; try { return Number(localStorage.getItem(chave)) | 0; } catch { return 0; } };
+  const guardar = s => { if (!View.toque) return; try { localStorage.setItem(chave, String(s)); } catch { /* sem armazenamento */ } };
   // Grupo (e não <label>: um clique no texto acionaria o primeiro botão).
   const grupo = document.createElement('span'), out = document.createElement('output');
   grupo.className = 'zoom'; grupo.setAttribute('role', 'group'); grupo.setAttribute('aria-label', 'Zoom');

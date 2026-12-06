@@ -917,6 +917,25 @@ handoff, para o Marco conferir:
   - agora a imagem tem a largura de uma tela, como na cena de teste, e se repete em espelho;
   - se a repetição aparecer, as saídas são alternar as 5 imagens ou dar parallax ao fundo.
 
+## 2026-12-06 — Distância padrão da câmera da fase no computador: 692 células
+
+- **Decisão do Marco:** no computador, a fase abre com a janela de cerca de **692 células de
+  largura** (`CAMERA_LARGURA`). No monitor dele (2768 pixels) isso dá 4 pixels por célula. Ele
+  testou também 923 (3 pixels por célula) e escolheu 692.
+- **Por que 692 e não 923:** com 692 a fase atual (1920 × 1536) continua com quase 3 telas de
+  largura, como no plano (3 × 4 telas). A região ativa fica perto da de antes (uns 768 × 448). Com
+  923, a fase teria de crescer para uns 2770 × 2080 células para manter as 3 × 4 telas.
+- **Como vale em outras telas:** a distância é fixada em células, não em pixels. Cada tela usa a
+  escala inteira que deixa a largura mais perto de 692 (1920 pixels: 640 células; 1600: 800).
+- **No computador** a fase abre sempre nessa distância; os botões − e + valem até recarregar.
+- **No tablet e no celular** (ponteiro de toque) a distância ainda não foi fixada: a fase abre com
+  uma tela (640 × 384) e o aparelho guarda o zoom escolhido.
+- **Botão "Tela cheia" na barra** (computador e tablet), no `telacheia.js` da sessão da tela cheia.
+  O Marco tentou clicar na tela no computador e não funcionou: o primeiro toque só pede tela cheia
+  em aparelho de toque, de propósito. Pelo menu do Chrome (⋮) entrou, mas o Esc não saiu: aquela é
+  a tela cheia do navegador, que sai com F11. O botão entra e sai; a tela cheia pedida por ele sai
+  também com Esc. No tablet, quem sai pelo botão não volta à tela cheia no toque seguinte.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
