@@ -17,12 +17,14 @@ import { M } from '../../sim/params.js';
 const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
 bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
 
-// Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 0,8 = solo, 1 = pedra), mais o
+// Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 0,66 a 0,89 = solo, 1 =
+// pedra; no solo, o tipo leva também quão claro é o pixel da pintura, que decide quanto a luz entra
+// nele: o grão claro pega e passa luz, a fresta escura segura), mais o
 // clarão das explosões (luz que a cena recebe, bloqueada pelas paredes como qualquer outra).
 export const seed = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uEmit,uState;
+uniform sampler2D uEmit,uState,uColor;
 uniform ivec2 uView;
 uniform int uD,uFlashN;
 uniform float uGain;
@@ -33,6 +35,7 @@ void main(){
   ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD;
   vec3 e=vec3(0.);vec3 sum=vec3(0.);
   int n=0,solid=0,water=0,hard=0;
+  float lum=0.;
   for(int dy=0;dy<uD;dy++)for(int dx=0;dx<uD;dx++){
     ivec2 p=base+ivec2(dx,dy);
     if(p.x>=uView.x||p.y>=uView.y)continue;
@@ -40,10 +43,12 @@ void main(){
     e=max(e,v);sum+=v;n++;
     int m=int(texelFetch(uState,p,0).r*255.+.5);
     solid+=int(!openCell(m)&&!liquidCell(m));water+=int(liquidCell(m));hard+=int(m==${M.PEDRA});
+    lum+=dot(texelFetch(uColor,p,0).rgb,vec3(.3,.59,.11));
   }
   if(n>1)e=mix(e,sum/float(n),.5);
   e*=uGain;
-  float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.8):water*2>=max(n,1)?.5:0.;
+  float t=clamp((lum/float(max(n,1))-.12)/.45,0.,1.);
+  float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.66+.23*t):water*2>=max(n,1)?.5:0.;
   if(type<.65){
     vec2 c=vec2(base)+float(uD)*.5;
     for(int k=0;k<uFlashN;k++){
@@ -61,7 +66,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uSeed,uLight,uSky;
 uniform ivec2 uSize;
-uniform float uK,uKd,uSolid,uSolidHard,uSpread,uBounce,uScatter;
+uniform float uK,uKd,uSolid,uSolidHard,uFace,uSpread,uBounce,uScatter;
 uniform vec3 uWater,uSkyTop;
 uniform int uTop;
 layout(location=0) out vec4 outLight;
@@ -74,7 +79,7 @@ void main(){
   vec3 trans=water?uWater:vec3(1.);
   // Quanto a luz entra no sólido, por célula: solo (grãos, agregados) deixa a face iluminada
   // mostrar a pintura por algumas células; a pedra é opaca.
-  float pen=s.a>.9?uSolidHard:uSolid;
+  float pen=s.a>.95?uSolidHard:clamp(uSolid*(.5+.9*(s.a-.66)/.23),0.,.97);
   // Fontes: o máximo do que chega das vizinhas. Amostra aberta não recebe de sólido (a luz não sai
   // do outro lado da parede); sólido que recebe de sólido perde uSolid por passo (borda acesa).
   vec3 g=vec3(0.);
@@ -86,7 +91,7 @@ void main(){
     bool ns=l.a>.65;
     if(O[k].y==-1)up[O[k].x+1]=ns;
     if(!solid&&ns)continue;
-    g=max(g,l.rgb*((k<4?uK:uKd)*(solid&&ns?pen:1.)));
+    g=max(g,l.rgb*((k<4?uK:uKd)*(solid?(ns?pen:uFace):1.)));
   }
   // Céu: desce da linha de cima (linha 0 = topo da janela), abrindo uSpread para cada lado. O que
   // iria para uma parede fica no feixe (reflete nela): num poço estreito a luz chega ao fundo.
@@ -101,7 +106,7 @@ void main(){
       bool ns=up[dx+1];
       if(!solid&&ns)continue;
       float wgt=dx==0?1.-2.*uSpread:uSpread;
-      sk+=texelFetch(uSky,n,0).rgb*wgt*(solid&&ns?pen:1.);wsum+=wgt;
+      sk+=texelFetch(uSky,n,0).rgb*wgt*(solid?(ns?pen:uFace):1.);wsum+=wgt;
     }
     if(!solid&&wsum>0.)sk/=wsum;
   }
@@ -148,17 +153,19 @@ precision highp int;
 uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
 uniform ivec2 uView,uShake;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
-uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee;
+uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief;
 uniform vec3 uTint;
 uniform vec4 uBloomW,uFlash[8];
 out vec4 color;
 ${OPEN}
 const float ENC=8.;
+float lumAt(ivec2 p){return dot(texelFetch(uColor,clamp(p,ivec2(0),uView-1),0).rgb,vec3(.3,.59,.11));}
+vec3 lightAt(ivec2 p){return texelFetch(uLight,clamp(p/uD,ivec2(0),textureSize(uLight,0)-1),0).rgb;}
 vec3 tone(vec3 c){
   c*=uExposure;
   // O que passa de 1 vaza para os outros canais: fonte forte estoura para o branco.
   float over=max(max(c.r,max(c.g,c.b))-1.,0.);
-  c+=over*.35;
+  c+=over*.12;
   // Abaixo do joelho, a cor sai igual; acima, comprime até 1.
   float k=uKnee;
   vec3 hi=k+(1.-k)*(1.-exp(-(c-k)/(1.-k)));
@@ -183,6 +190,24 @@ void main(){
   if(uLit==0){color=vec4(min(albedo+em*.25+bloom*.5,1.),1.);return;}
   vec2 lu=cf/float(uD)/vec2(textureSize(uLight,0));
   vec3 L=texture(uLight,lu).rgb*ENC, S=texture(uSky,lu).rgb*ENC;
+  bool solidCell=!openCell(m)&&!liquidCell(m);
+  if(solidCell){
+    // No sólido, a luz é a da própria célula (pixel nítido, como na pixel art): o contorno não
+    // borra. Com a luz em 2 ou 4 células por amostra, fica a leitura suave (senão viram blocos).
+    if(uD==1){L=texelFetch(uLight,c,0).rgb*ENC;S=texelFetch(uSky,c,0).rgb*ENC;}
+    // Relevo pela pintura: o claro do pixel é a altura. O grão acende do lado que encara a fonte
+    // (a luz vem de onde ela é mais forte; a do céu, de cima) e escurece do lado oposto.
+    vec2 h=vec2(lumAt(c+ivec2(1,0))-lumAt(c-ivec2(1,0)),lumAt(c+ivec2(0,1))-lumAt(c-ivec2(0,1)));
+    vec2 slope=-h*2.;
+    float l0=dot(L,vec3(.3,.59,.11));
+    vec2 g=vec2(dot(lightAt(c+ivec2(1,0))-lightAt(c-ivec2(1,0)),vec3(.3,.59,.11)),
+                dot(lightAt(c+ivec2(0,1))-lightAt(c-ivec2(0,1)),vec3(.3,.59,.11)));
+    float gs=length(g);
+    vec2 dir=gs>1e-5?g/gs:vec2(0.);
+    float str=clamp(gs/(l0+.02),0.,1.);
+    L*=clamp(1.+uRelief*str*dot(slope,dir),.25,2.);
+    S*=clamp(1.+uRelief*dot(slope,vec2(0.,-1.)),.25,2.);
+  }
   vec3 col;
   // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.
   // O céu ilumina o fundo por inteiro (acima da superfície é dia; no poro, o feixe bate na parede

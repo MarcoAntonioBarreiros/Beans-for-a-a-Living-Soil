@@ -33,6 +33,10 @@ vec3 behind(ivec2 p,ivec2 world){
   if(uFundo==0)return vec3(.035,.03,.028);
   ivec2 q=clamp(world-uOrigin/5,ivec2(0),uBgSize-1);
   vec3 bg=texelFetch(uBg,q,0).rgb;
+  // Fundo nítido (M5): a pintura escurecida e com menos contraste, sem o desfoque do fundo derivado
+  // (aceso pela luz, o desfoque virava borrão).
+  vec3 pt=texelFetch(uPaint,clamp(q,ivec2(0),textureSize(uPaint,0)-1),0).rgb;
+  bg=mix(bg,(vec3(.32)+(pt-vec3(.32))*.75)*.5,${f(LUZ.FUNDO_NITIDO)});
   float solid=0.;
   for(int k=0;k<8;k++){
     ivec2 d=ivec2(k==0?3:k==1?-3:k==2?0:k==3?0:k==4?2:k==5?-2:k==6?2:-2,

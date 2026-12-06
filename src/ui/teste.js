@@ -39,6 +39,7 @@ export function teste(renderer,seed,sim,charge) {
     };
     slider('Ambiente',0,0.6,0.01,()=>light.ambient,v=>{light.ambient=v;});
     slider('Luz no solo',0.2,0.95,0.01,()=>light.solo,v=>{light.solo=v;});
+    slider('Relevo',0,3,0.05,()=>light.relief,v=>{light.relief=v;});
   }
   check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
   check('Escala',state.on,v=>{state.on=v;});

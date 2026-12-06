@@ -650,6 +650,23 @@ minhoca) e pediu para testar no motor.
   Com 2 mil faíscas no ar o fps não caiu e a luz ficou na mesma faixa (varia de 1,7 a 2,8 ms de um
   quadro a outro, sem relação com o número de fontes). A medição completa é o M6.
 
+## 2026-12-06 — M5: luz pela textura e fundo trocável
+
+- **Por que borrava** (diagnóstico do Marco: só a borda reagia à luz): no sólido a luz era lida com
+  filtro linear e só a primeira camada acendia; o fundo derivado já vinha desfocado e, aceso, virava
+  névoa; no pico do clarão, a bola de luz lisa, o bloom e o estouro para o branco cobriam a câmara
+  (capturas 31 e 32 dele: a 31 é a mesma cena com o clarão apagando, e é o alvo).
+- **No sólido a luz é a da própria célula** (com luz em 1 célula por amostra): o contorno fica duro.
+  A luz entra no solo conforme o claro da pintura (o grão claro deixa entrar mais; slider **Luz no
+  solo**), a primeira camada recebe `FACE`, e o **relevo** vem do claro da pintura contra a direção
+  da luz (slider **Relevo**, `RELEVO`). Slider **Ambiente** para a escuridão da base.
+- **Pico do clarão contido**: bola `CLARAO_BOLA` 4 → 0,6, luz `CLARAO_LUZ` 4,5 → 2,2, bloom
+  `[0,16; 0,1; 0,06; 0,04]`, tinta do clarão 0,05, fundo recebe 0,3 da luz, e o que passa de 1
+  vaza menos para o branco.
+- **Fundo**: a pintura serve para colorir os pixels, não para ser o fundo (repetida e nítida,
+  atrapalha). O fundo passa a ser uma imagem do Marco em `assets/fundos/` (png ou jpg, qualquer
+  tamanho, escalada para cobrir a cena), escolhida por `?fundo=<nome>`. Sem ela, fica o anterior.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

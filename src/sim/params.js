@@ -131,11 +131,17 @@ export const LUZ = Object.freeze({
   // quadro; a do céu desce PASSOS_CEU linhas por quadro). Reduzidos pela resolução.
   PASSOS: 24, PASSOS_CEU: 24,
   // Ambiente (escuridão da base): frente e fundo. O fundo recebe só FUNDO_LUZ da luz que chega.
-  AMBIENTE: 0.035, AMBIENTE_FUNDO: 0.018, FUNDO_LUZ: 0.5,
+  // FUNDO_NITIDO: o fundo derivado da pintura (que vem desfocado) é trocado pela própria pintura,
+  // escurecida e sem desfoque (1 = todo nítido); use 0 com um fundo.png pintado à parte.
+  AMBIENTE: 0.035, AMBIENTE_FUNDO: 0.018, FUNDO_LUZ: 0.3, FUNDO_NITIDO: 0,
   // Queda da luz por célula no ar (0,95 alcança ~100 células numa fonte forte); água absorve e puxa
   // para o verde-azulado (por célula, por canal); quanto passa, por célula, para dentro do solo (a
   // face iluminada mostra a pintura por algumas células; slider na cena) e da pedra (opaca).
-  QUEDA: 0.955, AGUA: [0.93, 0.975, 0.985], SOLIDO: 0.72, PEDRA: 0.3,
+  // A entrada no solo varia pelo claro de cada pixel da pintura (×0,5 na fresta escura a ×1,4 no
+  // grão claro). RELEVO: força do relevo tirado da pintura (o grão acende do lado da fonte).
+  QUEDA: 0.955, AGUA: [0.93, 0.975, 0.985], SOLIDO: 0.72, PEDRA: 0.3, RELEVO: 1.2,
+  // Quanto da luz que chega a face do sólido recebe (abaixo de 1, a borda não vira linha branca).
+  FACE: 0.6,
   // Luz do céu: cor, quanto abre para os lados ao descer (0 = feixe reto), quanto a superfície
   // iluminada devolve para os poros e quanto o feixe aparece no ar (poeira) e na água em suspensão.
   // CEU_ESPALHA: quanto do feixe vira luz que se espalha em volta (ilumina as paredes do poço).
@@ -146,16 +152,16 @@ export const LUZ = Object.freeze({
   EMISSAO: 6.0, EMISSAO_REACAO: 3.0, EMISSAO_PLUMA: 2.6, PULSO_PLUMA: 0.35, LUZ_FONTE: 0.3,
   EMISSAO_ACIDO: 1.4, GOTA_ACIDO: 120,
   // Bloom em quatro escalas (1/2, 1/4, 1/8, 1/16): peso de cada uma (halo curto intenso + largo suave).
-  BLOOM: [0.3, 0.22, 0.16, 0.13],
+  BLOOM: [0.16, 0.1, 0.06, 0.04],
   // Exposição e o joelho do mapeamento de tons (abaixo dele a cor sai igual à pintura).
   EXPOSICAO: 1.0, JOELHO: 0.78,
   // Tinta da cena inteira: a emissão total da janela (faíscas, reações; soma de 0 a 255 por fonte)
   // tinge o ambiente até TINTA_MAX, chegando a 63% dele com TINTA de emissão; o clarão soma
   // TINTA_CLARAO por explosão no começo.
-  TINTA: 60000, TINTA_MAX: 0.16, TINTA_CLARAO: 0.12,
+  TINTA: 60000, TINTA_MAX: 0.16, TINTA_CLARAO: 0.05,
   // Clarão da explosão (só desenho): duração em ms, raio em células no começo e no fim, intensidade
   // da bola de luz e da luz que ela joga na cena; tremor de tela em pixels de tela e duração.
-  CLARAO_MS: 420, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 4.0, CLARAO_LUZ: 4.5,
+  CLARAO_MS: 420, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 0.6, CLARAO_LUZ: 2.2,
   TREMOR: 5, TREMOR_MS: 260,
   // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
   // rampa branco → amarelo → laranja → vermelho-escuro → apagada.

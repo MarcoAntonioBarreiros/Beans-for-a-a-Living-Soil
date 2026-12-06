@@ -35,7 +35,7 @@ export class Lighting {
     this.aw = aw; this.ah = ah;
     this.on = true; this.bloom = true;
     // Ajustáveis pelos sliders da cena: luz ambiente e quanto a luz entra no solo.
-    this.ambient = LUZ.AMBIENTE; this.solo = LUZ.SOLIDO;
+    this.ambient = LUZ.AMBIENTE; this.solo = LUZ.SOLIDO; this.relief = LUZ.RELEVO;
     this.res = matchMedia('(pointer: coarse)').matches ? LUZ.RES_MOBILE : LUZ.RES;
     this.seedProg = program(gl, seed);
     this.propProg = program(gl, propagate);
@@ -153,6 +153,7 @@ export class Lighting {
       gl.useProgram(s.id); gl.bindFramebuffer(gl.FRAMEBUFFER, this.seedT.f); gl.viewport(0, 0, lw, lh);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.emission); gl.uniform1i(s.u.uEmit, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(s.u.uState, 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(s.u.uColor, 2);
       gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
       gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -163,7 +164,7 @@ export class Lighting {
       gl.uniform2i(p.u.uSize, lw, lh);
       const k = LUZ.QUEDA ** D;
       gl.uniform1f(p.u.uK, k); gl.uniform1f(p.u.uKd, k ** Math.SQRT2);
-      gl.uniform1f(p.u.uSolid, this.solo ** D); gl.uniform1f(p.u.uSolidHard, LUZ.PEDRA ** D); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
+      gl.uniform1f(p.u.uSolid, this.solo ** D); gl.uniform1f(p.u.uSolidHard, LUZ.PEDRA ** D); gl.uniform1f(p.u.uFace, LUZ.FACE); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
       gl.uniform1f(p.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(p.u.uScatter, LUZ.CEU_ESPALHA);
       gl.uniform3f(p.u.uWater, ...LUZ.AGUA.map(a => (a * LUZ.QUEDA) ** D));
       gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map(c => c / 8));
@@ -214,7 +215,7 @@ export class Lighting {
     gl.uniform1i(c.u.uLit, Number(this.on)); gl.uniform1i(c.u.uBloomOn, Number(this.bloom));
     gl.uniform1f(c.u.uAmb, this.ambient); gl.uniform1f(c.u.uAmbBg, this.ambient * LUZ.AMBIENTE_FUNDO / LUZ.AMBIENTE); gl.uniform1f(c.u.uBgLight, LUZ.FUNDO_LUZ);
     gl.uniform1f(c.u.uHaze, LUZ.POEIRA); gl.uniform1f(c.u.uHazeWater, LUZ.POEIRA_AGUA);
-    gl.uniform1f(c.u.uExposure, LUZ.EXPOSICAO); gl.uniform1f(c.u.uKnee, LUZ.JOELHO);
+    gl.uniform1f(c.u.uExposure, LUZ.EXPOSICAO); gl.uniform1f(c.u.uKnee, LUZ.JOELHO); gl.uniform1f(c.u.uRelief, this.relief);
     // Tinta da cena inteira: a emissão total da janela e os clarões em andamento, em tom quente.
     const tint = LUZ.TINTA_MAX * (1 - Math.exp(-emissionTotal / LUZ.TINTA)) + LUZ.TINTA_CLARAO * (this.burst || 0);
     gl.uniform3f(c.u.uTint, tint, tint * 0.55, tint * 0.28);
