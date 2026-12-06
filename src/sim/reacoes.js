@@ -36,7 +36,7 @@ export const REACOES = [
     mats: [], b: bare, a: null, taxa: P.REA_SEAL, impacto: 'gota-de-cima', energia: 'respingo (partículas do M3)',
     reagir: (R, w, i) => R.seal(w, i) },
   { nome: 'efervescencia', teste: true, rotulo: 'Ácido + calcário → CO₂ (reação de teste)',
-    mats: [M.CALCARIO], b: (w, j) => w.mat[j] === M.CALCARIO, a: acid, taxa: P.REA_ACID_CA, energia: 'bolhas; brilho no ponto de contato',
+    mats: [M.CALCARIO], b: (w, j) => w.mat[j] === M.CALCARIO, a: (w, j) => acid(w, j) && w.sol[j] >= P.ACID_COST_CA, taxa: P.REA_ACID_CA, energia: 'bolhas; brilho no ponto de contato',
     reagir: (R, w, i, j) => R.fizz(w, i, j) },
   { nome: 'ferro', rotulo: 'Ácido + óxido de ferro → ferro dissolvido (tinge a água)',
     mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && w.sol[j] > 0, a: acid, taxa: P.REA_ACID_FE, energia: 'nenhuma: a água muda de cor',
@@ -108,7 +108,15 @@ export class Reactions {
   spread(w, x, y, i) {
     const h = hash(w.seed, w.tick, (y - w.top) * w.width + x, 91);
     const [dx, dy] = N4[h & 3], j = at(w, x + dx, y + dy);
-    if (j < 0 || w.mat[j] !== M.AGUA || (w.solk[j] && w.solk[j] !== w.solk[i])) return;
+    if (j < 0 || w.mat[j] !== M.AGUA) return;
+    // Ácido e água com ferro se misturam trocando de lugar: o ácido de trás chega ao óxido e a poça
+    // inteira se tinge, em vez de a primeira camada tingida isolar o resto. Só troca: conserva.
+    if (w.solk[i] === SOL.FERRO && w.solk[j] === SOL.ACIDO && (h >>> 4) % P.SOL_MIX === 0) {
+      const s = w.sol[i]; w.sol[i] = w.sol[j]; w.solk[i] = SOL.ACIDO; w.sol[j] = s; w.solk[j] = SOL.FERRO;
+      w.quiet[w.chunkAt(x, y)] = 0;
+      return;
+    }
+    if (w.solk[j] && w.solk[j] !== w.solk[i]) return;
     const d = (w.sol[i] - w.sol[j]) >> P.SOL_SPREAD;
     if (d <= 0) return;
     w.sol[i] -= d; w.sol[j] += d; w.solk[j] = w.solk[i];

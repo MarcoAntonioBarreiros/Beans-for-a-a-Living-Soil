@@ -95,9 +95,9 @@ export const P = Object.freeze({
   // tamanho a partir do qual explode, velocidade do jato e energia da explosão. Brilho das reações.
   REA_SLAKE: 2, SLAKE_DRY: 64, SLAKE_RADIUS: 2, SLAKE_KICK: 700, SLAKE_AIR: 3,
   REA_SEAL: 1, SEAL_V: 1500,
-  ACID_DOSE: 200, REA_ACID_CA: 6, ACID_COST_CA: 40,
+  ACID_DOSE: 200, REA_ACID_CA: 6, ACID_COST_CA: 100,
   REA_ACID_FE: 8, FE_STOCK: 240, FE_STEP: 60,
-  REA_P: 6, P_STOCK: 240, P_STEP: 24,
+  REA_P: 6, P_STOCK: 240, P_STEP: 24, SOL_MIX: 2,
   SOL_SPREAD: 2,
   GAS_PRESSURE: 200, GAS_BLAST_MIN: 300, GAS_JET_V: 2600, GAS_BLAST_ENERGY: 170,
   GLOW_TICKS: 18,

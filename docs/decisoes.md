@@ -567,6 +567,11 @@ minhoca) e pediu para testar no motor.
   selamento transforma o agregado, não some com ele.
 - Testes novos (`tests/reacoes.test.js`): nada reage em repouso; cada reação acontece com a causa
   e não sem ela; ferro, fósforo e gás conservados; faísca não deixa matéria.
+- Ajustes depois de ver os vídeos: (1) o calcário só reage com ácido ainda concentrado
+  (`sol ≥ ACID_COST_CA`, agora 100); o ácido diluído pela difusão não dissolve mais nada, e uma
+  cápsula abre uma cova no calcário em vez de consumir a camada inteira. (2) Ácido e água com
+  ferro se misturam trocando de lugar (`SOL_MIX`): antes a primeira camada tingida isolava o
+  resto e a poça ficava lilás; agora o ácido de trás chega ao óxido e a poça toda fica ferrugem.
 
 ## Em aberto
 
