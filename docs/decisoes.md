@@ -582,9 +582,24 @@ minhoca) e pediu para testar no motor.
   da explosão, tinta da cena inteira em fonte forte). Proposta para o **M6**: temperatura e
   resfriamento das partículas, partícula que gruda (inclusive no teto) e depois pinga, rastro pela
   velocidade, mais volume e a cadeia de reações. Os handoffs virão do chat; o resumo das referências
-  está em `C:SERSMARCODOWNLOADSCLAUDEDEEP-ROOTS-ARTEesumo-efeitos-m5-m6.md`.
+  está em `C:\Users\marco\Downloads\Claude\deep-roots-arte\resumo-efeitos-m5-m6.md`.
 - Líquidos e fluidos aprovados. A mucilagem hoje é solta (parece pó-de-serra amarela); fica como
   está por ora. Nota para o futuro: na realidade é um hidrogel pegajoso que faz fio e cola grãos.
+
+## 2026-12-06 — M3 e M4 aprovados; segue o M5 (luz)
+
+- O Marco **aprovou o M3** (partículas livres, explosão de ar comprimido, chuva em gotas e
+  lançador) **e o M4** (tabela de reações e as seis reações da cena, cargas de ácido e faísca), até
+  o commit `b60accf`. A direção dos efeitos registrada logo acima continua: eles crescem com a luz.
+- **Exemplos de efeito** que ele mandou depois do M4 (explosão, fogo, líquido emissivo, faíscas;
+  vários do Noita, usados só como referência de técnica): não estão no repositório. O resumo deles
+  está no arquivo citado acima; o reenvio foi pedido, para guardar em `docs/referencias/efeitos/`.
+- O escopo do M5 e do M6 está em `docs/cena-teste-m5-m6.md` (cópia do handoff do chat).
+  **Divergência, avisada ao Marco:** a entrada anterior propunha que o M6 fosse "partículas quentes
+  e cadeia de reações"; o handoff manteve o M6 como **medição** (como em `docs/cena-teste.md`) e pôs
+  a rampa de incandescência no M5. Vale o handoff, que é o documento mais recente. Partícula que
+  gruda e pinga, rastro pela velocidade, mais volume e cadeia de reações ficam sem marco até o
+  Marco decidir.
 
 ## Em aberto
 
