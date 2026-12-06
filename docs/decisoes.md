@@ -293,9 +293,33 @@ minhoca) e pediu para testar no motor.
 - O repositório ainda tem o nome com o "a" repetido. Se for renomeado, o endereço acima muda.
 - Cada push nessa branch atualiza o site em cerca de um minuto.
 
+## 2026-12-06 — Pivô para o plano de jogo v2 e cena de teste "Noita"
+
+- **Plano de jogo v2** (`docs/referencias/plano-de-jogo-v2.md`), aprovado pelo Marco em
+  05/12/2026. Substitui o que contradiz no briefing, no E1 e na E1c:
+  - o protagonista é um **colêmbolo** (*Folsomia candida*); o **Miguelito fica fora** deste jogo
+    (continua no jogo de plataforma);
+  - **escala de cerca de 30 µm por pixel**: o colêmbolo tem uns 30 px, cada célula é um grão de
+    areia fina ou silte;
+  - o relógio é o **ciclo de chuva e veranico** (encharcamento e anoxia; seca e desidratação);
+  - **a partida é uma safra do feijoeiro, com fim**; não há descida infinita;
+  - os microrganismos são **carga** (dispersão forética: o colêmbolo os leva no corpo e os
+    deposita) e são **pixels simulados com a cor como status**, sem borrão.
+- **Arte da trilha A2** (06/12/2026): **nematoides com sprites** (formas longas J2 e macho, mais
+  a fêmea) e **colêmbolo com animação de desidratação e reidratação**, aprovados pelo Marco e
+  guardados em `deep-roots-arte\A2\oficiais\`. Qual forma do nematoide anda no jogo (J2 ou
+  macho) segue em aberto.
+- **Cena de teste `?cena=teste`**, na branch `cena-teste` a partir de `e1c-biologia`, com o escopo
+  em `docs/cena-teste.md`. Motivo: o Marco acha que o solo atual "parece um quadro de areia com
+  bolha, daqueles de exposição" (só areia, terreno de textura repetida, água que é "areia azul") e
+  quer ver, numa tela só, o solo como no Noita: fundo em bitmap atrás, partículas de solo na
+  frente com estrutura de formigueiro e grão multicolorido, fluidos e partículas que se comportam,
+  reações e luz. A cena testa os sete pilares antes de qualquer conteúdo de jogo; as ferramentas
+  dela são de teste, não mecânica. Marcos M1 a M6 com paradas para o Marco ver.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
-- Partida com fim (ciclo da cultura) ou descida infinita.
+- ~~Partida com fim (ciclo da cultura) ou descida infinita.~~ Decidido no plano v2: safra com fim.
 - Parte aérea na primeira versão: só visual ou com a ação da palhada.
 - Elenco final de organismos (E4).

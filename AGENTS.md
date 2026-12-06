@@ -9,7 +9,8 @@ Este arquivo vale para qualquer agente (Codex, Claude Code e outros). `CLAUDE.md
 
 ## Leitura obrigatória, nesta ordem
 
-1. `docs/handoff-codex.md` — o que fazer agora e em que ordem.
+1. `docs/cena-teste.md` — o que fazer agora nesta branch (`cena-teste`): escopo, pilares, marcos
+   e paradas. O `docs/handoff-codex.md` é do E1a e fica como histórico.
 2. `docs/arquitetura.md` — como o motor é estruturado.
 3. `docs/e1-prototipo.md` — escopo e regras de conteúdo da etapa.
 4. `docs/testes-e-benchmarks.md` — como o trabalho é verificado.
