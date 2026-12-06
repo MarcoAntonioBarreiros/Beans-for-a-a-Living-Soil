@@ -153,7 +153,7 @@ precision highp int;
 uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
 uniform ivec2 uView,uShake;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
-uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief;
+uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
 uniform vec3 uTint;
 uniform vec4 uBloomW,uFlash[8];
 out vec4 color;
@@ -205,8 +205,16 @@ void main(){
     float gs=length(g);
     vec2 dir=gs>1e-5?g/gs:vec2(0.);
     float str=clamp(gs/(l0+.02),0.,1.);
-    L*=clamp(1.+uRelief*str*dot(slope,dir),.25,2.);
+    // No miolo a luz é quase igual em volta e não dá direção: vale a de reserva (de cima, um pouco
+    // da esquerda), para o grão ter volume também longe da borda.
+    dir=normalize(mix(vec2(-.5,-.85),dir,str)+1e-5);
+    L*=clamp(1.+uRelief*max(str,.6)*dot(slope,dir),.25,2.);
     S*=clamp(1.+uRelief*dot(slope,vec2(0.,-1.)),.25,2.);
+  }
+  // Detalhe: o contraste local da pintura reforçado no sólido (o miolo do grão não fica liso).
+  if(solidCell){
+    float l=lumAt(c), avg=.25*(lumAt(c+ivec2(1,0))+lumAt(c-ivec2(1,0))+lumAt(c+ivec2(0,1))+lumAt(c-ivec2(0,1)));
+    albedo*=clamp(1.+uDetail*(l-avg)/(avg+.06),.4,1.8);
   }
   vec3 col;
   // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.

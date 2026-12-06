@@ -670,6 +670,18 @@ minhoca) e pediu para testar no motor.
   (`escuro1`, a mais escura, é o padrão, pela opinião dele); `?fundo=pintura` volta ao fundo
   derivado antigo.
 
+## 2026-12-06 — M5: ácido que esfria e detalhe no miolo do grão
+
+- **O ácido esfria** (pedido do Marco: ficava branco). Calor por célula, só desenho, guardado fora
+  da simulação (`overlay` em `snapshot.js`, alfa da camada extra): a célula que vira ácido sozinha
+  (gota que caiu) acende; a que vira ácido ao lado de outra herda o calor da vizinha (o ácido que
+  escorre não reacende); a que recebe mais ácido esquenta (`ACIDO_ACENDE`). A cada quadro perde
+  `ACIDO_ESFRIA`, de lilás vivo até um roxo escuro com brilho fraco (`ACIDO_FRIO`). A cor do ácido
+  frio também ficou roxo escuro (antes era um lilás quase branco, que estourava sob o feixe do céu).
+- **Miolo do grão nítido**: o relevo usa uma direção de reserva (de cima, um pouco da esquerda)
+  onde a luz não dá direção, e o contraste local da pintura é reforçado no sólido (`DETALHE`,
+  slider **Detalhe**).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

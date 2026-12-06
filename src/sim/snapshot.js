@@ -153,12 +153,45 @@ export function incandescence(life) {
 // curto de 1 a 2 pixels para trás, só sobre o ar. `extra` (RGBA por célula): R = emissão
 // (faíscas, reações); G e B, o soluto (M4). Só leitura. Devolve a emissão total da janela (soma
 // das intensidades, 0 a 255 cada), que o render usa para tingir a cena (M5).
+// Calor do ácido (M5, só desenho): por célula do mundo, guardado fora da simulação. Célula que
+// vira ácido sozinha (gota que caiu) acende; a que vira ácido ao lado de outra herda o calor da
+// vizinha (o ácido escorrendo não reacende); a que recebe mais ácido esquenta. Depois esfria.
+const acidHeat=new WeakMap();
+function heatOf(w){
+  let h=acidHeat.get(w);
+  if(!h){const n=w.mat.length;h={now:new Float32Array(n),old:new Float32Array(n),sol:new Uint8Array(n)};acidHeat.set(w,h);}
+  return h;
+}
 export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   let total=0;
   // Camada extra das células: brilho das reações, soluto e quanto.
   if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
     let i=w.index(x0,y);
-    for(let x=x0;x<x0+width;x++,i++,p+=4){const g=w.glow[i];extra[p]=g;total+=g;extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;}
+    for(let x=x0;x<x0+width;x++,i++,p+=4){const g=w.glow[i];extra[p]=g;total+=g;extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;extra[p+3]=0;}
+  }
+  if(extra && w.sol){
+    const h=heatOf(w), W=w.aw, cool=LUZ.ACIDO_ESFRIA;
+    [h.old,h.now]=[h.now,h.old];
+    for(let y=y0,p=0;y<y0+height;y++){
+      let i=w.index(x0,y);
+      for(let x=x0;x<x0+width;x++,i++,p+=4){
+        const acid=w.mat[i]===M.AGUA&&w.solk[i]===1&&w.sol[i]>0;
+        if(!acid){h.now[i]=0;h.sol[i]=0;continue;}
+        let heat=h.old[i];
+        if(!h.sol[i]){
+          // Nova: herda da vizinha que já era ácido; sozinha, acende.
+          let near=-1;
+          for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+            const j=i+dy*W+dx;
+            if((dx||dy)&&j>=0&&j<h.sol.length&&h.sol[j])near=Math.max(near,h.old[j]);
+          }
+          heat=near<0?255:near;
+        } else heat+=Math.max(0,w.sol[i]-h.sol[i]-1)*LUZ.ACIDO_ACENDE;
+        heat=Math.min(255,heat*cool);
+        h.now[i]=heat;h.sol[i]=w.sol[i];
+        extra[p+3]=heat;
+      }
+    }
   }
   const parts=w.parts;
   if(!parts) return total;

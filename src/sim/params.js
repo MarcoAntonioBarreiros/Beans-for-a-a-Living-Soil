@@ -151,6 +151,12 @@ export const LUZ = Object.freeze({
   // (lilás vivo, na poça e nas gotas em voo): EMISSAO_ACIDO, e GOTA_ACIDO de brilho (0 a 255).
   EMISSAO: 6.0, EMISSAO_REACAO: 3.0, EMISSAO_PLUMA: 2.6, PULSO_PLUMA: 0.35, LUZ_FONTE: 0.3,
   EMISSAO_ACIDO: 1.4, GOTA_ACIDO: 120,
+  // O ácido esfria: o que acabou de chegar (gota caindo, poça nova, ácido despejado) brilha lilás
+  // vivo e, a cada quadro, perde ACIDO_ESFRIA do calor até ficar só um roxo escuro, fraco
+  // (ACIDO_FRIO da emissão). ACIDO_ACENDE: calor ganho por unidade de ácido que entra na célula.
+  ACIDO_ESFRIA: 0.985, ACIDO_FRIO: 0.1, ACIDO_ACENDE: 6,
+  // DETALHE: contraste local da pintura no miolo do sólido (o grão aparece também longe da borda).
+  DETALHE: 1.2,
   // Bloom em quatro escalas (1/2, 1/4, 1/8, 1/16): peso de cada uma (halo curto intenso + largo suave).
   BLOOM: [0.16, 0.1, 0.06, 0.04],
   // Exposição e o joelho do mapeamento de tons (abaixo dele a cor sai igual à pintura).

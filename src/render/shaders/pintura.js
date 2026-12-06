@@ -127,12 +127,14 @@ void main(){
       int sk=int(ex.g*255.+.5);
       if(m!=${M.AGUA})for(int dy=-1;dy<=1&&sk==0;dy++)for(int dx=-1;dx<=1&&sk==0;dx++){vec4 e=texelFetch(uExtra,p+ivec2(dx,dy),0);if(e.g>0.){ex=e;sk=int(e.g*255.+.5);}}
       if(sk>0){
-        vec3 sc=sk==1?vec3(.80,.70,.94):sk==2?vec3(.52,.20,.07):vec3(1.,.80,.46);
+        // Ácido: roxo escuro quando frio, lilás quando acabou de chegar (calor no alfa, só desenho).
+        float heat=ex.a;
+        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):vec3(1.,.80,.46);
         float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
         // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
         // Fluorescência do ácido: lilás vivo, estável (convenção do jogo para o reagente).
-        if(sk==1)emission=vec4(vec3(.78,.5,1.)*a*${f(LUZ.EMISSAO_ACIDO)}/ENC,1.);
+        if(sk==1)emission=vec4(mix(vec3(.40,.16,.72)*${f(LUZ.ACIDO_FRIO)},vec3(.80,.52,1.)*${f(LUZ.EMISSAO_ACIDO)},heat*heat)*a/ENC,1.);
         if(sk==3)emission=vec4(sc*a*${f(LUZ.EMISSAO_PLUMA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*1.3+float(world.x)*.07+float(world.y)*.05))/ENC,1.);
       }
       // Linha clara só na superfície livre (ar ou gás logo acima).
