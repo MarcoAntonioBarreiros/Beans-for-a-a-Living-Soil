@@ -34,18 +34,17 @@ vec3 behind(ivec2 p,ivec2 world){
   }
   return bg*(1.-.5*solid/8.);
 }
-// Gás no ar simulado: véu transparente pela densidade (textura grossa, filtrada). O que aparece é
-// a forma do escoamento: onde a densidade muda depressa (bordas, fios dos redemoinhos) o véu fica
-// mais visível; o miolo denso continua deixando ver o fundo, sem virar pasta. Poucos níveis com
-// pontilhado ordenado, para continuar pixel art.
+// Gás no ar simulado: véu transparente só pela densidade (textura grossa, filtrada), sem realce de
+// borda; o miolo denso continua deixando ver o fundo, sem virar pasta, e os fios dos redemoinhos
+// aparecem pela própria variação da densidade. Poucos níveis com pontilhado ordenado (pixel art).
 float airAt(vec2 w){return texture(uAir,(w+.5)/uAirRect.xy).r*1.6;}
 float gasHaze(ivec2 world){
   if(uAirRect.x<=0.)return 0.;
   vec2 q=vec2(world);
   float g=airAt(q);
   if(g<=0.003)return 0.;
-  float edge=abs(airAt(q+vec2(3,0))-airAt(q-vec2(3,0)))+abs(airAt(q+vec2(0,3))-airAt(q-vec2(0,3)));
-  float a=clamp(.30*(1.-exp(-g*1.4))+edge*1.1,0.,.62);
+  // Opacidade cresce com a densidade e satura devagar (máx. ~42%): borda e miolo no mesmo véu.
+  float a=.42*(1.-exp(-g*1.1));
   int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
   float t=(float(b[(world.y&3)*4+(world.x&3)])+.5)/16.;
   return floor(a*8.+t)/8.;
