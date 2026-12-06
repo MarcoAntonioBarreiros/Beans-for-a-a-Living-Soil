@@ -371,6 +371,45 @@ minhoca) e pediu para testar no motor.
   `8eff705`). A cena pintada da inspiração 2 é a base dos marcos seguintes da cena de teste, a
   começar pelo M2 (fluidos).
 
+## 2026-12-06 — M2: fluidos na cena pintada
+
+- **Máquina de fluidos nova** em `src/sim/fluid.js`, ligada pela opção `fluid` do mundo. Por ora
+  só a cena pintada a usa; as cenas antigas (E1a, E1c) seguem com a água antiga, e os testes delas
+  não mudaram. Estender às outras cenas é decisão do Marco.
+- **Velocidade por célula** (camadas `vx` e `vy`, em 1/8 de célula por subpasso, levadas junto em
+  toda troca): a água sem apoio acelera, anda várias células por subpasso e, ao bater, converte a
+  queda em impulso lateral (respingo). **Dispersão**: apoiada, a água desliza até 4 células por
+  subpasso procurando um degrau; sem degrau, fica (a superfície assenta), a não ser que traga
+  impulso. **2 subpassos por tique**, só nos blocos acordados.
+- **Pressão pela massa da coluna, calculada por corpo d'água** (escolha de implementação): a cada
+  subpasso, a água parada e ligada é rotulada; se uma saída de ar encosta no corpo abaixo da sua
+  superfície livre mais alta, a água do topo passa para essa saída (até 24 por corpo e subpasso).
+  Dá vasos comunicantes e o achatamento de montes largos. Saída de até 8 células vira **jato**, com
+  7/8 da velocidade de queda livre daquela altura; furo largo deixa a água subir sem jato. Por que
+  não massa comprimida por célula (o modelo "W. Shadow"): a água é guardada em 8 bits (cheia = 240),
+  sem folga para compressão, e a massa fracionada espalha filmes finos que voltariam ao "xadrez".
+- **Gás** com gravidade invertida: sobe trocando de lugar com o líquido de cima, em bolhas (o gás
+  com gás em cima espera); a água desce pelo gás só aos poucos (`GAS_DISPLACE`). Escapa ao tocar o
+  ar: depressa com ar em cima, devagar com ar só ao lado.
+- **Mucilagem** (material novo, id 14) e **lama** (argila com água acima de `MUD_WATER`) pela mesma
+  máquina, com dispersão 1 e período de 3 e 4 subpassos: escorrem devagar e ficam amontoadas.
+- **Conservação**: tudo é troca de células; a chuva entra em `adicionada`. O livro-caixa fecha em
+  zero em todos os testes novos e na cena real.
+- **Bancadas de ensaio** (`src/sim/ensaios.js`, `?ensaios=0` desliga), gravadas sobre a pintura
+  da inspiração 2, dentro da parte visível em qualquer tela: bioporo revestido de coprólito com
+  poça e tampão; poço artesiano (coluna alta, bolsão sob lente de argila, câmara de ar em cima);
+  U de pedra com tampão de argila; tanque com gás sob membrana de argila. Ficam paradas até serem
+  cavadas (ancoragem 2: parada como a pintura, desenhada como fluido).
+- **Ferramentas da cena**: Gás, Mucilagem, Lama e Chuva (0 a 12 gotas por tique, como ação da
+  simulação, reproduzível).
+- **Desenho da água**: a cor varia pela **profundidade hidrostática** (linhas abaixo da superfície
+  livre do corpo d'água, calculada no retrato e passada no alfa da camada de cor), não pela coluna
+  de água logo acima. Correção pedida pelo Marco: o fundo do U, sob o teto de pedra, aparecia claro.
+  Linha clara só na superfície livre. Gotas em queda ou em jato numa mesma coluna são ligadas em
+  filete (vão de até 8 células); gota solta no ar é clara.
+- Medido no notebook (Intel Arc, canvas 3200 × 2000): simulação 2,9 ms em média (máx. 4,3) com as
+  bancadas em movimento; preparo do quadro 2,4 ms. Em Node, repouso 0,5 ms por tique.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

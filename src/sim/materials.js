@@ -1,14 +1,17 @@
 import { M, P } from './params.js';
 import { hash } from './rng.js';
 
+// Fluidos que escorrem (o barro molhado é argila: quem a solta é a ferramenta ou o desabamento).
+export const fluid = m => m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
+
 // Solta a ancoragem do que foi pintado num raio: dali em diante valem a regra de apoio e a queda
-// (e, para a água, o escoamento). Com `water`, só a água ancorada se solta.
-export function release(w, x, y, r, water = false) {
+// (e, para os fluidos, o escoamento). Com `fluids`, só os fluidos ancorados se soltam.
+export function release(w, x, y, r, fluids = false) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const nx = x + dx, ny = y + dy;
     if (!w.inside(nx, ny)) continue;
     const j = w.index(nx, ny);
-    if (w.anchor[j] && (!water || w.mat[j] === M.AGUA)) { w.anchor[j] = 0; w.touch(nx, ny); }
+    if (w.anchor[j] && (!fluids || fluid(w.mat[j]))) { w.anchor[j] = 0; w.touch(nx, ny); }
   }
 }
 
@@ -40,9 +43,11 @@ export class Physics {
     t = w.cg[i]; w.cg[i] = w.cg[j]; w.cg[j] = t;
     t = w.cb[i]; w.cb[i] = w.cb[j]; w.cb[j] = t;
     t = w.anchor[i]; w.anchor[i] = w.anchor[j]; w.anchor[j] = t;
+    t = w.vx[i]; w.vx[i] = w.vx[j]; w.vx[j] = t;
+    t = w.vy[i]; w.vy[i] = w.vy[j]; w.vy[j] = t;
     // Grão que se mexe perturba os vizinhos pintados: o desabamento se propaga. A água que escorre
     // só solta a água vizinha (o filme drena), sem desestabilizar o solo.
-    if (w.palette) { const only = m === M.AGUA; release(w, x, y, 1, only); release(w, nx, ny, 1, only); }
+    if (w.palette) { const only = fluid(m); release(w, x, y, 1, only); release(w, nx, ny, 1, only); }
     const stamp = 2 | (w.tick & 1);
     w.flags[i] = (w.flags[j] & ~3) | stamp;
     w.flags[j] = (flags & ~3) | stamp;
@@ -62,7 +67,7 @@ export class Physics {
     // achar onde ele se segura.
     if (w.anchor[j] && m === M.AGREGADO) { w.anchor[j] = 0; w.touch(j % w.width, w.top + Math.floor(j / w.width)); }
     if (m === M.AGREGADO) return (w.flags[j] >> 2) + 1;
-    if (m === M.AR || m === M.AGUA || m === M.GAS || (m === M.ARGILA && w.wat[j] >= P.MUD_WATER)) return w.span;
+    if (m === M.AR || m === M.AGUA || m === M.GAS || m === M.MUCILAGEM || (m === M.ARGILA && w.wat[j] >= P.MUD_WATER)) return w.span;
     return 1;
   }
   // Coesão: o agregado fica no lugar enquanto tem apoio. Os bits altos de `flags` guardam a
@@ -73,7 +78,7 @@ export class Physics {
     let need = 0;
     if (w.inside(x,y+1)) {
       const below = w.mat[i+w.width];
-      need = below === M.AGREGADO ? w.flags[i+w.width] >> 2 : below === M.AR || below === M.AGUA || below === M.GAS ? span : 0;
+      need = below === M.AGREGADO ? w.flags[i+w.width] >> 2 : below === M.AR || below === M.AGUA || below === M.GAS || below === M.MUCILAGEM ? span : 0;
       if (need && old < span) {
         need = Math.min(need, w.inside(x-1,y) ? this.lean(w,i-1) : 1, w.inside(x+1,y) ? this.lean(w,i+1) : 1);
       }
@@ -91,6 +96,8 @@ export class Physics {
     if (m === M.AGREGADO) { if (!w.anchor[i]) this.bound(w,x,y,i); return; }
     if (m < M.AREIA || m > M.AGUA || w.anchor[i]) return;
     if (m === M.ARGILA && w.wat[i] < P.MUD_WATER) return;
+    // Com os fluidos do M2, a água e a lama andam pela máquina de fluidos (fluid.js).
+    if (w.fluid && (m === M.AGUA || m === M.ARGILA)) return;
     const period = m === M.ARGILA ? P.MUD_PERIOD : m === M.ORGANICA ? P.ORGANIC_PERIOD : 1;
     if (m === M.ORGANICA && this.move(w,x,y,i,0,-1,1)) return;
     if (this.move(w,x,y,i,0,1,period) || m === M.ORGANICA) return;

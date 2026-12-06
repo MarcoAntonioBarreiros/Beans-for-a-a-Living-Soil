@@ -60,6 +60,10 @@ export function paintedScene(width, height, material, cor, legend) {
   // Agregado solto vira areia e areia colada vira agregado: os dois usam as cores um do outro.
   palette[M.AREIA] ??= palette[M.AGREGADO]; palette[M.AGREGADO] ??= palette[M.AREIA];
   palette[M.AGUA] ??= Uint8Array.of(40, 110, 130);
+  // Materiais que a pintura pode não ter, mas as ferramentas e as bancadas de ensaio criam.
+  palette[M.ARGILA] ??= Uint8Array.of(150, 108, 76, 138, 98, 70, 162, 120, 86, 126, 90, 66);
+  palette[M.GAS] ??= Uint8Array.of(176, 206, 210, 160, 192, 198, 190, 216, 218);
+  palette[M.MUCILAGEM] ??= Uint8Array.of(196, 200, 120, 180, 190, 110, 210, 214, 140, 188, 196, 128);
   return { width, height, mat, wat, rgb, anchor, palette };
 }
 
@@ -67,7 +71,7 @@ export function paintedScene(width, height, material, cor, legend) {
 export function paintedOptions(scene) {
   return {
     width: scene.width, pageH: scene.height, pages: 1, aw: scene.width, ah: scene.height,
-    span: P.PINTURA_SPAN, crumble: true, evaporate: false, palette: scene.palette,
+    span: P.PINTURA_SPAN, crumble: true, evaporate: false, fluid: true, palette: scene.palette,
     generator: (seed, width, y0, rows, mat, wat, offset = 0, world = null) => {
       let total = 0;
       for (let i = y0 * width, end = (y0 + rows) * width; i < end; i++, offset++) {

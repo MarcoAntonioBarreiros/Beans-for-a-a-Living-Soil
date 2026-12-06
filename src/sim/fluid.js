@@ -1,0 +1,290 @@
+import { M, P } from './params.js';
+import { hash } from './rng.js';
+import { release } from './materials.js';
+
+// Fluidos do M2 (cena pintada): água, lama (argila encharcada), mucilagem e gás pela mesma máquina.
+//
+// - Velocidade por célula (camadas vx e vy do mundo, em 1/8 de célula por subpasso): o fluido sem
+//   apoio acelera, percorre várias células por subpasso e guarda a direção; ao bater com força, a
+//   queda vira impulso lateral (respingo).
+// - Dispersão: apoiado, o fluido desliza até `disp` células para o lado procurando onde descer; sem
+//   degrau por perto ele fica (a superfície assenta), a não ser que traga impulso.
+// - Pressão pela massa da coluna: cada corpo d'água contínuo e parado é rotulado; se uma saída de
+//   ar encosta no corpo abaixo da sua superfície mais alta, a água do topo passa para essa saída
+//   (vasos comunicantes). Saída estreita vira jato, com a velocidade da queda daquela altura.
+// - Subpassos: FLUID_SUBSTEPS por tique, só nos blocos acordados (a pressão também roda em cada um).
+// - Gás: gravidade invertida; sobe trocando de lugar com o líquido de cima e escapa no ar.
+// Tudo é troca de células: a água nunca é criada nem destruída aqui (a chuva entra no livro-caixa).
+
+const WATER = 0, MUCILAGE = 1, MUD = 2, GAS = 3;
+// g: sentido da gravidade; dens: quem é mais denso afunda no menos denso.
+const KIND = [
+  { g: 1, dens: 2, vmax: P.WATER_VMAX, disp: P.WATER_DISP, period: 1 },
+  { g: 1, dens: 3, vmax: P.MUC_VMAX, disp: P.MUC_DISP, period: P.MUC_PERIOD },
+  { g: 1, dens: 4, vmax: P.MUD_VMAX, disp: P.MUD_DISP, period: P.MUD_FLUID_PERIOD },
+  { g: -1, dens: 1, vmax: P.GAS_VMAX, disp: P.GAS_DISP, period: P.GAS_PERIOD },
+];
+const sign = v => (v > 0) - (v < 0);
+
+export class Fluids {
+  constructor(w) {
+    const size = w.mat.length;
+    this.stamp = new Uint32Array(size);
+    this.counter = 0;
+    this.sub = 0;
+    this.seen = new Uint32Array(size);
+    this.tag = 0;
+    this.queue = new Int32Array(size);
+    this.sources = [];
+    this.outlets = [];
+  }
+  // Tipo de fluido da célula, ou -1. Fluido ancorado (pintado, preso por capilaridade) não anda.
+  kind(w, i) {
+    const m = w.mat[i];
+    if (m === M.AGUA) return WATER;
+    if (m === M.GAS) return GAS;
+    if (m === M.MUCILAGEM) return MUCILAGE;
+    if (m === M.ARGILA && w.wat[i] >= P.MUD_WATER) return MUD;
+    return -1;
+  }
+  // Densidade de quem ocupa a célula: 0 = ar; -1 = sólido ou fluido ancorado (não cede lugar).
+  dens(w, j) {
+    const m = w.mat[j];
+    if (m === M.AR) return 0;
+    if (w.anchor[j]) return -1;
+    const k = this.kind(w, j);
+    return k < 0 ? -1 : KIND[k].dens;
+  }
+  // Pode entrar na célula j na vertical (no sentido da gravidade)? O líquido entra no ar e no gás;
+  // num líquido mais leve, afunda devagar. O gás sobe por dentro de qualquer líquido.
+  enter(w, f, j) {
+    const t = this.dens(w, j);
+    if (t < 0) return false;
+    if (f.g < 0) return t >= 2;
+    if (t === 0) return true;
+    // O líquido só desce pelo gás aos poucos: quem sobe é a bolha, no ritmo dela.
+    if (t === 1) return this.stamp[j] !== this.counter && hash(w.seed, this.sub, j, 55) % P.GAS_DISPLACE === 0;
+    return t < f.dens && this.stamp[j] !== this.counter && hash(w.seed, this.sub, j, 52) % P.WATER_SINK === 0;
+  }
+  // Pode deslizar para a célula j de lado? Líquido só para o ar ou o gás; gás só por dentro de líquido.
+  side(w, f, j) {
+    const t = this.dens(w, j);
+    if (t < 0 || this.stamp[j] === this.counter && t > 0) return false;
+    return f.g < 0 ? t >= 2 : t <= 1;
+  }
+  swap(w, i, j) {
+    let t = w.mat[i]; w.mat[i] = w.mat[j]; w.mat[j] = t;
+    if (w.mat[i] === M.AR || w.mat[j] === M.AR) w.poreVersion++;
+    for (const layer of [w.wat, w.cr, w.cg, w.cb, w.anchor, w.vx, w.vy, w.flags]) { t = layer[i]; layer[i] = layer[j]; layer[j] = t; }
+    w.bio.swap(i, j);
+    this.stamp[i] = this.stamp[j] = this.counter;
+    const xi = i % w.width, yi = w.top + Math.floor(i / w.width), xj = j % w.width, yj = w.top + Math.floor(j / w.width);
+    w.touch(xi, yi); w.touch(xj, yj);
+    // O fluido que escorre solta o fluido pintado em volta (o filme drena), sem mexer no solo.
+    if (w.palette) { release(w, xi, yi, 1, true); release(w, xj, yj, 1, true); }
+  }
+  step(w, x, y, i, k) {
+    const f = KIND[k], width = w.width;
+    if (f.period > 1 && hash(w.seed, this.sub, (y - w.top) * width + x, 51) % f.period) { w.quiet[w.chunkAt(x, y)] = 0; return; }
+    if (k === GAS && this.escape(w, x, y, i)) return;
+    let vx = w.vx[i], vy = w.vy[i];
+    const g = f.g, rnd = hash(w.seed, this.sub, (y - w.top) * width + x, 50);
+    const below = w.inside(x, y + g) && this.enter(w, f, i + g * width);
+    // Sem apoio, ou subindo em jato: balística vertical, depois a deriva lateral.
+    if (vy * g < 0 || below) {
+      vy = Math.max(-f.vmax, Math.min(f.vmax, vy + g * P.FLUID_G));
+      const dir = vy ? sign(vy) : g;
+      let n = Math.max(1, Math.abs(vy) >> 3);
+      for (; n > 0; n--) {
+        const ny = y + dir, j = i + dir * width;
+        if (!w.inside(x, ny) || !(dir === g ? this.enter(w, f, j) : this.side(w, f, j))) {
+          if (dir === g && Math.abs(vy) >= P.FLUID_SPLASH_MIN)
+            vx = (vx ? sign(vx) : rnd & 1 ? 1 : -1) * Math.min(f.vmax, (Math.abs(vy) * P.FLUID_SPLASH) >> 3);
+          vy = 0;
+          break;
+        }
+        this.swap(w, i, j); i = j; y = ny;
+      }
+      for (let m = Math.abs(vx) >> 3, s = sign(vx); m > 0; m--) {
+        const j = i + s;
+        if (!w.inside(x + s, y) || !this.side(w, f, j)) { vx = 0; break; }
+        this.swap(w, i, j); i = j; x += s;
+      }
+      w.vx[i] = vx; w.vy[i] = vy;
+      return;
+    }
+    // Bateu no chão com força: a queda vira impulso lateral.
+    if (vy * g > 0 && Math.abs(vy) >= P.FLUID_SPLASH_MIN)
+      vx = (vx ? sign(vx) : rnd & 1 ? 1 : -1) * Math.min(f.vmax, (Math.abs(vy) * P.FLUID_SPLASH) >> 3);
+    vy = 0;
+    // Bolha: o gás que tem gás em cima espera a parte de cima subir, em vez de se espalhar; assim
+    // as bolhas sobem inteiras e se juntam.
+    if (k === GAS && w.inside(x, y - 1) && w.mat[i - width] === M.GAS) { w.vx[i] = w.vy[i] = 0; w.quiet[w.chunkAt(x, y)] = 0; return; }
+    const first = vx ? sign(vx) : rnd & 2 ? 1 : -1;
+    // Diagonal para baixo, primeiro para o lado em que já ia.
+    for (const s of [first, -first]) {
+      const j = i + s + g * width;
+      if (w.inside(x + s, y + g) && this.side(w, f, i + s) && this.enter(w, f, j)) {
+        this.swap(w, i, j);
+        w.vx[j] = s * Math.max(8, Math.abs(vx) - P.FLUID_FRICTION); w.vy[j] = 0;
+        return;
+      }
+    }
+    // Dispersão: desliza até achar um degrau; com impulso, segue mesmo sem degrau.
+    const reach = f.disp + (Math.abs(vx) >> 3);
+    for (const s of [first, -first]) {
+      let go = 0, k2 = 1;
+      for (; k2 <= reach; k2++) {
+        const nx = x + s * k2;
+        if (!w.inside(nx, y) || !this.side(w, f, i + s * k2)) break;
+        if (w.inside(nx, y + g) && this.enter(w, f, i + s * k2 + g * width)) { go = k2; break; }
+      }
+      if (!go && s === first && Math.abs(vx) >= 8) go = k2 - 1;
+      if (go > 0) {
+        const j = i + s * go;
+        this.swap(w, i, j);
+        w.vx[j] = s * Math.max(0, Math.abs(vx) - P.FLUID_FRICTION); w.vy[j] = 0;
+        return;
+      }
+    }
+    if (vx || w.vy[i]) w.touch(x, y);
+    w.vx[i] = 0; w.vy[i] = 0;
+  }
+  // O gás escapa no ar: depressa quando tem ar em cima (a bolha estoura na superfície); mais devagar
+  // com ar só do lado; bem devagar quando é um bolsão seco encostado no ar (a fase gasosa do poro
+  // aberto não é simulada).
+  escape(w, x, y, i) {
+    const width = w.width, air = j => w.mat[j] === M.AR, water = j => w.mat[j] === M.AGUA;
+    const up = w.inside(x, y - 1) && air(i - width);
+    const left = w.inside(x - 1, y), right = w.inside(x + 1, y), down = w.inside(x, y + 1);
+    if (!up && !(left && air(i - 1)) && !(right && air(i + 1))) return false;
+    const wet = (left && water(i - 1)) || (right && water(i + 1)) || (down && water(i + width));
+    w.quiet[w.chunkAt(x, y)] = 0;
+    const period = up ? P.GAS_ESCAPE : wet ? P.GAS_ESCAPE * 4 : P.GAS_ESCAPE_DRY;
+    if (hash(w.seed, this.sub, (y - w.top) * width + x, 53) % period) return false;
+    w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    w.poreVersion++; w.touch(x, y);
+    return true;
+  }
+  // Chuva: gotas na primeira linha da região ativa, onde houver ar. Entram no livro-caixa.
+  rain(w) {
+    const n = Math.min(w.rain | 0, P.RAIN_MAX), colors = w.palette?.[M.AGUA];
+    for (let k = 0; k < n; k++) {
+      const h = hash(w.seed, w.tick, k, 54), x = w.ax + 1 + h % (w.aw - 2), y = w.ay, i = w.index(x, y);
+      if (w.mat[i] !== M.AR) continue;
+      w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA; w.ledger.adicionada += P.W_AGUA;
+      w.anchor[i] = 0; w.vx[i] = 0; w.vy[i] = 16;
+      if (colors?.length) { const c = 3 * ((h >>> 16) % (colors.length / 3)); w.cr[i] = colors[c]; w.cg[i] = colors[c + 1]; w.cb[i] = colors[c + 2]; }
+      w.poreVersion++; w.touch(x, y);
+    }
+  }
+  run(w) {
+    if (w.rain) this.rain(w);
+    const size = w.chunk;
+    for (let s = 0; s < P.FLUID_SUBSTEPS; s++) {
+      this.counter++;
+      this.sub = w.tick * P.FLUID_SUBSTEPS + s;
+      const dir = this.sub & 1 ? 1 : -1;
+      for (let y = w.ay + w.ah - 1; y >= w.ay; y--) {
+        let x = dir > 0 ? w.ax : w.ax + w.aw - 1;
+        for (let chunk = 0; chunk < w.aw / size; chunk++, x += dir * size) {
+          if (!w.awake(w.chunkAt(x, y))) continue;
+          let i = w.index(x, y);
+          for (let j = 0; j < size; j++, i += dir) {
+            if (w.anchor[i] || this.stamp[i] === this.counter) continue;
+            const k = this.kind(w, i);
+            if (k >= 0) this.step(w, x + j * dir, y, i, k);
+          }
+        }
+      }
+      this.pressure(w);
+    }
+  }
+  // Água parada e apoiada (faz parte de um corpo hidrostático). A pintada também conta.
+  still(w, i, x, y) {
+    if (w.mat[i] !== M.AGUA || w.vy[i]) return false;
+    if (!w.inside(x, y + 1)) return true;
+    const t = this.dens(w, i + w.width);
+    return t < 0 || t >= 2;
+  }
+  // Pressão pela massa da coluna (a cada subpasso). Semente: água solta e parada num bloco acordado; o corpo se
+  // estende por toda a água parada ligada a ela, inclusive a pintada.
+  pressure(w) {
+    const width = w.width, size = w.chunk, seen = this.seen, queue = this.queue;
+    this.tag++; this.counter++;
+    const tag = this.tag;
+    for (let y = w.ay; y < w.ay + w.ah; y++) {
+      for (let cx = w.ax; cx < w.ax + w.aw; cx += size) {
+        if (!w.awake(w.chunkAt(cx, y))) continue;
+        let i = w.index(cx, y);
+        for (let x = cx; x < cx + size; x++, i++) {
+          if (seen[i] === tag || w.mat[i] !== M.AGUA || w.anchor[i] || !this.still(w, i, x, y)) continue;
+          this.body(w, i, tag, width, queue);
+        }
+      }
+    }
+  }
+  body(w, start, tag, width, queue) {
+    const seen = this.seen, src = this.sources, out = this.outlets;
+    src.length = 0; out.length = 0;
+    let head = 0, tail = 0;
+    seen[start] = tag; queue[tail++] = start;
+    while (head < tail) {
+      const i = queue[head++], x = i % width, y = w.top + Math.floor(i / width);
+      for (let d = 0; d < 4; d++) {
+        const nx = d === 0 ? x - 1 : d === 1 ? x + 1 : x, ny = d === 2 ? y - 1 : d === 3 ? y + 1 : y;
+        if (!w.inside(nx, ny)) continue;
+        const j = i + (nx - x) + (ny - y) * width;
+        const m = w.mat[j];
+        // Ar acima de uma célula do corpo: superfície livre. Ar acima ou ao lado: saída possível.
+        if (m === M.AR && d === 2) src.push(i);
+        if (seen[j] === tag) continue;
+        if (m === M.AGUA) {
+          if (this.still(w, j, nx, ny)) { seen[j] = tag; queue[tail++] = j; }
+        } else if (m === M.AR && d !== 3) { seen[j] = tag; out.push(j); }
+      }
+    }
+    if (!src.length || !out.length) return;
+    src.sort((a, b) => a - b);
+    out.sort((a, b) => Math.floor(b / width) - Math.floor(a / width) || a - b);
+    let s = 0, moved = 0;
+    for (const o of out) {
+      if (moved >= P.PRESSURE_RATE) break;
+      while (s < src.length && w.mat[src[s]] !== M.AGUA) s++;
+      if (s >= src.length) break;
+      const from = src[s], head = Math.floor(o / width) - Math.floor(from / width);
+      if (head < P.PRESSURE_HEAD) break;
+      if (w.mat[o] !== M.AR) continue;
+      this.swap(w, from, o);
+      w.anchor[o] = 0;
+      this.jet(w, o, head, width);
+      s++; moved++;
+    }
+  }
+  // Saída estreita vira jato: velocidade de queda livre da altura da coluna, com perda.
+  jet(w, o, head, width) {
+    w.vx[o] = w.vy[o] = 0;
+    const x = o % width, y = w.top + Math.floor(o / width);
+    const v = Math.min(P.WATER_VMAX, (Math.round(4 * Math.sqrt(P.FLUID_G * head)) * P.JET_KEEP) >> 3);
+    const water = j => w.mat[j] === M.AGUA;
+    // De onde veio a pressão: de baixo (furo no teto) ou de um lado (furo na parede).
+    let dx = 0, dy = 0;
+    if (w.inside(x, y + 1) && water(o + width)) dy = -1;
+    else if (w.inside(x - 1, y) && water(o - 1)) dx = 1;
+    else if (w.inside(x + 1, y) && water(o + 1)) dx = -1;
+    else return;
+    // Largura do furo: células vizinhas na mesma situação (ar, ou água que acabou de sair por ali).
+    let run = 1;
+    for (const s of [-1, 1]) for (let k = 1; k <= P.JET_HOLE; k++) {
+      const nx = dy ? x + s * k : x, ny = dy ? y : y + s * k;
+      if (!w.inside(nx, ny)) break;
+      const j = w.index(nx, ny);
+      const open = w.mat[j] === M.AR || (w.mat[j] === M.AGUA && this.stamp[j] === this.counter);
+      const feed = dy ? w.inside(nx, ny + 1) && water(j + width) : w.inside(nx - dx, ny) && water(j - dx);
+      if (!open || !feed) break;
+      run++;
+    }
+    if (run > P.JET_HOLE) return;
+    if (dy) w.vy[o] = -v; else w.vx[o] = dx * v;
+  }
+}

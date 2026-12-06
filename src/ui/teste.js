@@ -1,6 +1,6 @@
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
-// Só desenho e navegação: nada aqui muda a simulação em andamento.
-export function teste(renderer,seed) {
+// Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
+export function teste(renderer,seed,sim) {
   const bar=document.querySelector('#ferramentas'), state={on:true};
   const check=(text,value,change)=>{
     const label=document.createElement('label'), box=document.createElement('input');
@@ -10,6 +10,11 @@ export function teste(renderer,seed) {
   check('Fundo',renderer.fundo,v=>{renderer.fundo=v;});
   check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
   check('Escala',state.on,v=>{state.on=v;});
+  const rain=document.createElement('label'), drops=document.createElement('input'), shown=document.createElement('output');
+  rain.textContent='Chuva ';drops.type='range';drops.min=0;drops.max=12;drops.value=0;shown.value=0;
+  drops.onchange=()=>{shown.value=drops.value;sim.actions.enqueue({tique:sim.world.tick+1,ferramenta:'CHUVA',x:0,y:0,raio:Number(drops.value)});};
+  drops.oninput=()=>{shown.value=drops.value;};
+  rain.append(drops,shown);bar.append(rain);
   const label=document.createElement('label'), input=document.createElement('input');
   label.textContent='Semente ';input.type='number';input.value=seed;input.style.width='5em';
   label.append(input);bar.append(label);

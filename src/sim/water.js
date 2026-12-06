@@ -25,10 +25,12 @@ export function paint(w,tool,x,y) {
   const i=w.index(x,y);
   // A pegada da raiz permanece ligada ao grafo; as paredes contêm o mundo.
   if (!x || x===w.width-1 || w.mat[i]===M.RAIZ) return;
-  const m=tool==='CAVAR' ? M.AR : M[tool];
+  // LAMA: argila encharcada, acima do limiar em que escorre.
+  const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : M[tool];
   if (m === undefined) return;
   w.ledger.removida+=w.wat[i];
-  w.wat[i]=m===M.AGUA ? P.W_AGUA : 0;
+  w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : 0;
+  w.vx[i]=w.vy[i]=0;
   w.ledger.adicionada+=w.wat[i];
   w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0;
   transform(w,x,y,m);

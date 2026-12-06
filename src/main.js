@@ -12,6 +12,7 @@ import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
+import { stampTrials } from './sim/ensaios.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -30,7 +31,7 @@ function crop(image,W,H) {
   return out;
 }
 // ?cena=teste&pintura=<nome>: assets/cenas/<nome>/cor.png, material.png e fundo.png (opcional).
-async function loadPainting(name) {
+async function loadPainting(name,trials) {
   if(!/^[\w-]+$/.test(name)) throw Error('Nome de pintura inválido: '+name);
   const base='./assets/cenas/'+name+'/';
   const [cor,material,legend]=await Promise.all([pixels(base+'cor.png'),pixels(base+'material.png'),fetch('./assets/cenas/legenda.json').then(r=>r.json())]);
@@ -40,7 +41,10 @@ async function loadPainting(name) {
   let fundo;
   try { fundo=crop(await pixels(base+'fundo.png'),W,H); }
   catch { const core=await import('../ferramentas/pintura-core.js'); fundo=core.deriveBackground(corData,W,H); }
-  return {scene:paintedScene(W,H,matData,corData,readLegend(legend)),cor:corData,fundo};
+  const scene=paintedScene(W,H,matData,corData,readLegend(legend));
+  // Bancadas de ensaio do M2 (bioporo, bolsão, U, bolhas); ?ensaios=0 mostra só a pintura.
+  if(trials) stampTrials(scene);
+  return {scene,cor:corData,fundo};
 }
 
 async function start() {
@@ -49,7 +53,7 @@ async function start() {
   // ?cena=teste: a cena pintada (cor, material e fundo), uma tela só.
   const testScene=query.get('cena')==='teste';
   const seed=Number(query.get('seed')??1)|0;
-  const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2') : null;
+  const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   const w=testScene ? new World(seed,paintedOptions(painting.scene)) : new World(seed);
   const renderer=new Renderer(canvas,w,testScene?{scene:{cor:painting.cor,fundo:painting.fundo}}:{}), view=new View(canvas,w,renderer.limit);
   // ?zoom=N aproxima a câmera da cena de teste N vezes (arraste com o botão direito para mover).
@@ -92,9 +96,9 @@ async function start() {
     if(!panel){sim.step();return;}
     const start=performance.now();sim.step();panel.step(performance.now()-start);
   });
-  const input=testScene ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia'},follow:false})
+  const input=testScene ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama'},follow:false})
     : controls(view,sim,clock,P);
-  const scale=testScene ? teste(renderer,seed) : null;
+  const scale=testScene ? teste(renderer,seed,sim) : null;
   if(bench || query.get('painel')==='1') panel=new Panel(sim,clock,view,renderer,input,bench);
   const bloom=document.querySelector('#bloom');
   bloom.onchange=()=>{renderer.bloom=bloom.checked;};

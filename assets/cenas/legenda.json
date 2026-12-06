@@ -11,6 +11,8 @@
     { "chave": "COPROLITO",   "nome": "coprólito",        "cor": "#804000", "material": "COPROLITO" },
     { "chave": "RAIZ",        "nome": "raiz",             "cor": "#ff00ff", "material": "RAIZ" },
     { "chave": "PEDRA",       "nome": "pedra",            "cor": "#808080", "material": "PEDRA" },
-    { "chave": "COMPACTADO",  "nome": "compactado",       "cor": "#008080", "material": "COMPACTADO" }
+    { "chave": "COMPACTADO",  "nome": "compactado",       "cor": "#008080", "material": "COMPACTADO" },
+    { "chave": "GAS",         "nome": "gás",              "cor": "#00ffff", "material": "GAS" },
+    { "chave": "MUCILAGEM",   "nome": "mucilagem",        "cor": "#80ff00", "material": "MUCILAGEM" }
   ]
 }

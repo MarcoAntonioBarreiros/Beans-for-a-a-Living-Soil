@@ -21,6 +21,10 @@ export class World {
     // Na cena de teste o agregado que perde o apoio se solta como grão (AREIA) em vez de cair inteiro.
     this.crumble = options.crumble ?? false;
     this.evaporate = options.evaporate ?? true;
+    // Fluidos do M2 (velocidade, dispersão, pressão, gás, viscoso): por ora só na cena pintada.
+    this.fluid = options.fluid ?? false;
+    // Chuva: gotas por tique (ferramenta da cena de teste; faz parte do estado da simulação).
+    this.rain = 0;
     this.tick = this.top = this.ax = this.ay = 0;
     this.fx = this.width >> 1;
     this.fy = P.SURFACE;
@@ -32,8 +36,12 @@ export class World {
     this.cr = new Uint8Array(size);
     this.cg = new Uint8Array(size);
     this.cb = new Uint8Array(size);
-    // 1 = sólido pintado, parado até ser perturbado (não passa pela regra de apoio).
+    // 1 = sólido pintado, parado até ser perturbado (não passa pela regra de apoio); 2 = fluido das
+    // bancadas de ensaio, parado do mesmo jeito, mas desenhado como fluido.
     this.anchor = new Uint8Array(size);
+    // Velocidade do fluido, em 1/8 de célula por subpasso (y positivo para baixo). Viaja com a célula.
+    this.vx = new Int8Array(size);
+    this.vy = new Int8Array(size);
     // Cores de cada material tiradas da pintura, para as células criadas depois (ver pintura.js).
     this.palette = options.palette ?? null;
     this.bio = new Biology(size);
@@ -65,11 +73,12 @@ export class World {
     const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
     this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
       wat, bio, cr: this.cr.slice(offset, end), cg: this.cg.slice(offset, end), cb: this.cb.slice(offset, end), anchor: this.anchor.slice(offset, end),
+      vx: this.vx.slice(offset, end), vy: this.vy.slice(offset, end),
       tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
   }
   descongelar(page, offset) {
     const data = this.cold.get(page);
-    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor']) this[key].set(data[key], offset);
+    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor', 'vx', 'vy']) this[key].set(data[key], offset);
     this.bio.restore(offset, data.bio);
     this.cold.delete(page);
   }
@@ -91,7 +100,7 @@ export class World {
     else this.dormantWater += sum(this.wat.subarray(outgoing, outgoing + n));
     const target = down ? 0 : n, start = down ? n : 0, end = down ? size : size - n;
     const blank = down ? size - n : 0;
-    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor]) {
+    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor, this.vx, this.vy]) {
       layer.copyWithin(target, start, end);
       layer.fill(0, blank, blank + n);
     }

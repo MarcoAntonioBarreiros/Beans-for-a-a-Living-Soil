@@ -42,7 +42,26 @@ void main(){
   int m=int(data.r*255.0+.5);
   emission=vec4(0.);
   // Água pintada e ainda parada (ancorada): é a pintura, pixel a pixel.
-  if(m==${M.AGUA} && texelFetch(uTint,p,0).a>.5){color=vec4(grainColor(p,world),1.);return;}
+  if(m==${M.AGUA} && texelFetch(uTint,p,0).a>.995){color=vec4(grainColor(p,world),1.);return;}
+  // Gás: dentro d'água é bolha (miolo claro, borda brilhante); no ar, um véu quase invisível.
+  if(m==${M.GAS}){
+    int water=0;
+    for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)water+=int(material(p+ivec2(dx,dy))==${M.AGUA});
+    if(water>0){
+      bool rim=material(p+ivec2(1,0))==${M.AGUA}||material(p-ivec2(1,0))==${M.AGUA}||material(p+ivec2(0,1))==${M.AGUA}||material(p-ivec2(0,1))==${M.AGUA};
+      vec3 c=mix(vec3(.30,.56,.60),vec3(.80,.93,.92),.45);
+      if(rim)c=mix(c,vec3(.93,.99,.98),.55);
+      color=vec4(c,1.);emission=vec4(.03,.05,.05,1.);return;
+    }
+    color=vec4(mix(behind(p,world),vec3(.62,.74,.76),.22),1.);return;
+  }
+  // Mucilagem: gel translúcido com a cor da paleta, brilho na face de cima.
+  if(m==${M.MUCILAGEM}){
+    vec3 c=mix(behind(p,world),texelFetch(uTint,p,0).rgb,.78);
+    int up=material(p-ivec2(0,1));
+    if(open(up)||up==${M.AGUA})c=mix(c,vec3(.95,.97,.80),.35);
+    color=vec4(c,1.);emission=vec4(.02,.025,.01,1.);return;
+  }
   if(open(m)||m==${M.AGUA}){
     // Fração de água na vizinhança 3 × 3. A água que se espalha alterna células de água e de ar
     // (xadrez da simulação); o desenho junta as duas num líquido contínuo.
@@ -53,19 +72,31 @@ void main(){
     }
     bool liquid=water>=3 && solid<=3 && (m==${M.AGUA}||water>=4);
     if(liquid){
-      // Profundidade: linhas acima que ainda têm água na faixa de 3 células, até 24.
-      int depth=0;
-      for(int k=1;k<=24;k++){
-        ivec2 q=p-ivec2(0,k);
-        if(material(q)!=${M.AGUA}&&material(q-ivec2(1,0))!=${M.AGUA}&&material(q+ivec2(1,0))!=${M.AGUA})break;
-        depth=k;
-      }
-      float t=clamp(float(depth)/20.,0.,1.);
+      // Profundidade hidrostática: linhas abaixo da superfície livre do corpo d'água a que a célula
+      // pertence (calculada no retrato, no alfa da camada de cor). Assim o fundo de um U, sob um
+      // teto, é tão fundo quanto o fundo dos braços. Ar entre gotas usa a água vizinha mais funda.
+      float depth=0.;
+      if(m==${M.AGUA})depth=texelFetch(uTint,p,0).a*255.;
+      else for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
+        if(material(p+ivec2(dx,dy))==${M.AGUA})depth=max(depth,texelFetch(uTint,p+ivec2(dx,dy),0).a*255.);
+      float t=clamp(depth/40.,0.,1.);
       vec3 c=mix(behind(p,world),mix(vec3(.30,.56,.60),vec3(.07,.21,.33),t),mix(.55,.88,t));
-      if(depth==0){c=mix(c,vec3(.74,.88,.86),.4);emission=vec4(.04,.06,.06,1.);}
+      // Linha clara só na superfície livre (ar ou gás logo acima).
+      if(m==${M.AGUA}&&open(material(p-ivec2(0,1)))){c=mix(c,vec3(.74,.88,.86),.4);emission=vec4(.04,.06,.06,1.);}
       color=vec4(c,1.);return;
     }
-    if(open(m)){color=vec4(behind(p,world),1.);return;}
+    if(open(m)){
+      // Filete: a água que cai ou jorra anda várias células por subpasso e deixa vãos entre as
+      // gotas. Ar com água logo acima e logo abaixo na mesma coluna é desenhado como o filete.
+      int above=0,below=0;
+      for(int k=1;k<=8;k++){
+        if(above==0&&material(p-ivec2(0,k))==${M.AGUA})above=k;
+        if(below==0&&material(p+ivec2(0,k))==${M.AGUA})below=k;
+      }
+      vec3 bg=behind(p,world);
+      if(m==${M.AR}&&above>0&&below>0&&above+below<=9){color=vec4(mix(bg,vec3(.36,.62,.66),.55),1.);return;}
+      color=vec4(bg,1.);return;
+    }
     // Água entre grãos: o grão vizinho molhado, sem ponto claro. Gota solta no ar: azul escuro.
     ivec2 s=ivec2(-1);
     for(int k=0;k<8&&s.x<0;k++){
@@ -73,7 +104,8 @@ void main(){
       int q=material(p+o);
       if(q>0&&q!=${M.AGUA}&&!open(q))s=p+o;
     }
-    vec3 c=s.x<0?mix(behind(p,world),vec3(.16,.36,.42),.7):grainColor(s,uOrigin+s)*.66;
+    // A gota no ar (filete, jato, respingo) é clara, para se ver contra o fundo escuro.
+    vec3 c=s.x<0?mix(behind(p,world),vec3(.40,.68,.72),.8):grainColor(s,uOrigin+s)*.66;
     color=vec4(c,1.);return;
   }
   vec3 base=grainColor(p,world);

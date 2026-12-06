@@ -38,14 +38,26 @@ export const P = Object.freeze({
   // Cena pintada (?cena=teste&pintura=nome): alcance da regra de apoio depois de perturbada,
   // raio da perturbação ao cavar e umidade inicial (fração de CAP, ×256).
   PINTURA_SPAN: 8, PINTURA_PERTURBA: 3, PINTURA_UMIDO: 192,
+  // Fluidos (M2, cena pintada). Velocidades em 1/8 de célula por subpasso; FLUID_G é a aceleração
+  // por subpasso. Dispersão: células de deslize lateral por subpasso. Período: o fluido viscoso só
+  // anda a cada N subpassos. Pressão: até PRESSURE_RATE transferências por corpo d'água e por tique,
+  // quando a saída está pelo menos PRESSURE_HEAD linhas abaixo da superfície mais alta do corpo;
+  // furo de até JET_HOLE células vira jato, com JET_KEEP/8 da velocidade de queda livre da coluna.
+  FLUID_SUBSTEPS: 2, FLUID_G: 2, FLUID_SPLASH: 5, FLUID_SPLASH_MIN: 12, FLUID_FRICTION: 2,
+  WATER_VMAX: 72, WATER_DISP: 4, WATER_SINK: 4,
+  MUC_VMAX: 8, MUC_DISP: 1, MUC_PERIOD: 3,
+  MUD_VMAX: 8, MUD_DISP: 1, MUD_FLUID_PERIOD: 4,
+  GAS_VMAX: 8, GAS_DISP: 2, GAS_PERIOD: 2, GAS_ESCAPE: 4, GAS_ESCAPE_DRY: 48, GAS_DISPLACE: 6,
+  PRESSURE_RATE: 24, PRESSURE_HEAD: 1, JET_HOLE: 8, JET_KEEP: 7,
+  RAIN_MAX: 12,
 });
 
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
-  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0);
+  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0);

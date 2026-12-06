@@ -7,6 +7,7 @@ import { Colony } from './bio.js';
 import { Swarm } from './swarm.js';
 import { Worms } from './worm.js';
 import { Fungus } from './fungus.js';
+import { Fluids } from './fluid.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -19,8 +20,12 @@ export class Simulation {
     this.swarm = new Swarm(world);
     this.worms = new Worms();
     this.fungus = new Fungus();
+    // Fluidos do M2 só quando o mundo os pede (cena pintada).
+    this.fluids = world.fluid ? new Fluids(world) : null;
     // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
-    this.paint = (w,tool,x,y) => tool==='INOCULAR' ? this.swarm.release(w,x,y)
+    // CHUVA chega uma vez por ação, com a intensidade no raio.
+    this.paint = (w,tool,x,y,raio) => tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
+      : tool==='INOCULAR' ? this.swarm.release(w,x,y)
       : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : tool==='FUNGO' ? this.fungus.inoculate(w,x,y) : paint(w,tool,x,y);
   }
   step() {
@@ -29,6 +34,7 @@ export class Simulation {
     this.actions.apply(w, this.paint);
     w.place(w.fx, w.fy);
     this.physics.run(w);
+    this.fluids?.run(w);
     this.water.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);

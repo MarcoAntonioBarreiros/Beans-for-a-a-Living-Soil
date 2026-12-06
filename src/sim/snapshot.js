@@ -4,12 +4,16 @@ import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
 
 // O destino pertence à vista. Nenhuma camada da simulação é escrita aqui.
-// `tints` (opcional): cor RGB de cada grão (a que viaja com ele) e, no alfa, a ancoragem.
+// `tints` (opcional): cor RGB de cada grão (a que viaja com ele) e, no alfa, a ancoragem da pintura
+// (a ancoragem 2, das bancadas de ensaio, é desenhada como fluido solto).
 export function snapshot(w,root,x0,y0,width,height,data,tints=null) {
   let p=0;
-  if(tints) for(let y=y0,k=0;y<y0+height;y++){
-    let i=w.index(x0,y);
-    for(let x=x0;x<x0+width;x++,i++){tints[k++]=w.cr[i];tints[k++]=w.cg[i];tints[k++]=w.cb[i];tints[k++]=w.anchor[i]*255;}
+  if(tints) {
+    for(let y=y0,k=0;y<y0+height;y++){
+      let i=w.index(x0,y);
+      for(let x=x0;x<x0+width;x++,i++){tints[k++]=w.cr[i];tints[k++]=w.cg[i];tints[k++]=w.cb[i];tints[k++]=w.anchor[i]===1?255:0;}
+    }
+    depths(w,x0,y0,width,height,tints);
   }
   for(let y=y0;y<y0+height;y++){
     let i=w.index(x0,y);
@@ -28,6 +32,38 @@ export function snapshot(w,root,x0,y0,width,height,data,tints=null) {
     const id=root.tips[n], x=root.x[id]-x0, y=root.y[id]-y0;
     if(root.estado[id]===ACTIVE && x>=0 && y>=0 && x<width && y<height)
       data[(y*width+x)*4+2]|=4;
+  }
+}
+
+// Profundidade hidrostática da água, só para o desenho: cada corpo d'água contínuo da janela é
+// rotulado; a profundidade de uma célula é quantas linhas ela está abaixo da superfície livre do
+// corpo (a célula mais alta com ar ou gás em cima; sem superfície livre, o topo do corpo). Vai no
+// alfa de `tints`, até 250; 255 continua marcando a água pintada e parada.
+let seen=null, queue=null, kinds=null;
+function depths(w,x0,y0,width,height,tints) {
+  const n=width*height;
+  if(!seen || seen.length<n){seen=new Uint8Array(n);queue=new Int32Array(n);kinds=new Uint8Array(n);}
+  for(let y=0,k=0;y<height;y++){let i=w.index(x0,y0+y);for(let x=0;x<width;x++,k++,i++)kinds[k]=w.mat[i];}
+  seen.fill(0,0,n);
+  const open=m=>m===M.AR || m===M.GAS;
+  for(let start=0;start<n;start++){
+    if(kinds[start]!==M.AGUA || seen[start]) continue;
+    let head=0, tail=0, surface=height, top=height;
+    seen[start]=1; queue[tail++]=start;
+    while(head<tail){
+      const k=queue[head++], x=k%width, y=(k-x)/width;
+      if(y<top) top=y;
+      if(y<surface && (y===0 || open(kinds[k-width]))) surface=y;
+      if(x>0 && kinds[k-1]===M.AGUA && !seen[k-1]){seen[k-1]=1;queue[tail++]=k-1;}
+      if(x+1<width && kinds[k+1]===M.AGUA && !seen[k+1]){seen[k+1]=1;queue[tail++]=k+1;}
+      if(y>0 && kinds[k-width]===M.AGUA && !seen[k-width]){seen[k-width]=1;queue[tail++]=k-width;}
+      if(y+1<height && kinds[k+width]===M.AGUA && !seen[k+width]){seen[k+width]=1;queue[tail++]=k+width;}
+    }
+    const level=surface<height ? surface : top;
+    for(let q=0;q<tail;q++){
+      const k=queue[q];
+      if(tints[k*4+3]!==255) tints[k*4+3]=Math.max(0,Math.min(250,(k-k%width)/width-level));
+    }
   }
 }
 
