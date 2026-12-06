@@ -682,6 +682,16 @@ minhoca) e pediu para testar no motor.
   onde a luz não dá direção, e o contraste local da pintura é reforçado no sólido (`DETALHE`,
   slider **Detalhe**).
 
+## 2026-12-06 — M5 aprovado; M6 (medição) adiado; volta ao M3 e M4
+
+- **M5 aprovado pelo Marco** no navegador local: o shader do ácido (lilás que esfria para roxo
+  escuro) "é o que quero" e a nitidez da textura está excelente. A luz fica em **4 células por
+  amostra** como padrão, no computador e na tela de toque (`LUZ.RES`, `LUZ.RES_MOBILE`); ele
+  prefere a luz mais suave sobre o pixel nítido. O seletor continua na barra.
+- **M6 adiado**: a medição de desempenho e celular não é agora. Antes, acertar o que ficou do M3 e
+  do M4: o ácido mais viscoso, a força do lançador, partículas aos milhares, partícula que gruda no
+  teto e pinga esfriando, e as reações em cadeia.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

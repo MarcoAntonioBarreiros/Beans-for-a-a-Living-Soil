@@ -126,7 +126,7 @@ export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0,
 // Escala da luz: 1,0 = a luz que mostra a pintura como foi pintada.
 export const LUZ = Object.freeze({
   // Resolução da luz: 1 = uma amostra por célula, 2 = metade, 4 = um quarto (padrão no celular: 2).
-  RES: 1, RES_MOBILE: 2,
+  RES: 4, RES_MOBILE: 4,
   // Passos de propagação por quadro (a luz guarda o quadro anterior e alcança PASSOS células por
   // quadro; a do céu desce PASSOS_CEU linhas por quadro). Reduzidos pela resolução.
   PASSOS: 24, PASSOS_CEU: 24,
