@@ -573,6 +573,19 @@ minhoca) e pediu para testar no motor.
   ferro se misturam trocando de lugar (`SOL_MIX`): antes a primeira camada tingida isolava o
   resto e a poça ficava lilás; agora o ácido de trás chega ao óxido e a poça toda fica ferrugem.
 
+## 2026-12-06 — Depois do M4: direção dos efeitos (M5 e M6)
+
+- O Marco testou o M4 e mandou referências de explosão, fogo, líquido emissivo e faíscas (várias do
+  Noita; o uso é da técnica, não do visual nem dos elementos). As reações funcionam, mas os efeitos
+  precisam chegar a esse nível, com reações em cadeia.
+- Decidido por ele: o **M5 é a luz** (halo das fontes emissivas, cena escura onde não há luz, clarão
+  da explosão, tinta da cena inteira em fonte forte). Proposta para o **M6**: temperatura e
+  resfriamento das partículas, partícula que gruda (inclusive no teto) e depois pinga, rastro pela
+  velocidade, mais volume e a cadeia de reações. Os handoffs virão do chat; o resumo das referências
+  está em `deep-roots-arteesumo-efeitos-m5-m6.md`.
+- Líquidos e fluidos aprovados. A mucilagem hoje é solta (parece pó-de-serra amarela); fica como
+  está por ora. Nota para o futuro: na realidade é um hidrogel pegajoso que faz fio e cola grãos.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
