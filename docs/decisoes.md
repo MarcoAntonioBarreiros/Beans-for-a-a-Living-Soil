@@ -755,7 +755,16 @@ minhoca) e pediu para testar no motor.
   rompe em gota gorda) foi testada e revertida: no jogo virava uma cascata no teto, não parecia
   grudar. Voltam os fluidos de antes; a gota de ácido gruda no teto com a mesma chance da brasa
   (`SPARK_STICK` em 4) e pinga no mesmo ritmo e velocidade (`SPARK_DRIP`, `SPARK_DRIP_V`). Saíram
-  `ACID_DRIP` e `ACID_DRIP_V`.
+  `ACID_DRIP` e `ACID_DRIP_V`. (Corrigido logo depois, abaixo.)
+- **Ácido no teto: inércia, bolos, cauda e mancha** (aprovado: "ficou perfeito"). A cópia exata da
+  brasa fazia filete (cada gota pingando sozinha, em fila) e metade da cápsula despencava na hora
+  (cascata). Agora: no teto, a cápsula espalha todas as gotas por até `ACID_SPLAT` células e todas
+  grudam; seguram `ACID_HOLD` tiques e então o pingo é sorteado por célula (`ACID_DRIP`), de modo
+  que o que se juntou ali cai junto, em bolo, com velocidades um pouco diferentes (a gota se
+  alonga). Gota de ácido caindo solta poeira roxa que brilha e apaga (cauda de cometa,
+  `ACID_TAIL*`). Volume desenhado embaixo do grudado foi testado e rejeitado ("parece cristal";
+  fica a ideia para minerais); no lugar, o ácido grudado tinge a rocha em volta como tinta roxa
+  (`MANCHA_*`, só desenho, canal A da camada extra nos sólidos), que seca devagar depois do pingo.
 
 ## Em aberto
 

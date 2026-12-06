@@ -185,5 +185,12 @@ void main(){
   // Brilho de reação no sólido (calcário que efervesce, por exemplo).
   float gl=texelFetch(uExtra,p,0).r;
   if(gl>0.)emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);
+  // Mancha de ácido: tinge o grão de roxo sem apagar a textura (como luz roxa batendo) e
+  // fluoresce de leve.
+  float st=texelFetch(uExtra,p,0).a;
+  if(st>0.){
+    base=mix(base,base*vec3(.75,.45,1.3)+vec3(.10,.02,.22),st);
+    emission=vec4(emission.rgb+vec3(.55,.25,.95)*st*${f(LUZ.MANCHA_BRILHO)}/ENC,1.);
+  }
   color=vec4(base,1.);
 }`;

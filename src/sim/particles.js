@@ -212,6 +212,9 @@ export class Particles {
       }
       this.x[k] = nx; this.y[k] = ny; cx = ncx; cy = ncy;
     }
+    // Gota de ácido caindo: solta atrás de si um rastro de poeira roxa que brilha e apaga (cauda de
+    // cometa; não é matéria).
+    if (kind === KIND.MATERIA && this.solk[k] === 1 && this.sol[k] && vy > P.ACID_TAIL_V && hash(w.seed, w.tick, this.id[k], 90) % P.ACID_TAIL === 0) this.tail(w, k);
     // Quase parada e apoiada: pousa (o grão segue pela física da grade: cai e escorrega).
     if (kind === KIND.MATERIA && abs(vx) + abs(vy) < P.PART_LAND_V && !gas && !this.free(w, cx, cy + 1)) {
       if (this.land(w, k)) return false;
@@ -219,11 +222,25 @@ export class Particles {
     if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
     return true;
   }
-  // Ácido grudado no teto: fica pendurado e pinga como a brasa; sem teto, volta a cair.
+  tail(w, k) {
+    const h = hash(w.seed, w.tick, this.id[k], 91);
+    const p = this.spawn(this.x[k], this.y[k], ((h & 255) - 128) >> 1, this.vy[k] >> 2, KIND.POEIRA);
+    if (p < 0) return;
+    this.life[p] = P.ACID_TAIL_LIFE + (h >>> 8) % P.ACID_TAIL_LIFE;
+    this.cr[p] = 140 + ((h >>> 16) & 63); this.cg[p] = 60 + ((h >>> 22) & 31); this.cb[p] = 220 + ((h >>> 27) & 31);
+  }
+  // Ácido grudado no teto: segura ACID_HOLD tiques (inércia do grudar) e depois pinga. O pingo é
+  // sorteado por célula, não por gota: o que se acumulou na mesma célula cai junto, em bolo, e
+  // entre um bolo e outro há pausa (não vira filete). Sem teto, volta a cair.
   hang(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
     if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
-    if (hash(w.seed, w.tick, this.id[k], 88) % P.SPARK_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.SPARK_DRIP_V; }
+    if (this.age[k] < P.ACID_HOLD) return true;
+    // O bolo cai com velocidades um pouco diferentes: a gota sai gorda e se alonga ao cair.
+    if (hash(w.seed, w.tick, cy * w.width + cx, 88) % P.ACID_DRIP === 0) {
+      const h = hash(w.seed, w.tick, this.id[k], 89);
+      this.stick[k] = 0; this.vx[k] = (h % 81) - 40; this.vy[k] = P.SPARK_DRIP_V + ((h >>> 8) % P.ACID_DRIP_SPREAD);
+    }
     return true;
   }
   creep(w, k) {
@@ -279,7 +296,7 @@ export class Particles {
       }
       if (this.solk[k] === 1 && this.sol[k]) {
         // Ácido viscoso: não ricocheteia. No teto gruda como slime; na parede escorre devagar.
-        if (blockY && vy < 0 && (hash(w.seed, w.tick, this.id[k], 87) & 3) < P.SPARK_STICK) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
+        if (blockY && vy < 0) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
         if (blockX && !blockY) { this.stick[k] = sign(vx) || 1; this.vx[k] = this.vy[k] = 0; return true; }
         if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
         return false;
@@ -416,9 +433,15 @@ export class Particles {
       const h = hash(w.seed, this.id[k], n, 83);
       const push = P.CAPSULE_SPEED * ((h & 255) + 64) >> 8;
       let vx = rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), vy = ry + ny * push + ((h >>> 18) % sp) - (sp >> 1);
-      // Ácido no teto: metade espirra rente a ele, de volta para a superfície, e gruda (slime).
-      if (acidCeiling && (h >>> 28) & 1) { vx >>= 2; vy = -700 - ((h >>> 4) % 300); }
-      const p = this.spawn(x, y, vx, vy);
+      // Ácido no teto: tudo espirra rente a ele, espalhado por até ACID_SPLAT células para cada
+      // lado do impacto, e gruda (nada despenca na hora; desce só pingando).
+      let sx = x;
+      if (acidCeiling) {
+        const d = ((h >>> 8) % (2 * P.ACID_SPLAT + 1)) - P.ACID_SPLAT;
+        if (this.free(w, cx + d, cy) && this.clear(w, cx, cy, cx + d, cy)) sx = x + d * ONE;
+        vx >>= 2; vy = -700 - ((h >>> 4) % 300);
+      }
+      const p = this.spawn(sx, y, vx, vy);
       if (p < 0) return;
       make(p, h);
     }

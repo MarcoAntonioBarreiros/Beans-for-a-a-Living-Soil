@@ -93,10 +93,14 @@ export const P = Object.freeze({
   // velocidade; a cada tique pinga com chance 1/SPARK_DRIP (cai a SPARK_DRIP_V, esfriando). A que
   // cai no chão devagar (abaixo de SPARK_REST_V) fica ali, esfriando também pela metade.
   SPARK_STICK: 3, SPARK_DRIP: 45, SPARK_DRIP_V: 60, SPARK_REST_V: 500,
-  // Ácido (gota de ácido no ar): não ricocheteia; no teto gruda e pinga igual à brasa (chance
-  // SPARK_STICK em 4 de grudar, 1/SPARK_DRIP por tique de pingar, caindo a SPARK_DRIP_V); na
-  // parede escorre a ACID_CREEP por tique (a água escorre a PART_CREEP).
-  ACID_CREEP: 18,
+  // Ácido (gota de ácido no ar): não ricocheteia; no teto gruda sempre e segura ACID_HOLD tiques
+  // antes de poder pingar; depois, cada célula com ácido pendurado pinga (tudo o que está nela, em
+  // bolo) com chance 1/ACID_DRIP por tique, caindo a SPARK_DRIP_V. Na parede escorre a ACID_CREEP
+  // por tique (a água escorre a PART_CREEP).
+  ACID_HOLD: 75, ACID_DRIP: 90, ACID_SPLAT: 7, ACID_DRIP_SPREAD: 90,
+  // Cauda da gota de ácido caindo (acima de ACID_TAIL_V): poeira roxa, chance 1/ACID_TAIL por tique,
+  // vivendo de ACID_TAIL_LIFE a 2x isso.
+  ACID_TAIL: 2, ACID_TAIL_V: 30, ACID_TAIL_LIFE: 12, ACID_CREEP: 18,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
   // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado
@@ -164,6 +168,10 @@ export const LUZ = Object.freeze({
   // (lilás vivo, na poça e nas gotas em voo): EMISSAO_ACIDO, e GOTA_ACIDO de brilho (0 a 255).
   EMISSAO: 6.0, EMISSAO_REACAO: 3.0, EMISSAO_PLUMA: 2.6, PULSO_PLUMA: 0.35, LUZ_FONTE: 0.3,
   EMISSAO_ACIDO: 1.4, GOTA_ACIDO: 120,
+  // Mancha do ácido grudado (só desenho): tinge a rocha em volta como tinta roxa, até MANCHA_RAIO
+  // células, mais forte com mais gotas (MANCHA_BASE + MANCHA_GOTA por gota, até 1); a mancha
+  // perde MANCHA_SECA por quadro depois que o ácido pinga; MANCHA_BRILHO: fluorescência fraca.
+  MANCHA_RAIO: 4, MANCHA_BASE: 0.35, MANCHA_GOTA: 0.04, MANCHA_SECA: 0.996, MANCHA_BRILHO: 0.25,
   // POEIRA_BRILHO: brilho (0 a 255) da poeira da explosão ao sair; apaga pela vida.
   POEIRA_BRILHO: 170,
   // O ácido esfria: o que acabou de chegar (gota caindo, poça nova, ácido despejado) brilha lilás

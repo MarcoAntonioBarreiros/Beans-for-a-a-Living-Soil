@@ -162,6 +162,39 @@ function heatOf(w){
   if(!h){const n=w.mat.length;h={now:new Float32Array(n),old:new Float32Array(n),sol:new Uint8Array(n)};acidHeat.set(w,h);}
   return h;
 }
+// Mancha de ácido (só desenho): por célula do mundo, guardada fora da simulação. O ácido grudado
+// tinge o sólido em volta, como tinta, com borda irregular; a mancha seca devagar depois que ele
+// pinga. Vai no canal A da camada extra das células sólidas (o calor do ácido usa o A só na água).
+const acidStain=new WeakMap();
+function stain(w,x0,y0,width,height,data,extra,hung){
+  let s=acidStain.get(w);
+  if(!s){s=new Float32Array(w.mat.length);acidStain.set(w,s);}
+  const R=LUZ.MANCHA_RAIO;
+  for(const [i,count] of hung){
+    const x=i%w.width, y=w.top+((i/w.width)|0), top=Math.min(1,LUZ.MANCHA_BASE+LUZ.MANCHA_GOTA*count);
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if(d>R||!w.inside(x+dx,y+dy)) continue;
+      const j=w.index(x+dx,y+dy), m=w.mat[j];
+      if(m===M.AR||m===M.AGUA||m===M.GAS) continue;
+      // Borda de respingo: cada célula tem seu quanto (a mancha não sai redonda).
+      const noise=0.45+(hash(w.seed,x+dx,y+dy,93)%1000)/1800;
+      const v=top*(1-d/(R+1))*noise;
+      if(v>s[j]) s[j]=v;
+    }
+  }
+  for(let y=y0,p=0;y<y0+height;y++){
+    let i=w.index(x0,y);
+    for(let x=x0;x<x0+width;x++,i++,p+=4){
+      if(!s[i]) continue;
+      const m=w.mat[i];
+      if(m===M.AR||m===M.AGUA||m===M.GAS||data[p]>=200){s[i]=0;continue;}
+      extra[p+3]=Math.round(Math.min(1,s[i])*255);
+      s[i]*=LUZ.MANCHA_SECA;
+      if(s[i]<0.02) s[i]=0;
+    }
+  }
+}
 export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   let total=0;
   // Camada extra das células: brilho das reações, soluto e quanto.
@@ -205,8 +238,11 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     tints[p]=(c[0]*fade)>>8;tints[p+1]=(c[1]*fade)>>8;tints[p+2]=(c[2]*fade)>>8;
     if(extra){extra[p]=Math.max(extra[p],(glow*fade)>>8);extra[p+1]=extra[p+2]=0;}
   };
+  const hung=new Map();
   for(let k=0;k<parts.n;k++){
     const x=parts.x[k]>>8, y=parts.y[k]>>8;
+    // Ácido grudado no teto: conta por célula (mancha na rocha, depois).
+    if(parts.stick[k]===2&&parts.kind[k]===0&&parts.solk[k]===1&&parts.sol[k]){const key=w.index(x,y);hung.set(key,(hung.get(key)||0)+1);}
     let c=parts.color(k), glow=parts.glow[k], fade=256;
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
@@ -229,6 +265,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     }
     put(x,y,DRAW.PART,c,glow,fade);
   }
+  if(extra) stain(w,x0,y0,width,height,data,extra,hung);
   for(let n=0;aim && n<aim.length;n+=2) put(aim[n],aim[n+1],DRAW.TRAIL,[255,248,220],0,230);
   return total;
 }
