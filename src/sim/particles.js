@@ -219,11 +219,11 @@ export class Particles {
     if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
     return true;
   }
-  // Ácido grudado no teto (slime): fica pendurado e pinga devagar; sem teto, volta a cair.
+  // Ácido grudado no teto: fica pendurado e pinga como a brasa; sem teto, volta a cair.
   hang(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
     if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
-    if (hash(w.seed, w.tick, this.id[k], 88) % P.ACID_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.ACID_DRIP_V; }
+    if (hash(w.seed, w.tick, this.id[k], 88) % P.SPARK_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.SPARK_DRIP_V; }
     return true;
   }
   creep(w, k) {
@@ -279,7 +279,7 @@ export class Particles {
       }
       if (this.solk[k] === 1 && this.sol[k]) {
         // Ácido viscoso: não ricocheteia. No teto gruda como slime; na parede escorre devagar.
-        if (blockY && vy < 0) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
+        if (blockY && vy < 0 && (hash(w.seed, w.tick, this.id[k], 87) & 3) < P.SPARK_STICK) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
         if (blockX && !blockY) { this.stick[k] = sign(vx) || 1; this.vx[k] = this.vy[k] = 0; return true; }
         if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
         return false;

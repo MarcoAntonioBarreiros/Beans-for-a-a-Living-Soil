@@ -93,10 +93,10 @@ export const P = Object.freeze({
   // velocidade; a cada tique pinga com chance 1/SPARK_DRIP (cai a SPARK_DRIP_V, esfriando). A que
   // cai no chão devagar (abaixo de SPARK_REST_V) fica ali, esfriando também pela metade.
   SPARK_STICK: 3, SPARK_DRIP: 45, SPARK_DRIP_V: 60, SPARK_REST_V: 500,
-  // Ácido viscoso (gota de ácido no ar): não ricocheteia; no teto gruda como slime e pinga com
-  // chance 1/ACID_DRIP por tique (bem mais devagar que a brasa), caindo a ACID_DRIP_V; na parede
-  // escorre a ACID_CREEP por tique (a água escorre a PART_CREEP).
-  ACID_DRIP: 150, ACID_DRIP_V: 20, ACID_CREEP: 18,
+  // Ácido (gota de ácido no ar): não ricocheteia; no teto gruda e pinga igual à brasa (chance
+  // SPARK_STICK em 4 de grudar, 1/SPARK_DRIP por tique de pingar, caindo a SPARK_DRIP_V); na
+  // parede escorre a ACID_CREEP por tique (a água escorre a PART_CREEP).
+  ACID_CREEP: 18,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
   // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado

@@ -751,6 +751,11 @@ minhoca) e pediu para testar no motor.
   (a água escorre quase 4 vezes mais rápido). Quando a cápsula de ácido bate num teto, metade
   espirra de volta e gruda. Em Node: 182 de 360 gotas no teto, pingando ao longo de ~13 s (a
   brasa, ~4 s). Ainda falta a viscosidade do ácido já na grade (a poça escorre como água).
+- **Ácido no teto igual à faísca química** (06/12): a aderência na grade (película, bolo que
+  rompe em gota gorda) foi testada e revertida: no jogo virava uma cascata no teto, não parecia
+  grudar. Voltam os fluidos de antes; a gota de ácido gruda no teto com a mesma chance da brasa
+  (`SPARK_STICK` em 4) e pinga no mesmo ritmo e velocidade (`SPARK_DRIP`, `SPARK_DRIP_V`). Saíram
+  `ACID_DRIP` e `ACID_DRIP_V`.
 
 ## Em aberto
 
