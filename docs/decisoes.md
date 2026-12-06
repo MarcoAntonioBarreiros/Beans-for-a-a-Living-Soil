@@ -365,6 +365,12 @@ minhoca) e pediu para testar no motor.
 - `?zoom=N` aproxima a câmera da cena; sprites de escala (colêmbolo e nematoide J2 dos oficiais
   da A2) copiados para `assets/sprites/escala/`.
 
+## 2026-12-06 — M1 revisto aprovado
+
+- O Marco testou e **aprovou o M1 revisto** (cena pintada em cor, material e fundo; commit
+  `8eff705`). A cena pintada da inspiração 2 é a base dos marcos seguintes da cena de teste, a
+  começar pelo M2 (fluidos).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
