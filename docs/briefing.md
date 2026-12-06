@@ -1,5 +1,10 @@
 # Briefing — Miguelito, jogo de simulação de solo
 
+> **Substituído em parte (06/12/2026, decisão do Marco).** O personagem é o **colêmbolo**, não o
+> Miguelito; o Miguelito pode voltar depois só como observador. As partes deste briefing que falam
+> do Miguelito, da escala antiga (profundidades em centímetros) e da tela antiga estão marcadas
+> abaixo e ficam só como histórico. Vale `referencias/plano-de-jogo-v2.md` e `decisoes.md`.
+
 Visão do produto, conceito, ciência e etapas. A arquitetura técnica está em `arquitetura.md`; o
 escopo do protótipo, em `e1-prototipo.md`. A decisão mais recente em `decisoes.md` prevalece sobre
 a frase literal deste documento.
@@ -24,6 +29,9 @@ explicações.
 Independente dos outros jogos do Miguelito: compartilha personagem, ciência e identidade; não
 compartilha código nem, necessariamente, o elenco de organismos.
 
+> **Substituído (06/12/2026).** O personagem deste jogo é o colêmbolo, não o Miguelito
+> (`referencias/plano-de-jogo-v2.md` §1 e §5; `decisoes.md`).
+
 ## 2. Premissa e laço central
 
 - **Objetivo**: levar a raiz do feijoeiro à maior profundidade possível mantendo a planta saudável.
@@ -43,6 +51,10 @@ compartilha código nem, necessariamente, o elenco de organismos.
   vêm sol, chuva e seca. Possível ação na superfície: palhada, que freia a frente de secagem e
   alimenta os organismos. O alcance disso na primeira versão está em aberto.
 
+> **Substituído (06/12/2026).** Onde este laço fala do Miguelito (ir à frente da raiz preparando
+> as condições, ações que custam carbono), vale o laço do plano v2, em que o protagonista é o
+> colêmbolo (`referencias/plano-de-jogo-v2.md` §2 e §3; `decisoes.md`).
+
 ## 3. Mundo
 
 A espinha é o **perfil por profundidade** de um Latossolo de lavoura. Os biomas da proposta
@@ -57,6 +69,11 @@ como bolsões dentro dos horizontes, para variar as partidas.
 | 80+ cm | Subsolo ácido | Bolsões com Al³⁺ tóxico, que queimam a ponta da raiz |
 | variável | Bolsões de água, rocha, biomas | Recompensa, obstáculo e variedade |
 
+> **Escala antiga (substituída em 06/12/2026).** As profundidades em centímetros são da escala da
+> época do Miguelito. Vale a escala do plano v2 (`referencias/plano-de-jogo-v2.md` §4: cerca de
+> 30 µm por célula, o colêmbolo com uns 30 pixels). As faixas e o tamanho da fase gerada estão em
+> `gerador-fase.md`, `gerador-fase-materiais.md` e `decisoes.md`.
+
 Materiais previstos ao longo das etapas: poro, areia, argila, matéria orgânica, água, pedra, solo
 compactado, raiz, agregado, solo com Al³⁺ tóxico, gesso, fosfato fixado, coprólito, palhada.
 Organismos **não** são materiais: ocupam uma camada biológica própria e coexistem com o material da
@@ -70,6 +87,10 @@ quando uma mecânica pedir.
 Os microrganismos são as capacidades do Miguelito, não armas. O modelo é qualitativo: preserva a
 direção dos fenômenos e as relações de causa, sem pretensão agronômica quantitativa. As capacidades
 abaixo referem-se a estirpes e condições determinadas, não a todo o gênero.
+
+> **Substituído (06/12/2026).** Os microrganismos não são "capacidades do Miguelito": no plano v2
+> são carga que o colêmbolo leva no corpo e deposita (`referencias/plano-de-jogo-v2.md` §1 e §5).
+> Onde a lista abaixo diz "o Miguelito", leia-se o colêmbolo. Ver `decisoes.md`.
 
 - **Rizóbio**: o jogo usa *Rhizobium*, o gênero dos inoculantes do feijoeiro (por exemplo
   *R. tropici* e *R. freirei*). O feijoeiro é hospedeiro promíscuo; o jogo não trata a relação
@@ -135,6 +156,10 @@ Regras:
   de ancoragem, hitboxes independentes da imagem, duração e sequência dos quadros, metadados das
   animações, escala, paleta, filtragem e organização dos arquivos.
 
+> **Substituído (06/12/2026).** O personagem da arte é o colêmbolo, não o Miguelito; as frases
+> desta seção sobre o Miguelito ficam só como histórico. Ver `referencias/plano-de-jogo-v2.md` e
+> `decisoes.md`.
+
 ## 8. Design e didática
 
 - A informação está no mundo (planta murchando, água visível, raiz parando). HUD mínima.
@@ -157,6 +182,10 @@ Regras:
 | E5 | Parte aérea, fenologia, colheita, pontuação, palhada | Partida completa |
 | E6 | Pixel art final, áudio, didática, PWA | Teste em escola |
 | E7 | Google Play | — |
+
+> **Substituído (06/12/2026).** A linha E2 ("Miguelito na simulação") é da época do Miguelito: o
+> personagem é o colêmbolo. O nome e a porta da etapa ficam para o Marco decidir. Ver
+> `referencias/plano-de-jogo-v2.md` e `decisoes.md`.
 
 ## 10. Em aberto (não trava o E1a)
 

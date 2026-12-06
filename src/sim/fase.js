@@ -2,7 +2,7 @@ import { M, P, CAP, FASE as F } from './params.js';
 import { hash } from './rng.js';
 import { Octave } from './gen.js';
 import { Root } from './root.js';
-import { BLOCO, RAMPA, SENO, cosT, sinT, ladrilho } from './blocos.js';
+import { TEX, SENO, cosT, sinT, ladrilho, corQuartzo, corNodulo, corPelota, corPalha, corFibra, corCasca, corGesso } from './texturas.js';
 import { paletaDe, paintedOptions } from './pintura.js';
 import { validar } from './validacao.js';
 
@@ -13,7 +13,9 @@ import { validar } from './validacao.js';
 //      parte entupidas de coprólito), canais de raízes mortas (traçados pelo código de crescimento
 //      da raiz, root.js), câmaras de empacotamento ligadas por corredores e fendas nos bolsões de
 //      argila expansiva;
-//   3. o preenchimento do sólido por textura de bloco (blocos.js);
+//   3. o preenchimento do sólido por mistura de materiais (G1b, docs/gerador-fase-materiais.md): a
+//      matriz de cada faixa e, por cima, bolsões, lentes, veios, inclusões e fragmentos, pela
+//      receita da faixa; a cor vem da textura do material (texturas.js);
 //   4. a validação (validacao.js), que corrige ou sorteia de novo e registra o que fez.
 // Tudo em inteiros e por hash: a mesma semente dá a mesma fase.
 
@@ -26,8 +28,11 @@ export const NOME_REDE = ['', 'céu', 'galeria anécica', 'galeria endógica', '
 // Faixas.
 export const FAIXA = Object.freeze({ CEU: 0, A: 1, PE: 2, B: 3, FUNDO: 4 });
 export const NOME_FAIXA = ['céu', 'horizonte A', 'pé-de-grade', 'horizonte B', 'fundo'];
-// Bolsões dentro das faixas.
-const BOLSAO = { EXPANSIVA: 1, GESSO: 2, ALUMINIO: 3 };
+// Bolsões dentro das faixas (argila expansiva no B, Al³⁺ no fundo).
+const BOLSAO = { EXPANSIVA: 1, ALUMINIO: 3 };
+// Zonas das receitas de mistura: as faixas, com o topo do horizonte A separado (camada de superfície).
+export const ZONA = Object.freeze({ CEU: 0, SUP: 1, A: 2, PE: 3, B: 4, FUNDO: 5 });
+export const NOME_ZONA = ['céu', 'superfície', 'horizonte A', 'pé-de-grade', 'horizonte B', 'fundo'];
 
 const fade = (t, n) => Math.floor(t * t * (3 * n - 2 * t) * 256 / (n * n * n));
 // Ruído de valor em 2D, por acesso direto (0..255).
@@ -73,6 +78,12 @@ export class Gerador {
     x = Math.max(0, Math.min(this.W - 1, x));
     return y < this.sup[x] ? FAIXA.CEU : y < this.peTopo[x] ? FAIXA.A : y < this.peBase[x] ? FAIXA.PE : y < this.fundo[x] ? FAIXA.B : FAIXA.FUNDO;
   }
+  // Zona da receita (a camada de superfície é o topo do horizonte A, até supProf linhas).
+  zona(x, y) {
+    const f = this.faixa(x, y);
+    if (f !== FAIXA.A) return f === FAIXA.CEU ? ZONA.CEU : f + 1;
+    return y - this.sup[x] < this.supProf[x] ? ZONA.SUP : ZONA.A;
+  }
   aberto(i) { const r = this.rede[i]; return r > 0 && r < 16; }
   // Limites das faixas, por coluna: duas oitavas de ruído (larga e fina).
   colunas() {
@@ -92,6 +103,9 @@ export class Gerador {
       this.peBase[x] = this.peTopo[x] + F.PE_ESPESSURA + b[x];
       this.fundo[x] = F.FUNDO_TOPO + f[x];
     }
+    // Espessura da camada de superfície (topo do horizonte A).
+    this.supProf = new Int16Array(W);
+    for (let x = 0; x < W; x++) this.supProf[x] = F.SUP_PROF + ((ruido(seed, x, 0, 40, 252) * F.SUP_PROF_VAR) >> 8);
     // O céu é aberto.
     for (let x = 0; x < W; x++) for (let y = 0; y < this.sup[x]; y++) this.rede[y * W + x] = REDE.CEU;
   }
@@ -191,8 +205,8 @@ export class Gerador {
       this.galerias.push({ tipo: REDE.ENDOGICA, raio: r, faixa, pontos, trechos });
     }
   }
-  // Bolsões (lumpy ellipses) gravados na camada de bolsões: argila expansiva e gesso no B,
-  // Al³⁺ no fundo.
+  // Bolsões (lumpy ellipses) gravados na camada de bolsões: argila expansiva no B, Al³⁺ no fundo.
+  // (Os veios de gesso vêm da receita do B, na mistura.)
   elipse(cx, cy, rx, ry, faixa, valor, canal) {
     const W = this.W, lim = rx * rx * ry * ry;
     for (let dy = -ry - 8; dy <= ry + 8; dy++) for (let dx = -rx - 8; dx <= rx + 8; dx++) {
@@ -210,13 +224,6 @@ export class Gerador {
       this.elipse(x, y, rx, ry, FAIXA.B, BOLSAO.EXPANSIVA, 215);
       this.bolsoes.push({ tipo: 'argila expansiva', x, y, rx, ry });
       this.fendas(x, y, rx, ry);
-    }
-    const g = 1 + this.rnd(216) % 2;
-    for (let k = 0; k < g; k++) {
-      const x = 150 + this.rnd(216) % (W - 300), rx = 90 + this.rnd(216) % 80, ry = 36 + this.rnd(216) % 30;
-      const y = this.fundo[x] - ry - 30 - this.rnd(216) % 140;
-      this.elipse(x, y, rx, ry, FAIXA.B, BOLSAO.GESSO, 217);
-      this.bolsoes.push({ tipo: 'veios de gesso', x, y, rx, ry });
     }
     for (let k = 0; k < F.AL_BOLSOES; k++) {
       const x = 120 + this.rnd(218) % (W - 240), rx = 80 + this.rnd(218) % 80, ry = 46 + this.rnd(218) % 40;
@@ -288,8 +295,8 @@ export class Gerador {
         const o = Math.min(2, raiz.ordem[id]), [x0, y0] = fino(raiz.x[p], raiz.y[p]), [x1, y1] = fino(raiz.x[id], raiz.y[id]);
         const f = Math.max(0, Math.min(256, Math.floor((y1 - F.SUPERFICIE) * 256 / (H - F.SUPERFICIE))));
         const r = (F.RAIZ_R_TOPO[o] * (256 - f) + F.RAIZ_R_FUNDO[o] * f + 128) >> 8;
-        // Halo de "terra com raízes velhas" em volta do nó (só a textura muda, e só no horizonte A).
-        this.disco(x1, y1, r, REDE.RAIZ, 18);
+        // Parede do canal (marca na rede; os fios de raiz morta saem dela, na mistura).
+        this.disco(x1, y1, r, REDE.RAIZ, 2);
         const L = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), passos = Math.max(2, Math.ceil(L / Math.max(1, r)));
         for (let s = 0; s < passos; s++) this.disco(x0 + Math.trunc((x1 - x0) * s / passos), y0 + Math.trunc((y1 - y0) * s / passos), r, REDE.RAIZ);
         pontos.push(x0, y0, x1, y1, r, o);
@@ -379,50 +386,170 @@ export class Gerador {
       this.palhas.push({ x: x0, y: base, comprimento: L, espessura: e, inclinacao: s });
     }
   }
-  // Preenche a fase: material, cor (da textura do bloco), água e ancoragem.
+  // Preenche a fase: a matriz de cada faixa, a mistura por cima (misturar), a cor (da textura do
+  // material de cada célula), a água e a ancoragem.
   preencher() {
     const { W, H, seed, rede } = this, N = W * H;
-    const mat = new Uint8Array(N), wat = new Uint8Array(N), rgb = new Uint8Array(N * 3), anchor = new Uint8Array(N), bloco = new Uint8Array(N);
-    const T = F.LADRILHO, off = [];
-    for (let k = 0; k <= 10; k++) off.push([hash(seed, k, 0, 260) % T, hash(seed, k, 1, 260) % T]);
-    const pr = RAMPA.palha, rm = RAMPA.raizmorta;
-    const borda = (i, kind) => [i - 1, i + 1, i - W, i + W].some(j => rede[j] === kind);
+    const mat = this.mat = new Uint8Array(N), wat = this.wat = new Uint8Array(N), rgb = this.rgb = new Uint8Array(N * 3);
+    const anchor = this.anchor = new Uint8Array(N), tex = this.tex = new Uint8Array(N);
+    // Umidade de cada célula (fração de CAP, ×256) e zona da matriz ainda livre para a mistura (0 = não).
+    const um = this.um = new Uint8Array(N), livre = this.livre = new Uint8Array(N), area = new Int32Array(6);
+    const borda = (i, kind) => rede[i - 1] === kind || rede[i + 1] === kind || rede[i - W] === kind || rede[i + W] === kind;
+    const manchas = (F.SUP_ORGANICA * 256 / 100) | 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, r = rede[i];
       if (x === 0 || x === W - 1 || y === H - 1) {
-        mat[i] = M.PEDRA; anchor[i] = 1; rgb[i * 3] = 22; rgb[i * 3 + 1] = 18; rgb[i * 3 + 2] = 16; continue;
+        mat[i] = M.PEDRA; anchor[i] = 1; this.cor(i, [22, 18, 16]); continue;
       }
       if (r > 0 && r < 16) continue;
-      let c, m, umido = F.UMIDO_A;
+      anchor[i] = 1;
       if (r === PALHA) {
-        // Palha: talo claro no meio, escuro nas bordas, fibras ao comprido.
-        const fib = hash(seed, x >> 3, y, 251) % 3;
+        // Palhada sobre a superfície: talo claro no meio, escuro nas bordas, fibras ao comprido.
         const up = rede[i - W] !== PALHA, down = rede[i + W] !== PALHA;
-        c = pr[up ? 4 + (fib === 0 ? 1 : 0) : down ? 1 : 2 + fib];
-        m = M.ORGANICA; umido = F.UMIDO_PALHA;
-      } else {
-        const faixa = this.faixa(x, y), b = this.bolsao[i];
-        let k;
-        if (r === (ENTUPIDO | REDE.ENDOGICA) || r === (PAREDE | REDE.ANECICA) || r === (PAREDE | REDE.ENDOGICA)) k = BLOCO.COPROLITOS;
-        else if (faixa <= FAIXA.A) {
-          const prof = y - this.sup[x], palhada = 26 + ((ruido(seed, x, 0, 40, 252) * 30) >> 8);
-          k = r === (PAREDE | REDE.RAIZ) ? BLOCO.RAIZES : prof < palhada ? BLOCO.PALHADA : BLOCO.ORGANICA;
-        } else if (faixa === FAIXA.PE) k = BLOCO.COMPACTADA;
-        else if (faixa === FAIXA.B) k = b === BOLSAO.EXPANSIVA ? BLOCO.EXPANSIVA : b === BOLSAO.GESSO ? BLOCO.GESSO : BLOCO.FERRO;
-        else k = b === BOLSAO.ALUMINIO ? BLOCO.ALUMINIO : BLOCO.MINERAL;
-        const t = ladrilho(k), p = ((y + off[k][1]) % T) * T + (x + off[k][0]) % T;
-        c = [t.rgb[p * 3], t.rgb[p * 3 + 1], t.rgb[p * 3 + 2]];
-        m = t.mat[p];
-        // Casca escura da raiz que apodreceu, na parede do canal.
-        if (k !== BLOCO.COPROLITOS && borda(i, REDE.RAIZ)) c = rm[1 + hash(seed, x, y, 253) % 3];
-        bloco[i] = k;
-        if (faixa >= FAIXA.PE) umido = F.UMIDO_B;
+        mat[i] = M.ORGANICA; um[i] = F.UMIDO_PALHA;
+        this.cor(i, corPalha(up ? 0 : down ? 2 : 1, 3, hash(seed, x >> 3, y, 251)));
+        continue;
       }
-      mat[i] = m; anchor[i] = 1;
-      rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2];
-      if (CAP[m]) wat[i] = Math.min((CAP[m] * umido) >> 8, m === M.ARGILA ? P.MUD_WATER - 1 : 255);
+      const z = this.zona(x, y);
+      um[i] = z === ZONA.SUP ? F.UMIDO_SUP : z === ZONA.A ? F.UMIDO_A : F.UMIDO_B;
+      // Parede das galerias e trecho entupido: coprólito.
+      if (r === (ENTUPIDO | REDE.ENDOGICA) || r === (PAREDE | REDE.ANECICA) || r === (PAREDE | REDE.ENDOGICA)) {
+        mat[i] = M.COPROLITO; tex[i] = TEX.COPROLITO; continue;
+      }
+      // Casca da raiz que apodreceu, na parede do canal: matéria orgânica.
+      if (borda(i, REDE.RAIZ)) { mat[i] = M.ORGANICA; this.cor(i, corCasca(hash(seed, x, y, 253))); continue; }
+      livre[i] = z; area[z]++;
+      if (z === ZONA.SUP) {
+        // Superfície: agregado com manchas de matéria orgânica.
+        const org = ruido(seed, x, y, F.SUP_MANCHA, 254) < manchas;
+        mat[i] = org ? M.ORGANICA : M.AGREGADO; tex[i] = org ? TEX.HUMUS : TEX.AGREGADO;
+      } else if (z === ZONA.A) { mat[i] = M.AGREGADO; tex[i] = TEX.AGREGADO; }
+      else if (z === ZONA.PE) { mat[i] = M.COMPACTADO; tex[i] = TEX.COMPACTADO; }
+      else if (z === ZONA.B) { mat[i] = M.ARGILA; tex[i] = this.bolsao[i] === BOLSAO.EXPANSIVA ? TEX.EXPANSIVA : TEX.ARGILA; }
+      else { mat[i] = M.ARGILA; tex[i] = this.bolsao[i] === BOLSAO.ALUMINIO ? TEX.ALUMINIO : TEX.DENSA; }
     }
-    Object.assign(this, { mat, wat, rgb, anchor, bloco });
+    this.misturar(area);
+    // Cor das células de textura (amostrada na posição, com um deslocamento por textura) e água.
+    const T = F.LADRILHO, off = [];
+    for (let k = 0; k <= 10; k++) off.push([hash(seed, k, 0, 260) % T, hash(seed, k, 1, 260) % T]);
+    for (let i = 0; i < N; i++) {
+      const k = tex[i], m = mat[i];
+      if (k) {
+        const t = ladrilho(k).rgb, x = i % W, y = (i - x) / W, p = (((y + off[k][1]) % T) * T + (x + off[k][0]) % T) * 3;
+        rgb[i * 3] = t[p]; rgb[i * 3 + 1] = t[p + 1]; rgb[i * 3 + 2] = t[p + 2];
+      }
+      if (CAP[m]) wat[i] = Math.min((CAP[m] * um[i]) >> 8, m === M.ARGILA ? P.MUD_WATER - 1 : 255);
+    }
+    this.um = this.livre = null;
+  }
+  cor(i, c) { this.rgb[i * 3] = c[0]; this.rgb[i * 3 + 1] = c[1]; this.rgb[i * 3 + 2] = c[2]; }
+  // Põe o material m na célula i se ela ainda é matriz livre da zona z: com a textura t, ou com a
+  // cor c (peça desenhada); umido < 0 mantém a umidade da zona.
+  pinta(i, z, m, t, c, umido = -1) {
+    if (this.livre[i] !== z) return false;
+    this.mat[i] = m; this.tex[i] = t; this.livre[i] = 0;
+    if (c) this.cor(i, c);
+    if (umido >= 0) this.um[i] = umido;
+    return true;
+  }
+  // Mistura de materiais, pela receita de cada faixa (params.js, FASE.RECEITA). Cada peça só ocupa
+  // matriz livre da zona dela; a ordem decide quem fica por cima (bolsões e lentes, depois veios e
+  // fragmentos, por fim as inclusões).
+  misturar(area) {
+    const R = F.RECEITA, Z = ZONA, seed = this.seed, W = this.W;
+    this.mistura = {};
+    // Sorteia as peças de uma receita [densidade, mínimo, variação] na zona z: o centro cai em
+    // matriz livre da zona.
+    const sortear = (nome, z, [dens, min, vari], canal, poe) => {
+      const n = Math.round(area[z] * dens / 100000);
+      let feitas = 0;
+      for (let k = 0; k < n; k++) for (let tent = 0; tent < 40; tent++) {
+        const x = 2 + this.rnd(canal) % (W - 4), y = 1 + this.rnd(canal) % (this.H - 2);
+        if (this.livre[y * W + x] !== z) continue;
+        poe(x, y, min + this.rnd(canal) % (vari + 1));
+        feitas++;
+        break;
+      }
+      this.mistura[nome] = (this.mistura[nome] ?? 0) + feitas;
+    };
+    const areia = (z, canal) => (x, y, r) => this.mancha(x, y, r, r, z, M.AREIA, TEX.AREIA, F.UMIDO_AREIA, canal);
+    // Superfície: bolsões de areia solta e fragmentos de palha.
+    sortear('bolsões de areia (superfície)', Z.SUP, R.SUP_AREIA, 270, areia(Z.SUP, 271));
+    sortear('fragmentos de palha', Z.SUP, R.SUP_PALHA, 272, (x, y, L) => this.fragmento(x, y, L));
+    // Horizonte A: bolsões de matéria orgânica e de areia, fios de raiz morta, quartzo e coprólito.
+    sortear('bolsões de matéria orgânica', Z.A, R.A_ORGANICA, 273, (x, y, r) => this.mancha(x, y, r, r, Z.A, M.ORGANICA, TEX.HUMUS, -1, 274));
+    sortear('bolsões de areia (horizonte A)', Z.A, R.A_AREIA, 275, areia(Z.A, 276));
+    sortear('fios de raiz morta', Z.A, R.A_RAIZ, 277, (x, y, L) => this.veio(x, y, (8 + this.rnd(278) % 17) & 63, L, 0, Z.A, M.ORGANICA, corFibra, 2, 278));
+    let fios = 0;
+    for (const raiz of this.raizes) for (let k = 0; k < raiz.pontos.length; k += 6) {
+      if (this.rnd(279) % 100 >= F.RAIZ_FIOS) continue;
+      const lado = this.rnd(279) & 1 ? 1 : -1, r = raiz.pontos[k + 4];
+      const x = raiz.pontos[k + 2] + lado * (r + 2), y = raiz.pontos[k + 3];
+      if (x < 2 || x >= W - 2 || y < 1 || y >= this.H - 1) continue;
+      const z = this.livre[y * W + x];
+      if (!z) continue;
+      this.veio(x, y, (16 - lado * (4 + this.rnd(279) % 10)) & 63, 10 + this.rnd(279) % 30, 1, z, M.ORGANICA, corFibra, 2, 280);
+      fios++;
+    }
+    this.mistura['fios de raiz morta saindo dos canais'] = fios;
+    const quartzo = z => (x, y, r) => { const cut = this.rnd(281); this.inclusao(x, y, r, z, M.QUARTZO, (dx, dy) => corQuartzo(dx, dy, r, cut)); };
+    sortear('grãos de quartzo (horizonte A)', Z.A, R.A_QUARTZO, 282, quartzo(Z.A));
+    sortear('coprólitos', Z.A, R.A_COPROLITO, 283, (x, y, r) => this.inclusao(x, y, r, Z.A, M.COPROLITO, (dx, dy) => corPelota(dx, dy, r)));
+    // Pé-de-grade: poucos grãos de quartzo.
+    sortear('grãos de quartzo (pé-de-grade)', Z.PE, R.PE_QUARTZO, 284, quartzo(Z.PE));
+    // Horizonte B: lentes de argila úmida, veios de gesso e concreções de ferro.
+    sortear('lentes de argila úmida', Z.B, R.B_LENTE, 285, (x, y, rx) => this.mancha(x, y, rx, Math.max(3, Math.round(rx / 5)), Z.B, M.ARGILA, TEX.UMIDA, 255, 286));
+    sortear('veios de gesso', Z.B, R.B_GESSO, 287, (x, y, L) => this.veio(x, y, this.rnd(288) & 63, L, 0, Z.B, M.GESSO, corGesso, 1, 288));
+    sortear('concreções de ferro', Z.B, R.B_CONCRECAO, 289, (x, y, r) => this.inclusao(x, y, r, Z.B, M.OXIDO, (dx, dy) => corNodulo(dx, dy, r)));
+    // Fundo: inclusões minerais (quartzo e concreções).
+    sortear('grãos de quartzo (fundo)', Z.FUNDO, R.FUNDO_QUARTZO, 290, quartzo(Z.FUNDO));
+    sortear('concreções (fundo)', Z.FUNDO, R.FUNDO_NODULO, 291, (x, y, r) => this.inclusao(x, y, r, Z.FUNDO, M.OXIDO, (dx, dy) => corNodulo(dx, dy, r)));
+  }
+  // Bolsão (rx = ry) ou lente (ry menor): mancha de contorno ondulado.
+  mancha(cx, cy, rx, ry, z, m, t, umido, canal) {
+    const { W, H, seed } = this, lim = rx * rx * ry * ry, passo = Math.max(3, Math.min(rx, ry));
+    for (let dy = -ry - 2; dy <= ry + 2; dy++) for (let dx = -rx - 2; dx <= rx + 2; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+      const d = dx * dx * ry * ry + dy * dy * rx * rx, wob = ruido(seed, x, y, passo, canal) - 128;
+      if (d * 256 <= lim * (256 + wob)) this.pinta(y * W + x, z, m, t, null, umido);
+    }
+  }
+  // Veio: linha fina que anda (desvia até ±desvio por passo de 1/64 de volta) e às vezes se divide.
+  veio(x0, y0, dir, len, prof, z, m, corDe, desvio, canal) {
+    const { W, H, seed } = this;
+    let px = x0 << 10, py = y0 << 10;
+    for (let t = 0; t < len; t++) {
+      const x = px >> 10, y = py >> 10;
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return;
+      this.pinta(y * W + x, z, m, 0, corDe(hash(seed, x, y, canal)));
+      // Veio de gesso: 2 células de largura no tronco, 1 nos ramos.
+      if (m === M.GESSO && prof === 0) this.pinta(y * W + x + 1, z, m, 0, corGesso(hash(seed, x + 1, y, canal)));
+      dir = (dir + (this.rnd(canal) % (2 * desvio + 1)) - desvio) & 63;
+      px += cosT(dir); py += sinT(dir);
+      if (prof < 2 && t % 14 === 7 && this.rnd(canal) % 3 === 0)
+        this.veio(x, y, (dir + (this.rnd(canal) & 1 ? 10 : -10)) & 63, len >> 1, prof + 1, z, m, corDe, desvio, canal);
+    }
+  }
+  // Fragmento de palha: pedaço comprido, quase deitado, de 2 a 3 células de espessura.
+  fragmento(x0, y0, L) {
+    const { W, H, seed } = this, e = 2 + this.rnd(292) % 2, s = (this.rnd(292) % 31) - 15;
+    for (let t = 0; t < L; t++) {
+      const x = x0 + t, yb = y0 + Math.trunc(t * s / 100);
+      if (x >= W - 1) return;
+      for (let q = 0; q < e; q++) {
+        const y = yb + q;
+        if (y > 0 && y < H - 1) this.pinta(y * W + x, ZONA.SUP, M.ORGANICA, 0, corPalha(q, e, hash(seed, x >> 3, q, 251)), F.UMIDO_PALHA);
+      }
+    }
+  }
+  // Inclusão: peça pequena desenhada (corDe(dx, dy) devolve a cor, ou null fora da peça).
+  inclusao(cx, cy, r, z, m, corDe) {
+    const { W, H } = this;
+    for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
+      const x = cx + dx, y = cy + dy, c = corDe(dx, dy);
+      if (c && x > 0 && y > 0 && x < W - 1 && y < H - 1) this.pinta(y * W + x, z, m, 0, c);
+    }
   }
   // Paleta de cada material (até 64 cores, da própria fase) para as células criadas depois.
   paleta() {
@@ -462,16 +589,17 @@ export function gerarFase(semente) {
   }
   return {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H,
-    mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, bloco: g.bloco, palette: g.paleta(),
-    faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo },
+    mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
+    faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
     validacao: v, registro,
   };
 }
 
-// Opções do mundo para a fase: a fase inteira fica na janela quente (6 páginas), a região ativa é a
-// de sempre (640 × 384) e anda dentro dela; nada fora da fase é gerado.
+// Opções do mundo para a fase: a fase inteira fica na janela quente (uma página da altura da fase);
+// a região ativa começa com 640 × 384, anda dentro dela e muda de tamanho com a janela (REGIAO);
+// nada fora da fase é gerado.
 export function faseOptions(fase) {
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette };
-  return { ...paintedOptions(scene), pageH: P.PAGE_H, pages: fase.height / P.PAGE_H, aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true };
+  return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true };
 }

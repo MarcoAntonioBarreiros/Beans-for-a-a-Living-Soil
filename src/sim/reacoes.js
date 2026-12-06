@@ -38,6 +38,9 @@ export const REACOES = [
   { nome: 'desagregacao', rotulo: 'Água que chega rápido + agregado seco sem EPS → grãos soltos e ar',
     mats: [M.AGREGADO], b: dryClod, a: rushing, taxa: P.REA_SLAKE, impacto: 'gota', energia: 'grãos lançados; bolhas do ar preso',
     reagir: (R, w, i, j) => R.slake(w, i, j) },
+  { nome: 'esfarelamento', rotulo: 'Água que chega rápido + coprólito → grãos soltos (o coprólito é firme, mas desmancha com água)',
+    mats: [M.COPROLITO], b: (w, j) => w.mat[j] === M.COPROLITO, a: rushing, taxa: P.REA_COPRO, energia: 'nenhuma: os grãos caem na água',
+    reagir: (R, w, i) => R.crumble(w, i) },
   { nome: 'selamento', rotulo: 'Gota que cai + superfície descoberta → crosta (menos infiltração)',
     mats: [], b: bare, a: null, taxa: P.REA_SEAL, impacto: 'gota-de-cima', energia: 'respingo (partículas do M3)',
     reagir: (R, w, i) => R.seal(w, i) },
@@ -423,6 +426,11 @@ export class Reactions {
     if (g?.length) { const c = 3 * ((h >>> 12) % (g.length / 3)); parts.cr[p] = g[c]; parts.cg[p] = g[c + 1]; parts.cb[p] = g[c + 2]; }
     parts.solk[p] = SOL.INERTE;
     w.gasLedger.criado++;
+  }
+  // Esfarelamento do coprólito: a célula vira grão solto (areia, com a mesma cor), que cai.
+  crumble(w, i) {
+    w.mat[i] = M.AREIA; w.anchor[i] = 0; w.flags[i] = 0; w.poreVersion++;
+    w.touch(i % w.width, w.top + Math.floor(i / w.width));
   }
   // Selamento: a superfície vira crosta fina (compactada, mais escura), que quase não infiltra.
   seal(w, i) {

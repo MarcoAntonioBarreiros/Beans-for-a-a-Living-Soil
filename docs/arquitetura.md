@@ -68,6 +68,9 @@ Agentes ficam fora da grade, em estruturas próprias: grafo radicular (§8); mai
 organismos móveis. Um agente pode ter "pegada" na grade (a raiz ocupa células `RAIZ`), mas sua
 identidade e conectividade vivem na estrutura do agente.
 
+> **Substituído (06/12/2026).** O agente controlado pelo jogador é o colêmbolo, não o Miguelito
+> (`referencias/plano-de-jogo-v2.md`; `decisoes.md`).
+
 Mover uma célula (troca de posição entre duas células) **troca todas as camadas juntas**: o material
 leva consigo a água e a colonização.
 
@@ -120,6 +123,12 @@ guardam dados.
 - A janela visível de qualquer aparelho cabe dentro da região ativa (§11). A câmera pode passear
   dentro dela; ações do jogador só valem dentro dela.
 - Chunks que saem da região ficam congelados com o estado preservado; os que entram acordam.
+
+> **Substituído em parte (06/12/2026).** O tamanho fixo de 640 × 384 e o foco no estado da
+> simulação valem só nas cenas do E1. Na fase gerada, a região ativa é **a janela da câmera mais
+> `REGIAO_MARGEM` (64 células) de cada lado**, arredondada aos pedaços de 32 e limitada à fase, e
+> vai atrás da câmera pelas ações `REGIAO` e `FOCO` (reproduzíveis). "A partir do E2, o Miguelito"
+> vale como o colêmbolo. Custo medido e decisão em `decisoes.md`.
 
 ### 4.4 Memória
 
@@ -296,6 +305,18 @@ A resolução da simulação não é a resolução da tela.
   (zoom do navegador, escala do Windows), barra de endereço móvel que redimensiona a área útil,
   navegadores sem `devicePixelContentBoxSize`, tamanho máximo de canvas/textura.
 - Orientação paisagem. Em retrato, o jogo pede para girar o aparelho.
+
+> **Substituído (06/12/2026, decisão do Marco).** A fórmula acima, com as "cerca de 190 a 250
+> linhas", é da época do Miguelito e foi **descartada**. Vale hoje (`src/render/view.js`):
+>
+> - **Fase gerada:** a tela tem cerca de **692 células de largura** (`CAMERA_LARGURA`; no notebook
+>   do Marco, 4 pixels por célula) com escala inteira; em qualquer outro aparelho, a escala inteira
+>   que deixa a largura mais perto de 692. O zoom é permitido na faixa de `CAMERA_MIN` (460) a
+>   `CAMERA_MAX` (1040) células de largura, sem passar do tamanho da fase.
+> - **Cenas do E1** (câmera presa à região ativa): a menor escala inteira em que a janela cabe na
+>   região ativa; o zoom só aproxima.
+>
+> Ver `decisoes.md` e `referencias/plano-de-jogo-v2.md`.
 
 ## 12. Presets gráficos × parâmetros de simulação
 

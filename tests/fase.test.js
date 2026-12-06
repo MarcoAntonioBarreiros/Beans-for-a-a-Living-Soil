@@ -55,7 +55,7 @@ test('G1 — a fase fica em repouso no motor, com a região ativa andando pela f
     const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
     const antes = Uint8Array.from(w.mat);
     // Topo, meio e fundo: a região vai atrás do foco e para no fim da fase.
-    const pontos = [[960, 0], [400, 700], [1500, 1400], [1900, 1535]];
+    const pontos = [[960, 0], [400, 600], [1500, 1150], [2000, 1311]];
     const visto = [];
     for (const [x, y] of pontos) {
       sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'FOCO', x, y, raio: 0 });
@@ -96,7 +96,7 @@ test('Zoom — a região ativa muda de tamanho por ação (REGIAO), em repouso e
   };
   const a = rodar();
   assert.equal(a.mudou, 0, 'nada desaba nem escorre com a região mudando de tamanho');
-  assert.deepEqual(a.visto.map(v => v.slice(2)), [[1088, 832], [1088, 832], [640, 384], [1920, 1024]]);
+  assert.deepEqual(a.visto.map(v => v.slice(2)), [[1088, 832], [1088, 832], [640, 384], [2080, 1024]]);
   assert.equal(rodar().hash, a.hash);
 
   // O ar fica no mesmo lugar do solo quando a grade muda de tamanho.

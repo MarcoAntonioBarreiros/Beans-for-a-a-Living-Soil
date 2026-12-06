@@ -38,6 +38,7 @@ export function paletaDe(seen) {
   palette[M.CALCARIO] ??= Uint8Array.of(214, 208, 192, 198, 192, 178, 226, 222, 208, 188, 184, 170);
   palette[M.OXIDO] ??= Uint8Array.of(150, 52, 26, 132, 44, 22, 168, 66, 32, 118, 40, 20);
   palette[M.SUPERFOSFATO] ??= Uint8Array.of(196, 184, 176, 182, 170, 164, 208, 198, 188);
+  palette[M.GESSO] ??= Uint8Array.of(215, 204, 182, 236, 228, 210, 248, 243, 232);
   palette[M.MUCILAGEM] ??= Uint8Array.of(196, 200, 120, 180, 190, 110, 210, 214, 140, 188, 196, 128);
   return palette;
 }

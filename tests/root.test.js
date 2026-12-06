@@ -15,10 +15,14 @@ test('T5/T6 — a ponta pausa diante do compactado e passa pela abertura cavada'
   for(;w.tick<150;w.tick++) root.run(w);
   assert.equal(w.fy,8);assert.equal(root.estado[root.tips[0]],PAUSED);
   const ids=Array.from(root.at.entries());
+  // O compactado é duro de cavar (G1b): passa o pincel até abrir.
   const queue=new Actions();
-  queue.enqueue({tique:w.tick,ferramenta:'CAVAR',x:12,y:9,raio:0});
-  queue.apply(w,paint);
-  for(;w.tick<330;w.tick++) root.run(w);
+  for(let n=0;n<64 && w.mat[w.index(12,9)]!==M.AR;n++,w.tick++){
+    queue.enqueue({tique:w.tick,ferramenta:'CAVAR',x:12,y:9,raio:0});
+    queue.apply(w,paint);
+  }
+  assert.equal(w.mat[w.index(12,9)],M.AR);
+  for(const end=w.tick+180;w.tick<end;w.tick++) root.run(w);
   assert.ok(w.fy>9);assert.equal(balance(w),start);
   for(const [key,id] of ids) assert.equal(root.at.get(key),id);
   verifyGraph(w,root);

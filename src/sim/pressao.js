@@ -17,7 +17,7 @@ import { release } from './materials.js';
 
 const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 const LOOSE = new Set([M.AREIA, M.AGREGADO, M.ORGANICA]);
-const COHESIVE = new Set([M.ARGILA, M.COMPACTADO, M.CALCARIO, M.OXIDO, M.SUPERFOSFATO, M.COPROLITO]);
+const COHESIVE = new Set([M.ARGILA, M.COMPACTADO, M.CALCARIO, M.OXIDO, M.SUPERFOSFATO, M.COPROLITO, M.GESSO]);
 
 export class Pressure {
   constructor(reactions) { this.R = reactions; }

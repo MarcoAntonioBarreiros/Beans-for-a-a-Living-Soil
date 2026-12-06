@@ -1,4 +1,4 @@
-import { P, M, CAP, INTAKE, CONDUCT } from './params.js';
+import { P, M, CAP, INTAKE, CONDUCT, CAVA } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 
@@ -36,6 +36,8 @@ export function paint(w,tool,x,y) {
   // LAMA: argila encharcada, acima do limiar em que escorre.
   const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : tool==='PALHA' ? M.ORGANICA : M[tool];
   if (m === undefined) return;
+  // Cavar material duro (G1b): a célula sai com chance 1/CAVA a cada passada do pincel.
+  if (tool==='CAVAR') { const n=CAVA[w.mat[i]]; if (!n || (n>1 && hash(w.seed,w.tick,i,42)%n)) return; }
   // Gás pintado onde já há gás: bombeia (soma pressão ao que estava ali).
   // Uma vez por tique: as pinceladas que se sobrepõem no mesmo tique não bombeiam de novo.
   const fresh=m===M.GAS && pumped(w,i);

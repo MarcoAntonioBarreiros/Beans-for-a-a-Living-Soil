@@ -34,13 +34,17 @@ export const P = Object.freeze({
   TOP_MOISTURE: 155, MIN_MOISTURE: 44, MOISTURE_DEPTH: 3, POCKET_BOOST: 64,
   WORLD_W: 1024, PAGE_H: 256, HOT_PAGES: 4, CHUNK: 32,
   ACTIVE_W: 640, ACTIVE_H: 384, SURFACE: 16, HORIZON_A: 150,
-  // Câmera das cenas pintadas: maior zoom (pixels da tela por célula) e, na fase gerada, a folga
-  // entre a janela e a região ativa (a região, alinhada aos pedaços de 32, tem de conter a janela).
-  ZOOM_MAX: 16, CAMERA_FOLGA: 48,
-  // Distância padrão da câmera da fase no computador (decidida pelo Marco): a janela com cerca de
-  // CAMERA_LARGURA células de largura (a escala inteira mais próxima disso). No tablet e no celular
-  // a distância ainda não foi fixada: abre com uma tela (ACTIVE_W × ACTIVE_H) e guarda o zoom escolhido.
-  CAMERA_LARGURA: 692,
+  // Câmera das cenas pintadas: maior zoom (pixels da tela por célula).
+  ZOOM_MAX: 16,
+  // Tela da fase (decidida pelo Marco em 06/12/2026): a janela com cerca de CAMERA_LARGURA células
+  // de largura, em todo aparelho, pela escala inteira de pixel mais próxima disso. O zoom vale dentro
+  // da faixa CAMERA_MIN a CAMERA_MAX células de largura (fora dela, só a distância padrão).
+  // TELA_ALTURA: altura de referência da tela (CAMERA_LARGURA na proporção 16:10 do notebook), usada
+  // só para medir a fase em telas.
+  CAMERA_LARGURA: 692, CAMERA_MIN: 460, CAMERA_MAX: 1040, TELA_ALTURA: 432,
+  // Região ativa da fase: a janela mais REGIAO_MARGEM células de cada lado (arredondada aos pedaços
+  // de 32), para o que está logo fora da tela também ser simulado. Custo medido em decisoes.md.
+  REGIAO_MARGEM: 64,
   TICK_HZ: 30, MAX_SUBSTEPS: 3, W_AGUA: 240, MAX_APICES: 64,
   // Cena pintada (?cena=teste&pintura=nome): alcance da regra de apoio depois de perturbada,
   // raio da perturbação ao cavar e umidade inicial (fração de CAP, ×256).
@@ -134,6 +138,17 @@ export const P = Object.freeze({
   // tamanho a partir do qual explode, velocidade do jato e energia da explosão. Brilho das reações.
   REA_SLAKE: 2, SLAKE_DRY: 64, SLAKE_RADIUS: 2, SLAKE_KICK: 700, SLAKE_AIR: 3,
   REA_SEAL: 1, SEAL_V: 1500,
+  // Coprólito (G1b): firme, mas água que chega rápido o desmancha em grãos soltos (1/REA_COPRO por
+  // tique e par em contato).
+  REA_COPRO: 60,
+  // Gesso (G1b): o veio solto com uma face livre se parte em estilhaços (partículas) com velocidade
+  // GESSO_ESTILHACO para o lado livre, espalhada ±GESSO_ESPALHA e GESSO_SOBE para cima (em 1/256 de
+  // célula por tique). GESSO_QUEBRA/100 das células do veio quebram; as outras ficam como peça
+  // rígida. O estilhaço que pousa é cascalho: cai e escorrega (1/GESSO_ESCORREGA por tique).
+  GESSO_ESTILHACO: 520, GESSO_ESPALHA: 300, GESSO_SOBE: 160, GESSO_QUEBRA: 85, GESSO_ESCORREGA: 3,
+  // Peça rígida solta (quartzo, concreção, gesso que não quebrou): cai inteira enquanto nenhuma
+  // célula dela tiver apoio; acima de PECA_MAX células é rocha e não cai.
+  PECA_MAX: 96,
   ACID_DOSE: 200, REA_ACID_CA: 6, ACID_COST_CA: 100,
   REA_ACID_FE: 8, FE_STOCK: 240, FE_STEP: 60,
   REA_P: 6, P_STOCK: 240, P_STEP: 24, SOL_MIX: 2,
@@ -209,17 +224,21 @@ export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4 });
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
-export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90);
+export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90, 12);
 
+// GESSO (G1b, 16): cristal dos veios do horizonte B; quebradiço (ver GESSO_* acima).
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
-  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0);
+  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15, GESSO: 16 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0, 0);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0, 0);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0, 0);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0, 0);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0, 0);
+// Ferramenta Cavar (G1b): chance 1/CAVA de tirar a célula a cada passada do pincel; 0 = não cava.
+// O compactado é muito duro de cavar; quartzo e concreção, mais ainda; o coprólito é firme.
+export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1);
 
 // Luz da cena pintada (M5). Só desenho: nada aqui é lido pela simulação, e mudar estes valores não
 // muda o hash. Ficam aqui para serem ajustados junto com os outros parâmetros (pedido do Marco).
@@ -287,17 +306,18 @@ export const LUZ = Object.freeze({
   BRASA_BRILHO: 0.3, BRASA_CHEIA: 110,
 });
 
-// Gerador de fase (fase.js, blocos.js, validacao.js). Tudo em células (~30 µm). Valem para a
+// Gerador de fase (fase.js, texturas.js, validacao.js). Tudo em células (~30 µm). Valem para a
 // geração; o que nasce dela é estado da simulação como qualquer outro.
 export const FASE = Object.freeze({
-  // Tamanho: 3 telas de largura × 4 de altura (a tela é a região ativa de 640 × 384).
-  W: 1920, H: 1536,
+  // Tamanho do slice vertical (decidido pelo Marco em 06/12/2026): 3 telas de largura × 3 de altura,
+  // a tela sendo CAMERA_LARGURA × TELA_ALTURA (692 × 432), arredondado aos pedaços de 32.
+  W: 2080, H: 1312,
   // Faixas: linha média de cada limite, a partir do topo da fase, e quanto ela ondula (±).
   // SUPERFICIE: topo do solo; a palhada fica por cima, em até PALHA_ALTURA linhas. O topo do
   // pé-de-grade é quase plano (a raiz não sobe); a base ondula mais.
   SUPERFICIE: 58, SUPERFICIE_ONDA: 5, PALHA_ALTURA: 30,
-  PE_TOPO: 480, PE_TOPO_ONDA: 4, PE_ESPESSURA: 46, PE_BASE_ONDA: 10,
-  FUNDO_TOPO: 1236, FUNDO_ONDA: 26,
+  PE_TOPO: 410, PE_TOPO_ONDA: 4, PE_ESPESSURA: 46, PE_BASE_ONDA: 10,
+  FUNDO_TOPO: 1056, FUNDO_ONDA: 26,
   // Palhada: pedaços por 100 colunas, comprimento, espessura e inclinação máxima (/100).
   PALHA_PECAS: 7, PALHA_MIN: 40, PALHA_VAR: 150, PALHA_ESP: 5, PALHA_ESP_VAR: 9, PALHA_INCLINA: 12,
   // Minhoca anécica: galerias, raio (mín + variação), desvio lento e tremor (amplitude, ±) e o fim:
@@ -324,10 +344,27 @@ export const FASE = Object.freeze({
   FENDA_BOLSOES: 2, FENDA_CELULA: 34,
   // Bolsões de Al³⁺ no fundo (só textura e registro por ora; a química vem depois).
   AL_BOLSOES: 3,
-  // Umidade inicial (fração de CAP, ×256) por faixa; a palhada nasce seca (pega fogo).
-  UMIDO_A: 150, UMIDO_B: 140, UMIDO_PALHA: 50,
-  // Textura de bloco: lado do ladrilho (sem costura), em células.
+  // Umidade inicial (fração de CAP, ×256) por faixa; a palhada nasce seca (pega fogo). A camada de
+  // superfície nasce seca (abaixo de SLAKE_DRY: o torrão estoura com água rápida); a areia dos
+  // bolsões, solta e seca; a lente de argila úmida, logo abaixo do limite da lama (MUD_WATER).
+  UMIDO_A: 150, UMIDO_B: 140, UMIDO_PALHA: 50, UMIDO_SUP: 50, UMIDO_AREIA: 70,
+  // Textura de cada material: lado do ladrilho (sem costura), em células.
   LADRILHO: 240,
+  // Mistura de materiais (G1b, docs/gerador-fase-materiais.md). Camada de superfície: o topo do
+  // horizonte A até SUP_PROF (+ até SUP_PROF_VAR) linhas; a matriz dela é agregado com manchas de
+  // matéria orgânica (SUP_ORGANICA/100 da área, manchas de passo SUP_MANCHA).
+  SUP_PROF: 26, SUP_PROF_VAR: 30, SUP_ORGANICA: 40, SUP_MANCHA: 10,
+  // Receitas por faixa: [peças por 100 mil células da faixa, tamanho mínimo, variação]. Tamanho =
+  // raio (bolsão, inclusão), comprimento (veio, fragmento) ou meia-largura (lente, altura = 1/5).
+  RECEITA: {
+    SUP_PALHA: [70, 6, 22], SUP_AREIA: [10, 5, 9],
+    A_ORGANICA: [4, 8, 16], A_AREIA: [5, 10, 18], A_QUARTZO: [60, 1, 3], A_COPROLITO: [30, 2, 2], A_RAIZ: [8, 18, 50],
+    PE_QUARTZO: [12, 1, 2],
+    B_CONCRECAO: [30, 2, 3], B_GESSO: [4, 40, 90], B_LENTE: [2, 22, 36],
+    FUNDO_QUARTZO: [40, 1, 3], FUNDO_NODULO: [14, 2, 2],
+  },
+  // Fios de raiz morta que saem dos canais de raiz morta (chance /100 por trecho de canal).
+  RAIZ_FIOS: 10,
   // Validação: folga do colêmbolo (quadrado livre), abrigo (largura × altura livres), quantos no
   // mínimo, distância mínima entre eles e alcance máximo de qualquer ponto até um abrigo.
   FOLGA: 12, ABRIGO_W: 36, ABRIGO_H: 22, ABRIGO_MIN: 6, ABRIGO_ESPACO: 220, ABRIGO_ALCANCE: 480,

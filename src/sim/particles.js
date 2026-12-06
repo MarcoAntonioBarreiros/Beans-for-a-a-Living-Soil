@@ -73,6 +73,8 @@ export class Particles {
     this.cr[k] = w.cr[i]; this.cg[k] = w.cg[i]; this.cb[k] = w.cb[i];
     this.org[k] = w.bio.organismo(i); this.int[k] = w.bio.intensidade(i); this.eps[k] = w.bio.eps(i);
     if (w.sol) { this.sol[k] = w.sol[i]; this.solk[k] = w.solk[i]; w.sol[i] = w.solk[i] = 0; }
+    // Gesso que voa é estilhaço (sol = 1): ao pousar, é cascalho e não se parte de novo.
+    if (m === M.GESSO) this.sol[k] = 1;
     w.mat[i] = M.AR; w.wat[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.anchor[i] = 0;
     w.vx[i] = w.vy[i] = 0; w.flags[i] = 0;
     w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);

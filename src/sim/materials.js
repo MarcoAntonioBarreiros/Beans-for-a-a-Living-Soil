@@ -3,6 +3,11 @@ import { hash } from './rng.js';
 
 // Fluidos que escorrem (o barro molhado é argila: quem a solta é a ferramenta ou o desabamento).
 export const fluid = m => m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
+// O que afunda na água (o resto do sólido não entra nela).
+const sinks = m => m === M.AREIA || m === M.ARGILA || m === M.AGREGADO || m === M.GESSO || m === M.QUARTZO || m === M.OXIDO;
+// Onde uma peça solta não tem apoio: poro, água, gás e mucilagem.
+const empty = m => m === M.AR || m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
+const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
 // Solta a ancoragem do que foi pintado num raio: dali em diante valem a regra de apoio e a queda
 // (e, para os fluidos, o escoamento). Com `fluids`, só os fluidos ancorados se soltam.
@@ -19,14 +24,16 @@ export class Physics {
   constructor(world) {
     this.stamped = new Int32Array(world.maxAw * world.maxAh);
     this.count = 0;
+    // Peças rígidas já vistas neste tique (G1b): a peça é decidida uma vez, inteira.
+    this.pieces = new Set();
+    this.pieceCells = [];
   }
   move(w, x, y, i, dx, dy, period) {
     const nx = x + dx, ny = y + dy;
     if (!w.inside(nx, ny)) return false;
     const j = i + dx + dy*w.width, target = w.mat[j], m = w.mat[i];
     const floating = m === M.ORGANICA && dy < 0;
-    if (floating ? target !== M.AGUA : target !== M.AR &&
-        !(target === M.AGUA && (m === M.AREIA || m === M.ARGILA || m === M.AGREGADO))) return false;
+    if (floating ? target !== M.AGUA : target !== M.AR && !(target === M.AGUA && sinks(m))) return false;
     if (w.flags[j] & 2) return false;
     // Afundar em água tem resistência: o grão desce devagar e a água não sobe em jato.
     if (target === M.AGUA && !floating && period < P.SINK_PERIOD) period = P.SINK_PERIOD;
@@ -34,6 +41,12 @@ export class Physics {
       w.quiet[w.chunkAt(x,y)] = 0;
       return true;
     }
+    this.swap(w, x, y, i, nx, ny, j);
+    return true;
+  }
+  // Troca as células i (x, y) e j (nx, ny), com todas as camadas.
+  swap(w, x, y, i, nx, ny, j) {
+    const m = w.mat[i], target = w.mat[j];
     w.mat[j] = m; w.mat[i] = target;
     if (target === M.AR) w.poreVersion++;
     const water = w.wat[i], flags = w.flags[i];
@@ -57,7 +70,6 @@ export class Physics {
     this.stamped[this.count++] = j;
     w.bio.swap(i,j);
     w.touch(x,y); w.touch(nx,ny);
-    return true;
   }
   // Falta de apoio vinda de um vizinho lateral: agregado passa a sua mais um; qualquer outro
   // sólido em repouso segura a um passo (o agregado está colado no solo ao lado); poro, água e
@@ -92,11 +104,68 @@ export class Physics {
     if (w.crumble) { w.mat[i] = M.AREIA; w.flags[i] = flags & 3; w.touch(x,y); this.cell(w,x,y,i); return; }
     this.move(w,x,y,i,0,1,1);
   }
+  // Peça rígida solta (G1b: quartzo, concreção, gesso que não quebrou): as células vizinhas do mesmo
+  // material, soltas, formam a peça; ela cai uma célula, inteira, quando nenhuma célula dela tem
+  // apoio embaixo. Peça maior que PECA_MAX é rocha: não cai.
+  piece(w,x,y,i) {
+    if (this.pieces.has(i)) return;
+    const m = w.mat[i], cells = this.pieceCells;
+    cells.length = 0; cells.push(i); this.pieces.add(i);
+    let big = false;
+    for (let n = 0; n < cells.length; n++) {
+      const k = cells[n], kx = k % w.width, ky = w.top + (k - kx) / w.width;
+      for (const [dx, dy] of N4) {
+        if (!w.inside(kx+dx, ky+dy)) continue;
+        const j = k + dx + dy*w.width;
+        if (w.mat[j] !== m || w.anchor[j] || this.pieces.has(j)) continue;
+        this.pieces.add(j); cells.push(j);
+        if (cells.length > P.PECA_MAX) { big = true; break; }
+      }
+      if (big) return;
+    }
+    // Apoio: alguma célula da peça tem, embaixo, algo que não é a própria peça nem poro (nem água,
+    // onde a peça afunda), ou o fim do mundo.
+    const own = new Set(cells);
+    for (const k of cells) {
+      const kx = k % w.width, ky = w.top + (k - kx) / w.width;
+      if (!w.inside(kx, ky+1)) return;
+      const j = k + w.width, b = w.mat[j];
+      if (!own.has(j) && b !== M.AR && !(b === M.AGUA && sinks(m))) return;
+    }
+    // Cai inteira: de baixo para cima, cada célula troca com a de baixo.
+    cells.sort((a, b) => b - a);
+    for (const k of cells) {
+      const kx = k % w.width, ky = w.top + (k - kx) / w.width;
+      this.swap(w, kx, ky, k, kx, ky+1, k + w.width);
+    }
+  }
+  // Gesso solto (G1b). O estilhaço (sol = 1) é cascalho: cai e escorrega. O veio com uma face livre
+  // se parte em estilhaços (partículas) jogados para o lado livre; a parte do veio que não quebra
+  // (GESSO_QUEBRA) fica como peça rígida.
+  gypsum(w,x,y,i) {
+    if (w.sol[i]) {
+      if (this.move(w,x,y,i,0,1,1)) return;
+      const side = (hash(w.seed,w.tick,y*w.width+x,5) & 1) ? 1 : -1;
+      this.move(w,x,y,i,side,1,P.GESSO_ESCORREGA) || this.move(w,x,y,i,-side,1,P.GESSO_ESCORREGA);
+      return;
+    }
+    let ox = 0, oy = 0, open = false;
+    for (const [dx, dy] of N4) {
+      if (!w.inside(x+dx, y+dy) || !empty(w.mat[i + dx + dy*w.width])) continue;
+      ox += dx; oy += dy; open = true;
+    }
+    if (!open || !w.parts || hash(w.seed, x, y, 96) % 100 >= P.GESSO_QUEBRA) { this.piece(w,x,y,i); return; }
+    const h = hash(w.seed, w.tick, y*w.width+x, 97), v = P.GESSO_ESTILHACO, e = P.GESSO_ESPALHA;
+    w.parts.lift(w, x, y, ox * v + (h % (2*e+1)) - e, oy * v + ((h >>> 11) % (2*e+1)) - e - P.GESSO_SOBE);
+  }
   cell(w,x,y,i) {
     const m = w.mat[i];
     if ((w.flags[i] & 3) === (2 | (w.tick & 1))) return;
     if (m === M.AGREGADO) { if (!w.anchor[i]) this.bound(w,x,y,i); return; }
-    if (m < M.AREIA || m > M.AGUA || w.anchor[i]) return;
+    if (w.anchor[i]) return;
+    if (m === M.GESSO) { this.gypsum(w,x,y,i); return; }
+    if (m === M.QUARTZO || m === M.OXIDO) { this.piece(w,x,y,i); return; }
+    if (m < M.AREIA || m > M.AGUA) return;
     if (m === M.ARGILA && w.wat[i] < P.MUD_WATER) return;
     // Com os fluidos do M2, a água e a lama andam pela máquina de fluidos (fluid.js).
     if (w.fluid && (m === M.AGUA || m === M.ARGILA)) return;
@@ -122,5 +191,6 @@ export class Physics {
     // O bit de validade expira aqui, inclusive para células que vão dormir.
     for (let n = 0; n < this.count; n++) w.flags[this.stamped[n]] &= ~2;
     this.count = 0;
+    this.pieces.clear();
   }
 }

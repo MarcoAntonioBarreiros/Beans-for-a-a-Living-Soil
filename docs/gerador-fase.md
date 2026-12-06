@@ -17,6 +17,11 @@ quebra e reage. Gerada **proceduralmente**, com variedade de uma safra para outr
   decisão.
 - Tamanho inicial sugerido: 3 telas de largura × 4 de altura (a tela é a região ativa atual).
   Usar as páginas e o armazém frio que a arquitetura já tem.
+
+  > **Substituído (06/12/2026, decisão do Marco).** A tela não é mais a região ativa: a tela tem
+  > cerca de 692 células de largura e a região ativa é a tela mais uma margem. Para o slice
+  > vertical, a fase tem **3 telas de largura × 3 de altura** (2080 × 1312 células). Ver
+  > `decisoes.md`.
 - Faixas, de cima para baixo: superfície com palhada; horizonte A (matéria orgânica, galerias
   largas); pé-de-grade (quase nada aberto, só bioporos atravessando); horizonte B vermelho
   (poros finos, canais de raiz, concreções); fundo (bolsões de Al³⁺, quase só mineral).
@@ -37,6 +42,11 @@ O gerador "conta a história" do solo antes da partida:
 - A densidade de cada tipo muda com a faixa (seção 1).
 
 ## 3. O sólido: blocos com caráter
+
+> **Corrigida pelo adendo `gerador-fase-materiais.md` (G1b, 06/12/2026).** Os tipos de terra não são
+> texturas: o material de cada célula sai de uma **receita de mistura** por faixa e por bolsão, e a
+> cor vem da textura do material daquela célula. Onde esta seção e o adendo divergem, vale o
+> adendo.
 
 - **Texturas de bloco por tipo de terra**, pintadas como peças e sorteadas por faixa e bolsão:
   terra com matéria orgânica; terra com raízes velhas; terra com restos de palhada; argila

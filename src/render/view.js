@@ -6,20 +6,19 @@ export class View {
     this.canvas=canvas; this.world=w; this.limit=limit;
     this.x=this.y=0; this.follow=true;
     // Câmera livre na fase gerada: anda pelo mundo inteiro (a região ativa vai atrás dela, por ação).
-    // `margin`: quanto a janela fica menor que a região ativa, para caber nela apesar do alinhamento
-    // da região aos pedaços (32 células).
+    // `margin` (câmera presa): quanto a janela fica menor que a região ativa.
     this.free=false;this.margin=0;
     // Zoom escolhido (pixels da tela por célula, inteiro); 0 = automático. Na câmera presa à região
-    // ativa (cena de teste) só aproxima; na livre (fase) também afasta, até a fase inteira caber na
-    // largura ou na altura, e a região ativa cresce junto (ação REGIAO, ver main.js).
+    // ativa (cena de teste) só aproxima; na livre (fase) vale dentro da faixa de largura (faixa), e a
+    // região ativa acompanha a janela (ação REGIAO, ver main.js).
     this.zoom=0;
     // Centro fixo de uma cena (célula do mundo no meio da largura, e a linha do topo); vale
     // enquanto a câmera não segue a raiz nem foi arrastada.
     this.center=null;
     this.pixels=new Uint8Array(w.maxAw*w.maxAh*4);
-    // Cor dos grãos (só na cena de teste) e quantas linhas a janela mostra no mínimo: 0 = a cena
-    // inteira cabe na tela, com a maior escala inteira que ainda a cobre.
-    this.tints=null;this.rows=190;
+    // Cor dos grãos (só nas cenas pintadas). A regra antiga de 190 linhas no mínimo (da época do
+    // Miguelito) foi descartada: a câmera presa abre na menor escala em que a janela cabe na região.
+    this.tints=null;
     // Pontos da mira do lançador (pares x, y em células do mundo), só desenho.
     this.aim=null;this.extra=null;
     // Unidades de população visíveis: 6 valores por unidade (ver `units`).
@@ -50,28 +49,38 @@ export class View {
     catch { this.observer.observe(host); }
     window.addEventListener('resize',()=>resize());
   }
-  // Escala (pixels da tela por célula) para uma tela de cw × ch. A menor é a que ainda cabe: na
-  // câmera presa, a janela dentro da região ativa; na livre, dentro da fase. Sem zoom escolhido, a
-  // livre abre na distância padrão (ver padrao).
+  // Escala (pixels da tela por célula) para uma tela de cw × ch. Na câmera presa (cena de teste), a
+  // menor é a que ainda cabe a janela dentro da região ativa, e o zoom só aproxima. Na livre (fase),
+  // a distância padrão (ver padrao) e o zoom dentro da faixa de largura CAMERA_MIN a CAMERA_MAX.
   escala(cw,ch) {
     const w=this.world;
-    const menor=this.free ? Math.max(1,Math.ceil(cw/w.width),Math.ceil(ch/w.height))
-      : Math.max(1,this.rows?Math.floor(ch/this.rows):1,Math.ceil(cw/(w.aw-this.margin)),Math.ceil(ch/(w.ah-this.margin)));
-    const auto=this.free ? this.padrao(cw,ch) : menor;
-    return Math.max(menor,Math.min(P.ZOOM_MAX,this.zoom||auto));
+    if(!this.free){
+      const menor=Math.max(1,Math.ceil(cw/(w.aw-this.margin)),Math.ceil(ch/(w.ah-this.margin)));
+      return Math.max(menor,Math.min(P.ZOOM_MAX,this.zoom||menor));
+    }
+    const [longe,perto]=this.faixa(cw,ch), auto=this.padrao(cw,ch);
+    return this.zoom ? Math.max(longe,Math.min(perto,this.zoom)) : auto;
   }
-  // Distância padrão da câmera livre: no computador, a escala inteira que deixa a janela com a
-  // largura mais perto de P.CAMERA_LARGURA; no toque (tablet, celular), uma tela da fase.
+  // Escalas permitidas na fase: [mais longe, mais perto]. A janela fica entre CAMERA_MIN e
+  // CAMERA_MAX células de largura e nunca maior que a fase; a distância padrão está sempre dentro.
+  faixa(cw,ch) {
+    const w=this.world, auto=this.padrao(cw,ch);
+    const longe=Math.max(1,Math.ceil(cw/P.CAMERA_MAX),Math.ceil(cw/w.width),Math.ceil(ch/w.height));
+    const perto=Math.max(longe,Math.floor(cw/P.CAMERA_MIN));
+    return [Math.min(longe,auto),Math.max(perto,auto)];
+  }
+  // Distância padrão da câmera livre, em todo aparelho: a escala inteira que deixa a janela com a
+  // largura mais perto de P.CAMERA_LARGURA (sem passar da fase).
   padrao(cw,ch) {
-    if(View.toque) return Math.max(Math.ceil(cw/P.ACTIVE_W),Math.ceil(ch/P.ACTIVE_H));
-    const s=Math.max(1,Math.floor(cw/P.CAMERA_LARGURA));
-    return Math.abs(cw/(s+1)-P.CAMERA_LARGURA)<Math.abs(cw/s-P.CAMERA_LARGURA) ? s+1 : s;
+    const w=this.world, s=Math.max(1,Math.floor(cw/P.CAMERA_LARGURA));
+    const melhor=Math.abs(cw/(s+1)-P.CAMERA_LARGURA)<Math.abs(cw/s-P.CAMERA_LARGURA) ? s+1 : s;
+    return Math.max(melhor,Math.ceil(cw/w.width),Math.ceil(ch/w.height));
   }
-  // Região ativa de que a janela precisa na câmera livre (cabe a janela com a folga; nunca menor
-  // que a tela padrão nem maior que a fase).
+  // Região ativa de que a janela precisa na câmera livre: a janela mais REGIAO_MARGEM de cada lado,
+  // arredondada aos pedaços; nunca maior que a fase.
   regiao() {
-    const w=this.world, s=w.chunk, f=(n,padrao,lim)=>Math.min(lim,Math.max(padrao,Math.ceil((n+this.margin)/s)*s));
-    return [f(this.width,P.ACTIVE_W,Math.min(w.width,w.maxAw)),f(this.height,P.ACTIVE_H,Math.min(w.height,w.maxAh))];
+    const w=this.world, s=w.chunk, m=2*P.REGIAO_MARGEM, f=(n,lim)=>Math.min(lim,Math.ceil((n+m)/s)*s);
+    return [f(this.width,Math.min(w.width,w.maxAw)),f(this.height,Math.min(w.height,w.maxAh))];
   }
   position() {
     const w=this.world;
@@ -103,5 +112,3 @@ export class View {
     else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);
   }
 }
-// Aparelho de toque (o ponteiro principal é o dedo): tablet e celular.
-View.toque=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;

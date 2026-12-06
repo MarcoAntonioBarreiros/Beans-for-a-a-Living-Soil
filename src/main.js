@@ -78,10 +78,10 @@ async function start() {
   const renderer=new Renderer(canvas,w,sceneOptions), view=new View(canvas,w,renderer.limit);
   // Zoom das cenas pintadas: botões na barra (ui/zoom.js); ?px=N abre com N pixels da tela por
   // célula e ?zoom=N aproxima N vezes (arraste com o botão direito, ou "Câmera", para mover).
-  if(painted){view.tints=new Uint8Array(w.maxAw*w.maxAh*4);view.rows=0;view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
+  if(painted){view.tints=new Uint8Array(w.maxAw*w.maxAh*4);view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
   if(fase){
     // Câmera livre; ?cx=&cy= (células) abre num ponto da fase.
-    view.free=true;view.margin=P.CAMERA_FOLGA;view.resize();
+    view.free=true;view.resize();
     if(query.has('cx')||query.has('cy')){view.center=null;view.x=(Number(query.get('cx')??w.width/2)|0)-(view.width>>1);view.y=(Number(query.get('cy')??0)|0)-(view.height>>1);view.position();}
   }
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
@@ -126,7 +126,7 @@ async function start() {
   const input=painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
-  if(painted) controleZoom(view,document.querySelector('#ferramentas'),fase?'fase':'teste');
+  if(painted) controleZoom(view,document.querySelector('#ferramentas'));
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas')) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
   // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
@@ -141,7 +141,7 @@ async function start() {
       return;
     }
     // Foco que deixa a região ativa centrada na janela (o +16 centra o arredondamento da região
-    // aos pedaços de 32); com a folga da janela (view.margin), a janela fica dentro da região.
+    // aos pedaços de 32); com a margem (REGIAO_MARGEM de cada lado), a janela fica dentro da região.
     const fx=view.x+(view.width>>1)+16, fy=view.y+(view.height>>1)-(w.ah>>1)+Math.floor(w.ah/3)+16;
     if(Math.abs(fx-w.fx)<8 && Math.abs(fy-w.fy)<8) return;
     focoPendente=w.tick+1;

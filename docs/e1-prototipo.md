@@ -1,5 +1,10 @@
 # E1 — Protótipo de validação
 
+> **Substituído em parte (06/12/2026, decisão do Marco).** O personagem é o **colêmbolo**, não o
+> Miguelito (que pode voltar depois só como observador). A escala de tela antiga (a janela com 190 a
+> 250 linhas de células, `arquitetura.md` §11) foi descartada. Vale `referencias/plano-de-jogo-v2.md`
+> e `decisoes.md`; as partes afetadas estão marcadas abaixo.
+
 Escopo e conteúdo do E1. A mecânica comum (armazenamento, região ativa, água, raiz, camada
 biológica, render, escala) está em `arquitetura.md` e não é repetida aqui. Testes e medições:
 `testes-e-benchmarks.md`.
@@ -100,6 +105,11 @@ Pincel circular de raio ajustável; cada aplicação é uma ação da simulaçã
 inferior. Pausa e avanço de um tique. A câmera segue o foco por padrão e pode ser arrastada dentro
 da região ativa; mover a câmera não é ação da simulação.
 
+> **Tela (atualizado em 06/12/2026).** Nas cenas do E1 a câmera abre na menor escala inteira em que
+> a janela cabe na região ativa, sem a regra antiga das 190 linhas; o zoom só aproxima. Na fase
+> gerada vale outra câmera: cerca de 692 células de largura, com zoom numa faixa, e a região ativa
+> vai atrás dela (`decisoes.md`).
+
 ### Direção visual inicial
 
 O E1a já tem de mostrar para onde o visual vai. Em WebGL 2, conforme `arquitetura.md` §10:
@@ -153,3 +163,6 @@ Todos os itens:
 Miguelito controlável; economia de carbono; fenologia; demais organismos e patógenos; horizontes
 completos; alumínio e gesso; frente de secagem e chuva; atividade fora da região ativa; som; menus
 definitivos; produção de assets; PWA; Google Play.
+
+> **Substituído (06/12/2026).** "Miguelito controlável" vale como o colêmbolo controlável
+> (`referencias/plano-de-jogo-v2.md` §5; `decisoes.md`).

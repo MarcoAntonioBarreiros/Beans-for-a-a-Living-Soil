@@ -54,7 +54,7 @@ function abrirDisco(g, cx, cy, r) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || dx * dx + dy * dy > r2) continue;
     const i = y * W + x;
     if (g.mat[i] === M.AR) continue;
-    g.mat[i] = M.AR; g.wat[i] = g.anchor[i] = g.bloco[i] = 0;
+    g.mat[i] = M.AR; g.wat[i] = g.anchor[i] = g.tex[i] = 0;
     g.rgb[i * 3] = g.rgb[i * 3 + 1] = g.rgb[i * 3 + 2] = 0;
     g.rede[i] = REDE.LIGACAO; n++;
   }

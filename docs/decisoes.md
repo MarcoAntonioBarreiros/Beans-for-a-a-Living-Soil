@@ -936,6 +936,92 @@ handoff, para o Marco conferir:
   a tela cheia do navegador, que sai com F11. O botão entra e sai; a tela cheia pedida por ele sai
   também com Esc. No tablet, quem sai pelo botão não volta à tela cheia no toque seguinte.
 
+## 2026-12-06 — G1 aprovado; correções do Marco: colêmbolo, tela, região ativa e tamanho da fase
+
+- **G1 aprovado pelo Marco** (o gerador de fase do commit `fdde634`, com o zoom e a distância
+  padrão que vieram depois).
+- **O personagem é o colêmbolo**, não o Miguelito; o Miguelito pode voltar depois só como
+  observador. No `briefing.md`, no `e1-prototipo.md` e no `arquitetura.md`, as partes que falam do
+  Miguelito, da escala antiga (profundidades em cm) e da tela antiga ficaram marcadas como
+  substituídas, apontando para `referencias/plano-de-jogo-v2.md` e para este arquivo. O texto
+  antigo ficou, como histórico.
+- **Descartada a regra "a tela mostra de 190 a 250 linhas de células"** (`arquitetura.md` §11),
+  que era da época do Miguelito. Saiu do código (`view.rows`). Efeito nas cenas do E1 (cena de
+  teste e as outras pintadas): a câmera abre na menor escala inteira em que a janela cabe na região
+  ativa, e o zoom só aproxima. No notebook do Marco (2768 × 1720 pixels), a cena de teste passa de
+  9 pixels por célula (cerca de 307 × 191 células) para 5 (cerca de 553 × 344).
+- **Tela da fase: cerca de 692 células de largura em todo aparelho** (antes, só no computador; o
+  tablet e o celular abriam com 640 × 384). Escala inteira de pixel: cada tela usa a escala que
+  deixa a largura mais perto de 692. O zoom continua, dentro da faixa de `CAMERA_MIN` = 460 a
+  `CAMERA_MAX` = 1040 células de largura (os limites são escolha minha, uns 2/3 e 1,5 vez a tela;
+  o Marco pode mudar). O zoom não é mais guardado por aparelho: a fase abre sempre na distância
+  padrão, e os botões − e + valem até recarregar.
+- **A região ativa é sempre maior que a tela:** a janela mais `REGIAO_MARGEM` = 64 células de cada
+  lado, arredondada aos pedaços de 32 e limitada à fase (antes: folga de 48 no total e nunca menor
+  que 640 × 384). Com a tela padrão do notebook (692 × 430), a região fica com 832 × 576.
+- **Custo da região** (Node, semente 1, fase do G1b; ms por tique em repouso / com chuva forte,
+  40 buracos atravessando a região e 20 jatos de água — carga mais pesada que a da medição do
+  zoom, por isso os números não se comparam com aqueles):
+
+  | Região | Caso | Repouso | Com chuva e escavação |
+  |---|---|---|---|
+  | 640 × 384 | a de antes | 0,44 | 9,2 |
+  | 832 × 576 | tela padrão + margem | 1,14 | 10,2 (até ~98 tiques/s) |
+  | 1184 × 800 | zoom mais longe (1040 × 650) + margem | 2,42 | 24,1 (até ~41 tiques/s) |
+
+  A 30 tiques por segundo o orçamento é de 33 ms por tique. Na tela padrão sobra folga; no zoom
+  mais longe, com chuva e escavação, vão uns 3/4 do orçamento no PC, o que é risco em aparelho
+  fraco. A medição nos aparelhos fica para o M6.
+- **Fase do slice vertical: 3 telas de largura × 3 de altura** = 2080 × 1312 células (antes,
+  1920 × 1536, 3 × 4 da tela antiga). A altura da tela foi tomada como `TELA_ALTURA` = 432, a
+  proporção 16:10 do notebook (lá a janela tem 430 linhas); 3 × 692 e 3 × 432 arredondados aos
+  pedaços de 32. As faixas foram reescaladas para a altura nova: topo do pé-de-grade em 410 (era
+  480) e topo do fundo em 1056 (era 1236); superfície, espessura do pé-de-grade e ondulações
+  ficaram iguais.
+
+## 2026-12-06 — G1b: a fase é mistura de materiais, não textura
+
+Correção do Marco à seção 3 do `gerador-fase.md`, no adendo copiado para
+`docs/gerador-fase-materiais.md`: o material de cada célula sai de uma **receita de mistura** por
+faixa e por bolsão; a cor vem da textura do material da célula. Implementação (`fase.js`,
+`texturas.js`, que substitui o `blocos.js`; parâmetros em `FASE`, em `params.js`):
+
+- **Zonas e matrizes:** superfície (agregado com manchas de matéria orgânica, nas primeiras 26 a
+  56 linhas do horizonte A), horizonte A (agregado), pé-de-grade (compactado), horizonte B (argila
+  vermelha) e fundo (argila densa; os bolsões de Al³⁺ são argila com textura própria).
+- **Padrões por cima da matriz** (`FASE.RECEITA`: peças por 100 mil células, tamanho mínimo e
+  variação): bolsão e lente (manchas: areia solta, matéria orgânica, argila úmida), veio (gesso no B,
+  ramificado; raiz morta fina no A, inclusive saindo dos canais de raiz morta), inclusão (quartzo,
+  coprólito, concreção de ferro) e fragmento (palha deitada perto do topo). Na semente 1: 5 bolsões
+  de areia na superfície, 24 fragmentos de palha, 15 bolsões de matéria orgânica, 19 de areia no A,
+  72 fios de raiz morta, 228 grãos de quartzo no A, 114 coprólitos, 23 lentes de argila úmida,
+  45 veios de gesso, 340 concreções no B, 203 grãos de quartzo e 71 concreções no fundo.
+- **Película** (água e mucilagem junto à raiz viva) **não entra na geração**: a fase não tem raiz
+  viva; fica para quando tiver.
+- **Texturas:** cada material tem a sua (agregado, húmus, areia, coprólito, compactado, argila,
+  argila úmida, expansiva, densa, alumínio), e as peças (quartzo, concreção, pelota, palha, fibra
+  de raiz, casca, gesso) têm desenho próprio. A cor viaja com a célula.
+- **Umidade inicial:** a camada de superfície nasce seca (abaixo do limite em que o torrão estoura
+  com água rápida); a areia dos bolsões, solta e seca; a lente de argila úmida, logo abaixo do
+  limite da lama (encharcando, vira lama).
+- **Material novo, `GESSO` (16):** cristal dos veios do B. Solto e com uma face livre, 85% das
+  células se partem em estilhaços (partículas que voam para o lado livre); o estilhaço que pousa é
+  cascalho (cai e escorrega). As células que não quebram ficam como peça rígida.
+- **Peça rígida:** quartzo, concreção (óxido) e gesso inteiro, quando soltos, caem inteiros, com a
+  mesma forma, enquanto nenhuma célula da peça tiver apoio (até `PECA_MAX` = 96 células; acima
+  disso é rocha). Vale em todas as cenas pintadas, não só na fase.
+- **Coprólito:** firme; a água que chega rápido o desmancha em grãos (reação nova
+  `esfarelamento`, a areia fica com a cor dele). No revestimento das galerias da fase e dos bioporos
+  das cenas de teste, a chuva forte pode desmanchar um pouco.
+- **Dureza ao cavar** (`CAVA`, chance de tirar a célula a cada passada do pincel): compactado 1 em
+  8, quartzo 1 em 10, concreção 1 em 12, coprólito 1 em 2; o resto sai de uma vez. Vale em todas
+  as cenas, inclusive no sandbox do E1.
+- **Comportamentos pedidos e onde estão:** areia solta cai e escorrega; agregado segura com apoio e
+  se desmancha com água rápida; argila vira lama quando encharca; palha é leve e se parte; mucilagem
+  é fluido viscoso; concreção é dura; compactado é muito duro de cavar (os que não vieram acima já
+  existiam no motor). Testes novos em `tests/materiais.test.js`.
+- **Saiu:** os bolsões de "argila com gesso" do G1 (só cor); o gesso agora é material, nos veios.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
