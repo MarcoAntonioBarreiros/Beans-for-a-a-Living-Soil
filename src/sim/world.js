@@ -28,6 +28,8 @@ export class World {
     // Fase gerada (fase.js): o mundo tem fim embaixo (a região ativa não passa da última linha) e a
     // fase inteira cabe na janela quente, sem deslizar.
     this.finite = options.finite ?? false;
+    // Recife do solo (G3): as colônias da fase que crescem durante a partida (a Simulation copia).
+    this.recifeDados = options.recifeDados ?? null;
     // Avisado quando a região ativa anda (dx, dy em células) ou muda de tamanho (canto e tamanho
     // antigos): o ar simulado, que é relativo à região, vai junto (ver Simulation).
     this.moved = null;

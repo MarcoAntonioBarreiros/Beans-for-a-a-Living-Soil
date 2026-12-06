@@ -124,9 +124,11 @@ export function validar(g) {
       registro.push(`Sem caminho com folga de ${S} células da superfície ao fundo: abri uma passagem de (${fx + meia}, ${fy + meia}) a (${tx + meia}, ${ty + meia}), raio ${F.LIGACAO_R} (${n} células).`);
       continue;
     }
+    // Pontos (centro do quadrado, a cada 6 passos) da superfície ao fundo, em pares (x, y).
+    const pontos = [];
+    for (let i = chegada, k = 0; i >= 0; i = pai[i], k++) if (k % 6 === 0) pontos.push(i);
     caminho = [];
-    for (let i = chegada, k = 0; i >= 0; i = pai[i], k++) if (k % 6 === 0) { const x = i % W; caminho.push(x + meia, (i - x) / W + meia); }
-    caminho.reverse();
+    for (let k = pontos.length - 1; k >= 0; k--) { const i = pontos[k], x = i % W; caminho.push(x + meia, (i - x) / W + meia); }
     // 2. Abrigos: vão livre AW × AH dentro do solo, alcançável e com chão (sólido até 6 células
     //    abaixo em pelo menos metade das colunas).
     const visto = pai, candidatos = [], AW = F.ABRIGO_W, AH = F.ABRIGO_H;

@@ -1,5 +1,6 @@
-import { M, P } from './params.js';
+import { M, P, RECIFE } from './params.js';
 import { hash } from './rng.js';
+import { ESPECIE, detrito, recolorir } from './recife.js';
 
 // Fluidos que escorrem (o barro molhado é argila: quem a solta é a ferramenta ou o desabamento).
 export const fluid = m => m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
@@ -27,6 +28,7 @@ export class Physics {
     // Peças rígidas já vistas neste tique (G1b): a peça é decidida uma vez, inteira.
     this.pieces = new Set();
     this.pieceCells = [];
+    this.vidaVista = new Set();
   }
   move(w, x, y, i, dx, dy, period) {
     const nx = x + dx, ny = y + dy;
@@ -158,11 +160,55 @@ export class Physics {
     const h = hash(w.seed, w.tick, y*w.width+x, 97), v = P.GESSO_ESTILHACO, e = P.GESSO_ESPALHA;
     w.parts.lift(w, x, y, ox * v + (h % (2*e+1)) - e, oy * v + ((h >>> 11) % (2*e+1)) - e - P.GESSO_SOBE);
   }
+  // Crescimento do recife (G3) perturbado: a colônia (as células vivas ligadas a esta) continua
+  // presa se alguma célula dela encosta em sólido; então volta a ficar parada e as células tocadas
+  // refazem a cor (a borda pode ter mudado). Sem nada em que se prender, vira detrito (matéria
+  // orgânica escurecida, que cai). O actinomiceto tocado solta pó (esporos) e às vezes se desfaz.
+  vida(w,x,y,i) {
+    if (this.pieces.has(i)) return;
+    const cells = this.pieceCells, minha = this.vidaVista;
+    cells.length = 0; cells.push(i); this.pieces.add(i); minha.clear(); minha.add(i);
+    let preso = false;
+    for (let n = 0; n < cells.length && !preso; n++) {
+      const k = cells[n], kx = k % w.width, ky = w.top + (k - kx) / w.width;
+      for (const [dx, dy] of N4) {
+        if (!w.inside(kx+dx, ky+dy)) { preso = true; break; }
+        const j = k + dx + dy*w.width, mj = w.mat[j];
+        if (mj === M.VIDA) {
+          if (minha.has(j)) continue;
+          // Já vista por outra busca neste tique e ainda viva: aquela achou apoio.
+          if (this.pieces.has(j)) { preso = true; break; }
+          this.pieces.add(j); cells.push(j); minha.add(j);
+          if (cells.length > RECIFE.GRUDA_MAX) { preso = true; break; }
+        } else if (!empty(mj)) { preso = true; break; }
+      }
+    }
+    if (!preso) {
+      for (const k of cells) {
+        const c = detrito(w.cr[k], w.cg[k], w.cb[k]);
+        w.mat[k] = M.ORGANICA; w.cr[k] = c[0]; w.cg[k] = c[1]; w.cb[k] = c[2];
+        w.sol[k] = w.solk[k] = 0; w.anchor[k] = 0;
+        w.touch(k % w.width, w.top + Math.floor(k / w.width));
+      }
+      return;
+    }
+    for (const k of cells) {
+      if (w.anchor[k] || w.mat[k] !== M.VIDA) continue;
+      const kx = k % w.width, ky = w.top + Math.floor(k / w.width);
+      if (w.solk[k] === ESPECIE.ACTINO && w.parts && hash(w.seed, w.tick, k, 98) % 100 < RECIFE.PO_DESFAZ) {
+        w.parts.esporos(w, kx, ky, w.cr[k], w.cg[k], w.cb[k], RECIFE.PO_PARTICULAS);
+        w.mat[k] = M.AR; w.sol[k] = w.solk[k] = 0; w.cr[k] = w.cg[k] = w.cb[k] = 0; w.poreVersion++;
+        w.touch(kx, ky);
+      } else w.anchor[k] = 1;
+      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, k);
+    }
+  }
   cell(w,x,y,i) {
     const m = w.mat[i];
     if ((w.flags[i] & 3) === (2 | (w.tick & 1))) return;
     if (m === M.AGREGADO) { if (!w.anchor[i]) this.bound(w,x,y,i); return; }
     if (w.anchor[i]) return;
+    if (m === M.VIDA) { this.vida(w,x,y,i); return; }
     if (m === M.GESSO) { this.gypsum(w,x,y,i); return; }
     if (m === M.QUARTZO || m === M.OXIDO) { this.piece(w,x,y,i); return; }
     if (m < M.AREIA || m > M.AGUA) return;

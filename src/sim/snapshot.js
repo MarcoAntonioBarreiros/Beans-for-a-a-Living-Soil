@@ -324,6 +324,8 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=parts.carga[k]===1?gasFlame(parts.life[k]):incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
     // Poeira da explosão: fria, sem brilho; some aos poucos no fim da vida.
+    // Pó do actinomiceto (G3, carga 1): esporos foscos, sem brilho; somem no fim da vida.
+    else if(parts.kind[k]===3&&parts.carga[k]===1){glow=0;fade=Math.min(256,parts.life[k]*16);}
     // Poeira da explosão: acende ao sair e vai apagando até a cor do solo, deixando rastro.
     else if(parts.kind[k]===3){
       const t=Math.min(1,parts.life[k]/(P.DUST_LIFE+P.DUST_LIFE_VAR)), hot=t*t;

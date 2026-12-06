@@ -1,11 +1,13 @@
 // Capturas do gerador de fase em Node, sem navegador: para cada semente, o mapa inteiro da fase
 // (cor), o mesmo com a rede de poros por cima e o registro da validação. Com --telas, também três
 // telas em tamanho real (CAMERA_LARGURA × TELA_ALTURA células, ampliadas --amplia vezes): do topo do
-// solo, do meio do horizonte B e do fundo, no meio da fase.
-//   node ferramentas/mapa-fase.js 1 2 3 --saida <pasta> [--reduz 2] [--telas] [--amplia 2]
+// solo, do meio do horizonte B e do fundo, no meio da fase. Com --recife (G3), um close de cada
+// espécie do recife que a semente tem (a maior colônia dela; 120 × 75 células, ampliadas 6 vezes).
+//   node ferramentas/mapa-fase.js 1 2 3 --saida <pasta> [--reduz 2] [--telas] [--recife] [--amplia 2]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gerarFase, NOME_FAIXA } from '../src/sim/fase.js';
+import { NOME_ESPECIE } from '../src/sim/recife.js';
 import { P } from '../src/sim/params.js';
 import { mapa, marcas } from '../src/render/mapa.js';
 import { writePNG } from './png.js';
@@ -14,6 +16,7 @@ const args = process.argv.slice(2);
 const opt = (name, fallback) => { const k = args.indexOf(name); return k >= 0 ? args.splice(k, 2)[1] : fallback; };
 const saida = opt('--saida', 'capturas-fase'), k = Number(opt('--reduz', 1)) | 0 || 1, amplia = Number(opt('--amplia', 2)) | 0 || 1;
 const telas = args.includes('--telas') ? args.splice(args.indexOf('--telas'), 1) : null;
+const recife = args.includes('--recife') ? args.splice(args.indexOf('--recife'), 1) : null;
 // Recorte da cor da fase (x0, y0, largura, altura), ampliado a vezes.
 function recorte(fase, x0, y0, w, h, a) {
   const out = new Uint8Array(w * a * h * a * 4);
@@ -45,6 +48,19 @@ for (const s of args.map(Number)) {
     for (const [nome, y0] of Object.entries(ys)) {
       const r = recorte(fase, x0, Math.max(0, Math.min(fase.height - h, y0)), w, h, amplia);
       writePNG(join(saida, `fase-${s}-tela-${nome}.png`), r.width, r.height, r.data);
+    }
+  }
+  if (recife) {
+    const maior = new Map();
+    for (const c of fase.recife.colonias) if (!maior.has(c.especie) || c.celulas > maior.get(c.especie).celulas) maior.set(c.especie, c);
+    linhas.push('', 'Closes do recife (a maior colônia de cada espécie):');
+    for (const [e, c] of [...maior].sort((a, b) => a[0] - b[0])) {
+      const w = 120, h = 75, [a, b, cx, cy] = c.caixa;
+      const x0 = Math.max(0, Math.min(fase.width - w, ((a + cx) >> 1) - (w >> 1))), y0 = Math.max(0, Math.min(fase.height - h, ((b + cy) >> 1) - (h >> 1)));
+      const r = recorte(fase, x0, y0, w, h, 6);
+      const nome = `fase-${s}-recife-${String(e).padStart(2, '0')}-${NOME_ESPECIE[e].split(' ')[0].normalize('NFD').replace(/[^a-z]/gi, '')}.png`;
+      writePNG(join(saida, nome), r.width, r.height, r.data);
+      linhas.push(`- ${nome}: ${NOME_ESPECIE[e]}, ${c.celulas} células, em (${c.x}, ${c.y}).`);
     }
   }
   writeFileSync(join(saida, `fase-${s}.txt`), linhas.join('\n') + '\n');

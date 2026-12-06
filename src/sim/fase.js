@@ -5,6 +5,7 @@ import { Root } from './root.js';
 import { TEX, SENO, cosT, sinT, ladrilho, corQuartzo, corNodulo, corPelota, corPalha, corFibra, corCasca, corGesso } from './texturas.js';
 import { paletaDe, paintedOptions } from './pintura.js';
 import { validar } from './validacao.js';
+import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE } from './recife.js';
 
 // Gerador de fase (etapa G1 de docs/gerador-fase.md). A partir da semente, e só dela:
 //   1. as faixas (superfície com palhada, horizonte A, pé-de-grade, horizonte B, fundo);
@@ -16,7 +17,9 @@ import { validar } from './validacao.js';
 //   3. o preenchimento do sólido por mistura de materiais (G1b, docs/gerador-fase-materiais.md): a
 //      matriz de cada faixa e, por cima, bolsões, lentes, veios, inclusões e fragmentos, pela
 //      receita da faixa; a cor vem da textura do material (texturas.js);
-//   4. a validação (validacao.js), que corrige ou sorteia de novo e registra o que fez.
+//   4. a validação (validacao.js), que corrige ou sorteia de novo e registra o que fez;
+//   5. o recife do solo (G3, recife.js): os crescimentos de superfície, semeados por microambiente,
+//      fora do caminho com folga e dos abrigos que a validação achou.
 // Tudo em inteiros e por hash: a mesma semente dá a mesma fase.
 
 // O que abriu cada célula aberta (1 a 15). Nas células sólidas, PAREDE | tipo marca a parede
@@ -587,9 +590,15 @@ export function gerarFase(semente) {
     tentativa++;
     registro.push(`A semente ${s} não passou na validação depois das correções; sorteio de novo.`);
   }
+  const recife = semearRecife(g, v);
+  const especies = recife.porEspecie.map((n, e) => n ? `${n} ${NOME_ESPECIE[e]}` : '').filter(Boolean).join('; ');
+  registro.push(`Recife: ${recife.colonias.length} colônias (${especies}); ${recife.crescem.length} crescem durante a partida; `
+    + `no máximo ${recife.familiasMax} famílias de cor por tela. Superfície coberta: `
+    + recife.cobertura.map((c, z) => `${NOME_ZONA_RECIFE[z]} ${c}%`).join(', ') + '.');
   return {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H,
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
+    sol: g.sol, solk: g.solk, recife,
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
     validacao: v, registro,
@@ -599,7 +608,10 @@ export function gerarFase(semente) {
 // Opções do mundo para a fase: a fase inteira fica na janela quente (uma página da altura da fase);
 // a região ativa começa com 640 × 384, anda dentro dela e muda de tamanho com a janela (REGIAO);
 // nada fora da fase é gerado.
+// O recife (sol: colônia; solk: espécie) entra no mundo junto com o resto, e as colônias que crescem
+// vão para a simulação (recifeDados; a Simulation faz a sua cópia).
 export function faseOptions(fase) {
-  const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette };
-  return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true };
+  const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
+    sol: fase.sol, solk: fase.solk, eps: new Uint8Array(fase.width * fase.height) };
+  return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife };
 }

@@ -224,21 +224,23 @@ export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4 });
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
-export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90, 12);
+export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90, 12, 3);
 
 // GESSO (G1b, 16): cristal dos veios do horizonte B; quebradiço (ver GESSO_* acima).
+// VIDA (G3, 17): crescimento de superfície do "recife do solo" (recife.js). A espécie vai em `solk` e
+// a colônia em `sol` (viajam com a célula); não guarda água, não abriga bactéria e não emite luz.
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
-  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15, GESSO: 16 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0, 0);
+  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15, GESSO: 16, VIDA: 17 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0, 0, 0);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0, 0);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0, 0);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0, 0);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0, 0);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0, 0, 0);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0, 0, 9);
 // Ferramenta Cavar (G1b): chance 1/CAVA de tirar a célula a cada passada do pincel; 0 = não cava.
 // O compactado é muito duro de cavar; quartzo e concreção, mais ainda; o coprólito é firme.
-export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1);
+export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1, 1);
 
 // Luz da cena pintada (M5). Só desenho: nada aqui é lido pela simulação, e mudar estes valores não
 // muda o hash. Ficam aqui para serem ajustados junto com os outros parâmetros (pedido do Marco).
@@ -370,4 +372,54 @@ export const FASE = Object.freeze({
   FOLGA: 12, ABRIGO_W: 36, ABRIGO_H: 22, ABRIGO_MIN: 6, ABRIGO_ESPACO: 220, ABRIGO_ALCANCE: 480,
   // Passagem mínima aberta pelo validador (raio) e tentativas antes de sortear de novo.
   LIGACAO_R: 9, TENTATIVAS: 6,
+});
+
+// Recife do solo (G3, recife.js; seção 4 de docs/gerador-fase.md): crescimentos de superfície que o
+// gerador de fase semeia nas paredes, tetos e chãos, cada um desenhado célula a célula como material
+// (VIDA; os minerais como GESSO, OXIDO e COPROLITO). Tamanhos em células.
+export const RECIFE = Object.freeze({
+  // Mosaico. MANCHA_MIN: menor colônia que fica (a menor é desfeita). FAMILIAS: no máximo tantas
+  // famílias de cor em qualquer tela (CAMERA_LARGURA × TELA_ALTURA), conferidas numa grade de cantos
+  // de FAMILIA_PASSO células. As peças da cor da própria terra (coprólito, concreções) não contam.
+  MANCHA_MIN: 12, FAMILIAS: 5, FAMILIA_PASSO: 32,
+  // Sementes por 1000 células de superfície (ar encostado em sólido), por zona: luz (superfície sob o
+  // céu), camada de superfície, horizonte A, pé-de-grade, horizonte B, fundo. A vida rareia com a
+  // profundidade e o mineral toma conta.
+  SEMENTES: [85, 40, 26, 2, 12, 5],
+  // Dominância: em cada microambiente, a dominante sai em DOMINANTE/100 das sementes, as segundas
+  // em SEGUNDA/100 e as raras no resto. Bairro: faixa de BAIRRO colunas; os minerais do horizonte B
+  // e do fundo mudam de um bairro para outro, um bairro por fase é o do Fusarium e as colônias
+  // ocupam do meio de cada bairro para as bordas (recife.js).
+  DOMINANTE: 75, SEGUNDA: 20, BAIRRO: 700,
+  // Microambiente. Matéria orgânica "perto": ao menos MO_MIN células orgânicas no quadrado de lado
+  // 2 × MO_RAIO + 1. Umidade da parede (fração de CAP, ×256) mais UMIDO_CHAO no chão e menos no teto;
+  // abaixo de SECO é parede seca (pó e tufo). Gesso "perto" (agulhas): no quadrado de GESSO_RAIO.
+  MO_RAIO: 7, MO_MIN: 24, UMIDO_CHAO: 40, SECO: 112, GESSO_RAIO: 14,
+  // Cor: força da cor das colônias (256 = cheia, 0 = cinza). Regra pendente do Marco, "brilho é
+  // informação": cor forte, mas fosca; nenhuma colônia emite luz (só a química emite).
+  COR_FORTE: 256,
+  // Formas ([mínimo, variação]). Crosta: alcance ao longo da superfície e espessura máxima. Cacho:
+  // bolas e raio. Tufo (micélio): ramos, comprimento. Almofada (musgo): largura e altura. Haste
+  // (plântula): altura. Rede (mixomiceto): alcance e arcos. Agulhas (gesso): quantas e comprimento.
+  // Bolinhas (concreções): quantas e raio. Monte de coprólito: pelotas.
+  CROSTA_R: [4, 7], CROSTA_ESP: 6, LIQUEN_ESP: 4, PO_ESP: 5,
+  CACHO_BOLAS: [3, 4], CACHO_R: [2, 2],
+  TUFO_RAMOS: [3, 4], TUFO_COMP: [7, 12],
+  ALMOFADA_L: [9, 12], ALMOFADA_H: [4, 4],
+  HASTE_H: [9, 12],
+  REDE_R: [8, 10], REDE_ARCOS: [2, 3],
+  AGULHAS: [3, 5], AGULHA_COMP: [4, 10],
+  BOLINHAS: [2, 3], BOLINHA_R: [1, 2],
+  MONTE_PELOTAS: [5, 6],
+  // Crescimento durante a partida (só micélio, Fusarium e mixomiceto, só na região ativa): uma vez a
+  // cada PERIODO tiques, cada colônia dá um passo com chance PASSO/100. Micélio: ponta que avança,
+  // ramifica com chance 1/RAMIFICA, até MICELIO_MAX células e MICELIO_PONTAS pontas. Fusarium: crosta
+  // que avança pela superfície, até FUSARIUM_MAX células. Mixomiceto: rasteja uma célula por passo,
+  // sem crescer; abre um arco novo na frente com chance 1/MIXO_ARCO.
+  PERIODO: 15, PASSO: 60, RAMIFICA: 7, MICELIO_MAX: 240, MICELIO_PONTAS: 14, FUSARIUM_MAX: 360, MIXO_ARCO: 9,
+  // Toque. Uma colônia solta (perturbada e sem nenhuma célula encostada em sólido) vira detrito
+  // (matéria orgânica, que cai); a busca da colônia para em GRUDA_MAX células (maior que isso fica).
+  // Actinomiceto tocado solta PO_PARTICULAS de pó (esporos, sem brilho) a até PO_V (/256 de célula
+  // por tique) e se desfaz com chance PO_DESFAZ/100.
+  GRUDA_MAX: 700, PO_PARTICULAS: 3, PO_V: 260, PO_DESFAZ: 45, PO_VIDA: 40,
 });

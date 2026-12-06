@@ -1,6 +1,7 @@
-import { M, P, HARD, SOL } from './params.js';
+import { M, P, HARD, SOL, RECIFE } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
+import { detrito } from './recife.js';
 
 // Partículas livres (M3), como no Noita: a célula que recebe impulso sai da grade e voa, levando
 // tudo o que tinha (material, cor herdada da pintura, água, biologia e soluto). Voa com gravidade e
@@ -75,6 +76,11 @@ export class Particles {
     if (w.sol) { this.sol[k] = w.sol[i]; this.solk[k] = w.solk[i]; w.sol[i] = w.solk[i] = 0; }
     // Gesso que voa é estilhaço (sol = 1): ao pousar, é cascalho e não se parte de novo.
     if (m === M.GESSO) this.sol[k] = 1;
+    // Pedaço de colônia do recife arrancado (G3): é detrito, matéria orgânica escurecida.
+    if (m === M.VIDA) {
+      const c = detrito(this.cr[k], this.cg[k], this.cb[k]);
+      this.mat[k] = M.ORGANICA; this.cr[k] = c[0]; this.cg[k] = c[1]; this.cb[k] = c[2]; this.sol[k] = this.solk[k] = 0;
+    }
     w.mat[i] = M.AR; w.wat[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.anchor[i] = 0;
     w.vx[i] = w.vy[i] = 0; w.flags[i] = 0;
     w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
@@ -238,6 +244,17 @@ export class Particles {
     }
     if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
     return true;
+  }
+  // Pó do actinomiceto tocado (G3): esporos, poeira fria e fosca (carga 1: sem o brilho da poeira
+  // da explosão), na cor da colônia, saindo devagar em volta de (cx, cy). Não é matéria: só some.
+  esporos(w, cx, cy, r, g, b, n) {
+    for (let q = 0; q < n; q++) {
+      const h = hash(w.seed, w.tick, cy * w.width + cx + q * 7919, 99), v = RECIFE.PO_V;
+      const p = this.spawn(cx * ONE + HALF, cy * ONE + HALF, (h % (2 * v + 1)) - v, ((h >>> 10) % (2 * v + 1)) - v, KIND.POEIRA);
+      if (p < 0) return;
+      this.carga[p] = 1; this.life[p] = RECIFE.PO_VIDA + ((h >>> 20) % RECIFE.PO_VIDA);
+      this.cr[p] = r; this.cg[p] = g; this.cb[p] = b;
+    }
   }
   tail(w, k) {
     const h = hash(w.seed, w.tick, this.id[k], 91);

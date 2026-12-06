@@ -10,6 +10,7 @@ import { Fungus } from './fungus.js';
 import { Fluids } from './fluid.js';
 import { Particles } from './particles.js';
 import { Reactions } from './reacoes.js';
+import { Recife } from './recife.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -29,6 +30,8 @@ export class Simulation {
     // Reações (M4), pela tabela de reacoes.js.
     this.reactions = this.particles ? new Reactions(world, this.particles) : null;
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
+    // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida.
+    this.recife = world.recifeDados ? new Recife(world.recifeDados) : null;
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
     world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
@@ -57,6 +60,7 @@ export class Simulation {
     this.fungus.run(w);
     this.colony.run(w,this.root,this.swarm,this.fungus);
     this.worms.run(w);
+    this.recife?.run(w);
     w.account();
   }
 }

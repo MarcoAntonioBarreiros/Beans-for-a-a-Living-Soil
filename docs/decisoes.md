@@ -1022,6 +1022,83 @@ faixa e por bolsão; a cor vem da textura do material da célula. Implementaçã
   existiam no motor). Testes novos em `tests/materiais.test.js`.
 - **Saiu:** os bolsões de "argila com gesso" do G1 (só cor); o gesso agora é material, nos veios.
 
+## 2026-12-06 — G3: recife do solo
+
+Seção 4 do `gerador-fase.md`. Gerador e crescimento em `src/sim/recife.js`; parâmetros em
+`RECIFE` (`params.js`); o gerador de fase chama o recife depois da validação (passo 5 de `fase.js`).
+
+- **Material novo, `VIDA` (17):** o crescimento vivo de superfície. A espécie vai em `solk` e a
+  colônia em `sol` (as camadas que já viajam com a célula). Não guarda água, não conduz, não tem o
+  brilho de umidade e não emite luz. Os minerais do recife são materiais que já existiam: agulhas
+  de `GESSO`, concreções de `OXIDO` e montinhos de `COPROLITO` (com a água inicial dele); por isso
+  as agulhas se partem em estilhaços, a concreção é dura e o montinho desmancha com água rápida.
+- **Forma por espécie** (um gerador pequeno para cada uma, célula a célula): musgo em almofada com
+  cápsulas (no chão; na parede, crosta fina); plântula em haste com dois cotilédones; líquen
+  vermelho, Serratia, Fusarium e actinomiceto em crosta (espalha pela superfície a partir da semente,
+  com borda lobada, e engrossa em domo); micélio em tufo ramificado; mixomiceto em rede (película e
+  arcos); levedura em cacho de bolas; agulhas de gesso em leque de prismas retos de duas faces (não
+  se confundem com o micélio, que é fio torto de uma célula); concreções de ferro e manganês em
+  bolinhas com reflexo; coprólito em montinho de pelotas no chão das galerias.
+- **Cor por colônia:** cada espécie tem uma família de 4 tons (contorno, escuro, médio, claro), em
+  duas variantes que a colônia sorteia. O tom de cada célula sai da vizinhança na própria colônia:
+  contorno de 1 célula mais escuro onde há corpo atrás, luz em cima à esquerda, sombra embaixo à
+  direita, fio de uma célula claro, e um padrão no miolo por espécie. A conta é da simulação
+  (`tomVida`) e é refeita quando a colônia cresce ou perde célula; o render só lê a cor.
+- **Regra de cor pendente do Marco ("brilho é informação"):** implementada como pedido: cor forte
+  e fosca, nada do recife emite luz (o pó do actinomiceto é poeira sem brilho). A intensidade é
+  `RECIFE.COR_FORTE` (256 = cor cheia; menos que isso puxa para o cinza da mesma luminância).
+- **Mancha mínima e nada solto:** a colônia com menos de `MANCHA_MIN` = 12 células é desfeita, e
+  de cada colônia fica só o maior pedaço ligado (o que o desenho deixou solto volta a ser ar).
+- **No máximo 5 famílias de cor por tela** (`FAMILIAS`), conferido em qualquer posição da câmera
+  (janela `CAMERA_LARGURA` × `TELA_ALTURA`): a colônia que traria a sexta família à tela não entra.
+  Musgo e plântula são uma família; concreções e coprólito, da cor da própria terra, não contam.
+- **Microambientes e dominante:** a semente cai numa superfície (teto, parede ou chão) e o lugar
+  decide o elenco: superfície com luz (solo ou palhada: musgo ou líquen, plântula com o musgo,
+  mixomiceto de segunda na palhada); matéria orgânica (apoio orgânico, palha no escuro ou chão
+  perto de matéria orgânica: mixomiceto); canal de raiz morta e teto ou parede perto de matéria
+  orgânica (micélio); parede úmida (Serratia ou levedura); parede seca, inclusive tudo que não é
+  chão na camada de superfície (actinomiceto); chão de galeria (montinho de coprólito);
+  horizonte B (concreções ou agulhas; agulhas perto do gesso); pé-de-grade (actinomiceto); fundo
+  (manganês ou ferro, agulhas raras). Em cada microambiente a dominante sai em 75% das sementes.
+- **Elenco por fase, não por bairro (decisão minha, para o Marco conferir):** a tela tem a largura
+  de um bairro (692 e 700 colunas), então quase toda tela veria dois bairros, e dois elencos
+  diferentes não cabem em 5 famílias (as tentativas deixavam o mixomiceto, a plântula ou o próprio
+  micélio de fora). Por isso a luz (musgo ou líquen) e as paredes úmidas (Serratia ou levedura) são
+  sorteadas uma vez por fase: a variedade dessas fica de uma semente para outra. Os minerais do B e
+  do fundo mudam de bairro em bairro. **Um bairro por fase é o do Fusarium:** lá ele é a dominante
+  das paredes úmidas, no lugar da Serratia ou da levedura (onde o Fusarium cresce é escolha minha;
+  a tabela só diz "paredes com Fusarium"). As colônias ocupam do meio de cada bairro para as
+  bordas, e cada espécie do elenco garante ao menos uma colônia por bairro antes das outras.
+- **Zonas:** sementes por 1000 células de superfície (`SEMENTES`): luz 85, camada de superfície
+  40, horizonte A 26, pé-de-grade 2, B 12, fundo 5. Nas sementes 1 a 3, a superfície coberta fica
+  em 55–65% sob o céu, 28–36% na camada de superfície, 21–22% no A, 0–3% no pé-de-grade, 6–7% no
+  B e 2–4% no fundo: a vida rareia com a profundidade e o mineral toma conta.
+- **O recife não fecha a passagem:** o quadrado de folga do caminho validado (com 4 células de
+  margem) e os abrigos ficam fora do alcance das sementes.
+- **Durante a partida** (classe `Recife`, chamada em `step.js`): só o micélio, o Fusarium e o
+  mixomiceto mudam, e só na região ativa. A cada `PERIODO` = 15 tiques, cada colônia dá um passo
+  com chance de 60%: a ponta do micélio avança e às vezes ramifica (até 240 células por colônia);
+  o Fusarium avança pela superfície (até 360); o mixomiceto rasteja (ganha a célula da frente e
+  perde a de trás, sem crescer) e às vezes abre um arco novo. Inteiro e por hash: reproduzível.
+- **Como material:** perturbada (cavar, explosão, água, peça que cai), a colônia que ainda encosta
+  em sólido fica parada de novo e refaz a cor; sem nada em que se prender vira detrito (matéria
+  orgânica escurecida) e cai. Célula arrancada que voa também vira matéria orgânica. O
+  actinomiceto tocado solta pó (poeira fosca na cor da colônia, que só some) e 45% das células
+  tocadas se desfazem.
+- **Correção no validador (G1):** o caminho com folga era guardado com x e y trocados (o
+  `reverse()` de um vetor de pares). Só o mapa de depuração usava, e o tracejado saía no lugar
+  errado; agora são pares (x, y), da superfície ao fundo, e o recife usa para não fechar a passagem.
+- **O que a tabela pede e ainda não existe (não inventei):** zona junto à raiz viva (o mosaico
+  mais denso) e pelos radiculares (a fase não tem raiz viva); Trichoderma e os esporos verdes; o
+  colêmbolo que pasta (micélio e colônias como comida); o Fusarium que infecta (só a crosta que
+  avança); secar no veranico (não há estação); o recife não queima (o fogo só pega em palha e
+  matéria orgânica seca); o brilho dos estilhaços de gesso é o que o gesso já tem.
+- **Custo:** o recife soma uns 150 a 250 ms à geração da fase (500 a 700 ms no total, no PC); na
+  partida, só as colônias que crescem, na região ativa, a cada 15 tiques.
+- **Ferramenta:** `ferramentas/mapa-fase.js --recife` grava um close de cada espécie (a maior
+  colônia da semente). Testes novos em `tests/recife.test.js`; os testes de repouso da fase
+  ignoram o crescimento do recife.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

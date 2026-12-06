@@ -63,8 +63,9 @@ test('G1 — a fase fica em repouso no motor, com a região ativa andando pela f
       visto.push([w.ax, w.ay]);
       assert.ok(w.ay + w.ah <= w.height && w.ax + w.aw <= w.width, 'região dentro da fase');
     }
+    // O recife que cresce durante a partida (G3: micélio, Fusarium, mixomiceto) não conta.
     let mudou = 0;
-    for (let i = 0; i < antes.length; i++) if (antes[i] !== w.mat[i]) mudou++;
+    for (let i = 0; i < antes.length; i++) if (antes[i] !== w.mat[i] && antes[i] !== M.VIDA && w.mat[i] !== M.VIDA) mudou++;
     return { mudou, visto, hash: estado(w) };
   };
   const a = rodar();
@@ -90,8 +91,9 @@ test('Zoom — a região ativa muda de tamanho por ação (REGIAO), em repouso e
       assert.ok(w.ax >= 0 && w.ay >= 0 && w.ax + w.aw <= w.width && w.ay + w.ah <= w.height, 'região dentro da fase');
       assert.equal(sim.fluids.air.gw, Math.ceil(w.aw / sim.fluids.air.c));
     }
+    // O recife que cresce durante a partida (G3: micélio, Fusarium, mixomiceto) não conta.
     let mudou = 0;
-    for (let i = 0; i < antes.length; i++) if (antes[i] !== w.mat[i]) mudou++;
+    for (let i = 0; i < antes.length; i++) if (antes[i] !== w.mat[i] && antes[i] !== M.VIDA && w.mat[i] !== M.VIDA) mudou++;
     return { mudou, visto, hash: estado(w) };
   };
   const a = rodar();
