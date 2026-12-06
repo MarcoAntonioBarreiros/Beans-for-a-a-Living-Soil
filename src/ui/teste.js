@@ -30,6 +30,15 @@ export function teste(renderer,seed,sim,charge) {
     }
     select.onchange=()=>light.setRes(Number(select.value));
     label.append(select);bar.append(label);
+    // Sliders de ajuste (só desenho): luz ambiente e quanto a luz entra no solo, por célula.
+    const slider=(text,min,max,step,get,set)=>{
+      const l=document.createElement('label'), r=document.createElement('input'), o=document.createElement('output');
+      l.textContent=text+' ';r.type='range';r.min=min;r.max=max;r.step=step;r.value=get();o.value=Number(get()).toFixed(2);
+      r.oninput=()=>{set(Number(r.value));o.value=Number(r.value).toFixed(2);};
+      l.append(r,o);bar.append(l);
+    };
+    slider('Ambiente',0,0.6,0.01,()=>light.ambient,v=>{light.ambient=v;});
+    slider('Luz no solo',0.2,0.95,0.01,()=>light.solo,v=>{light.solo=v;});
   }
   check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
   check('Escala',state.on,v=>{state.on=v;});

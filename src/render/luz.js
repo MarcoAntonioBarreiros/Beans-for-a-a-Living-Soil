@@ -34,6 +34,8 @@ export class Lighting {
     this.format = this.hdr ? gl.RGBA16F : gl.RGBA8;
     this.aw = aw; this.ah = ah;
     this.on = true; this.bloom = true;
+    // Ajustáveis pelos sliders da cena: luz ambiente e quanto a luz entra no solo.
+    this.ambient = LUZ.AMBIENTE; this.solo = LUZ.SOLIDO;
     this.res = matchMedia('(pointer: coarse)').matches ? LUZ.RES_MOBILE : LUZ.RES;
     this.seedProg = program(gl, seed);
     this.propProg = program(gl, propagate);
@@ -161,7 +163,7 @@ export class Lighting {
       gl.uniform2i(p.u.uSize, lw, lh);
       const k = LUZ.QUEDA ** D;
       gl.uniform1f(p.u.uK, k); gl.uniform1f(p.u.uKd, k ** Math.SQRT2);
-      gl.uniform1f(p.u.uSolid, LUZ.SOLIDO ** D); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
+      gl.uniform1f(p.u.uSolid, this.solo ** D); gl.uniform1f(p.u.uSolidHard, LUZ.PEDRA ** D); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
       gl.uniform1f(p.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(p.u.uScatter, LUZ.CEU_ESPALHA);
       gl.uniform3f(p.u.uWater, ...LUZ.AGUA.map(a => (a * LUZ.QUEDA) ** D));
       gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map(c => c / 8));
@@ -210,7 +212,7 @@ export class Lighting {
     gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
     gl.uniform1i(c.u.uHeight, v.canvas.height); gl.uniform1i(c.u.uScale, v.scale); gl.uniform1i(c.u.uD, D);
     gl.uniform1i(c.u.uLit, Number(this.on)); gl.uniform1i(c.u.uBloomOn, Number(this.bloom));
-    gl.uniform1f(c.u.uAmb, LUZ.AMBIENTE); gl.uniform1f(c.u.uAmbBg, LUZ.AMBIENTE_FUNDO); gl.uniform1f(c.u.uBgLight, LUZ.FUNDO_LUZ);
+    gl.uniform1f(c.u.uAmb, this.ambient); gl.uniform1f(c.u.uAmbBg, this.ambient * LUZ.AMBIENTE_FUNDO / LUZ.AMBIENTE); gl.uniform1f(c.u.uBgLight, LUZ.FUNDO_LUZ);
     gl.uniform1f(c.u.uHaze, LUZ.POEIRA); gl.uniform1f(c.u.uHazeWater, LUZ.POEIRA_AGUA);
     gl.uniform1f(c.u.uExposure, LUZ.EXPOSICAO); gl.uniform1f(c.u.uKnee, LUZ.JOELHO);
     // Tinta da cena inteira: a emissão total da janela e os clarões em andamento, em tom quente.

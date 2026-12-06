@@ -139,6 +139,7 @@ export function glyphs(w,x0,y0,width,height,out) {
 export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202});
 // Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
 // laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
+const ACID = [200, 140, 255];
 const RAMP = [[0, [70, 8, 2], 0], [0.18, [150, 24, 6], 40], [0.4, [255, 92, 18], 110], [0.65, [255, 190, 60], 190], [0.85, [255, 238, 170], 240], [1, [255, 252, 236], 255]];
 export function incandescence(life) {
   const t = Math.max(0, Math.min(1, life / LUZ.FAISCA_BRANCA));
@@ -176,6 +177,8 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     let c=parts.color(k), glow=parts.glow[k], fade=256;
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
+    // Gota de ácido em voo: fluorescente, lilás.
+    else if(parts.solk[k]===1&&parts.sol[k]){c=ACID;glow=LUZ.GOTA_ACIDO;total+=glow;}
     const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
     if(speed>256){
       const sx=Math.round(vx*256/speed), sy=Math.round(vy*256/speed);

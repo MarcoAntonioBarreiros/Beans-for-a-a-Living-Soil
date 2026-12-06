@@ -127,6 +127,8 @@ void main(){
         float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
         // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
+        // Fluorescência do ácido: lilás vivo, estável (convenção do jogo para o reagente).
+        if(sk==1)emission=vec4(vec3(.78,.5,1.)*a*${f(LUZ.EMISSAO_ACIDO)}/ENC,1.);
         if(sk==3)emission=vec4(sc*a*${f(LUZ.EMISSAO_PLUMA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*1.3+float(world.x)*.07+float(world.y)*.05))/ENC,1.);
       }
       // Linha clara só na superfície livre (ar ou gás logo acima).

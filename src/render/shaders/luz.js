@@ -17,7 +17,7 @@ import { M } from '../../sim/params.js';
 const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
 bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
 
-// Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 1 = sólido), mais o
+// Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 0,8 = solo, 1 = pedra), mais o
 // clarão das explosões (luz que a cena recebe, bloqueada pelas paredes como qualquer outra).
 export const seed = `#version 300 es
 precision highp float;
@@ -32,19 +32,19 @@ ${OPEN}
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD;
   vec3 e=vec3(0.);vec3 sum=vec3(0.);
-  int n=0,solid=0,water=0;
+  int n=0,solid=0,water=0,hard=0;
   for(int dy=0;dy<uD;dy++)for(int dx=0;dx<uD;dx++){
     ivec2 p=base+ivec2(dx,dy);
     if(p.x>=uView.x||p.y>=uView.y)continue;
     vec3 v=texelFetch(uEmit,p,0).rgb;
     e=max(e,v);sum+=v;n++;
     int m=int(texelFetch(uState,p,0).r*255.+.5);
-    solid+=int(!openCell(m)&&!liquidCell(m));water+=int(liquidCell(m));
+    solid+=int(!openCell(m)&&!liquidCell(m));water+=int(liquidCell(m));hard+=int(m==${M.PEDRA});
   }
   if(n>1)e=mix(e,sum/float(n),.5);
   e*=uGain;
-  float type=solid*2>=max(n,1)?1.:water*2>=max(n,1)?.5:0.;
-  if(type<.75){
+  float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.8):water*2>=max(n,1)?.5:0.;
+  if(type<.65){
     vec2 c=vec2(base)+float(uD)*.5;
     for(int k=0;k<uFlashN;k++){
       float d=distance(c,uFlash[k].xy)/max(uFlash[k].z,1.);
@@ -61,7 +61,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uSeed,uLight,uSky;
 uniform ivec2 uSize;
-uniform float uK,uKd,uSolid,uSpread,uBounce,uScatter;
+uniform float uK,uKd,uSolid,uSolidHard,uSpread,uBounce,uScatter;
 uniform vec3 uWater,uSkyTop;
 uniform int uTop;
 layout(location=0) out vec4 outLight;
@@ -70,8 +70,11 @@ const ivec2 O[8]=ivec2[8](ivec2(1,0),ivec2(-1,0),ivec2(0,1),ivec2(0,-1),ivec2(1,
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy);
   vec4 s=texelFetch(uSeed,q,0);
-  bool solid=s.a>.75, water=!solid&&s.a>.25;
+  bool solid=s.a>.65, water=!solid&&s.a>.25;
   vec3 trans=water?uWater:vec3(1.);
+  // Quanto a luz entra no sólido, por célula: solo (grãos, agregados) deixa a face iluminada
+  // mostrar a pintura por algumas células; a pedra é opaca.
+  float pen=s.a>.9?uSolidHard:uSolid;
   // Fontes: o máximo do que chega das vizinhas. Amostra aberta não recebe de sólido (a luz não sai
   // do outro lado da parede); sólido que recebe de sólido perde uSolid por passo (borda acesa).
   vec3 g=vec3(0.);
@@ -80,10 +83,10 @@ void main(){
     ivec2 n=q+O[k];
     if(n.x<0||n.y<0||n.x>=uSize.x||n.y>=uSize.y)continue;
     vec4 l=texelFetch(uLight,n,0);
-    bool ns=l.a>.75;
+    bool ns=l.a>.65;
     if(O[k].y==-1)up[O[k].x+1]=ns;
     if(!solid&&ns)continue;
-    g=max(g,l.rgb*((k<4?uK:uKd)*(solid&&ns?uSolid:1.)));
+    g=max(g,l.rgb*((k<4?uK:uKd)*(solid&&ns?pen:1.)));
   }
   // Céu: desce da linha de cima (linha 0 = topo da janela), abrindo uSpread para cada lado. O que
   // iria para uma parede fica no feixe (reflete nela): num poço estreito a luz chega ao fundo.
@@ -98,7 +101,7 @@ void main(){
       bool ns=up[dx+1];
       if(!solid&&ns)continue;
       float wgt=dx==0?1.-2.*uSpread:uSpread;
-      sk+=texelFetch(uSky,n,0).rgb*wgt*(solid&&ns?uSolid:1.);wsum+=wgt;
+      sk+=texelFetch(uSky,n,0).rgb*wgt*(solid&&ns?pen:1.);wsum+=wgt;
     }
     if(!solid&&wsum>0.)sk/=wsum;
   }
