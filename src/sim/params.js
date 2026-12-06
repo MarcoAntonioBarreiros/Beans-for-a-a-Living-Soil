@@ -79,7 +79,7 @@ export const P = Object.freeze({
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
-  EXPLO_RADIUS: 16, EXPLO_ENERGY: 160, EXPLO_BLOCK: 2, EXPLO_KICK: 26, EXPLO_UP: 300,
+  EXPLO_RADIUS: 16, EXPLO_ENERGY: 200, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
   LAUNCH_GAIN: 26, CAPSULE_DROPS: 140, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,

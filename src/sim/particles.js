@@ -315,7 +315,7 @@ export class Particles {
       const len = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) * 16));
       const v = e * P.EXPLO_KICK;
       const jx = (h % 257) - 128, jy = ((h >>> 9) % 257) - 128;
-      this.lift(w, x, y, Math.trunc(dx * 16 * v / len / 8) + jx * 2, Math.trunc(dy * 16 * v / len / 8) + jy * 2 - P.EXPLO_UP);
+      this.lift(w, x, y, Math.trunc(dx * 16 * v / len) + jx * 2, Math.trunc(dy * 16 * v / len) + jy * 2 - P.EXPLO_UP);
     }
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);

@@ -30,6 +30,14 @@ const STONE = [[74, 70, 66], [88, 82, 76], [62, 58, 55], [98, 92, 84], [80, 74, 
 const CLAY = [[150, 108, 76], [138, 98, 70], [162, 120, 86], [126, 90, 66], [144, 104, 74]];
 const GASC = [[176, 206, 210], [160, 192, 198], [190, 216, 218]];
 
+// Só os marrons da paleta (vermelho > verde > azul), sem os verdes e azulados da pintura: assim
+// o grão posto pela bancada não vira confete.
+function browns(pal) {
+  const out = [];
+  for (let k = 0; k < pal.length; k += 3) if (pal[k] > pal[k + 1] + 8 && pal[k + 1] > pal[k + 2] + 4) out.push(pal[k], pal[k + 1], pal[k + 2]);
+  return out.length ? Uint8Array.from(out) : pal;
+}
+
 export function stampTrials(scene) {
   const { width: W, height: H, mat, wat, rgb, anchor, palette } = scene;
   if (W < 640 || H < 384) return scene;
@@ -47,7 +55,7 @@ export function stampTrials(scene) {
     else if (m === M.GAS) c = GASC[h % GASC.length];
     // Grão de solo sobre o que era poro na pintura: cor da paleta do agregado, em grãos de 2 × 2.
     else if ((m === M.AREIA || m === M.AGREGADO) && rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2] < 90) {
-      const pal = palette[M.AGREGADO] ?? palette[M.AREIA], k = 3 * (hash(7, x >> 1, y >> 1, 71) % (pal.length / 3));
+      const pal = browns(palette[M.AGREGADO] ?? palette[M.AREIA]), k = 3 * (hash(7, x >> 1, y >> 1, 71) % (pal.length / 3));
       c = [pal[k], pal[k + 1], pal[k + 2]];
     }
     else if (m === M.RAIZ) c = [[196, 172, 138], [182, 158, 126], [210, 188, 152]][h % 3];
