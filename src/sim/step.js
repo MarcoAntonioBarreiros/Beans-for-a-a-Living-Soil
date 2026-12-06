@@ -31,10 +31,12 @@ export class Simulation {
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
+    world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
     // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
     // CHUVA chega uma vez por ação, com a intensidade no raio.
     // FOCO (fase gerada): a região ativa vai para onde a câmera está; entra como ação, reproduzível.
-    this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
+    // REGIAO (fase gerada): a região ativa passa a ter x × y células (cresce com o zoom da câmera).
+    this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
       : tool==='INOCULAR' ? this.swarm.release(w,x,y)
       : tool==='FOGO' ? this.reactions?.light(w,x,y)

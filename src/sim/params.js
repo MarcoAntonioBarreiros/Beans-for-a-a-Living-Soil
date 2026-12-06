@@ -34,6 +34,9 @@ export const P = Object.freeze({
   TOP_MOISTURE: 155, MIN_MOISTURE: 44, MOISTURE_DEPTH: 3, POCKET_BOOST: 64,
   WORLD_W: 1024, PAGE_H: 256, HOT_PAGES: 4, CHUNK: 32,
   ACTIVE_W: 640, ACTIVE_H: 384, SURFACE: 16, HORIZON_A: 150,
+  // Câmera das cenas pintadas: maior zoom (pixels da tela por célula) e, na fase gerada, a folga
+  // entre a janela e a região ativa (a região, alinhada aos pedaços de 32, tem de conter a janela).
+  ZOOM_MAX: 16, CAMERA_FOLGA: 48,
   TICK_HZ: 30, MAX_SUBSTEPS: 3, W_AGUA: 240, MAX_APICES: 64,
   // Cena pintada (?cena=teste&pintura=nome): alcance da regra de apoio depois de perturbada,
   // raio da perturbação ao cavar e umidade inicial (fração de CAP, ×256).

@@ -17,7 +17,7 @@ export function release(w, x, y, r, fluids = false) {
 
 export class Physics {
   constructor(world) {
-    this.stamped = new Int32Array(world.aw * world.ah);
+    this.stamped = new Int32Array(world.maxAw * world.maxAh);
     this.count = 0;
   }
   move(w, x, y, i, dx, dy, period) {

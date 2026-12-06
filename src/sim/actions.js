@@ -10,9 +10,10 @@ export class Actions {
     if (!batch) return;
     for (const action of batch) {
       const { ferramenta, x, y, raio } = action;
-      // Chuva, lançador e foco chegam uma vez por ação (o lançador leva velocidade e carga na ação;
-      // o foco leva a região ativa para (x, y) na fase gerada).
-      if (ferramenta === 'CHUVA' || ferramenta === 'LANCAR' || ferramenta === 'FOCO') { visit(world, ferramenta, x, y, raio, action); continue; }
+      // Chuva, lançador, foco e região chegam uma vez por ação (o lançador leva velocidade e carga na
+      // ação; o foco leva a região ativa para (x, y) na fase gerada; a região muda o tamanho dela
+      // para x × y).
+      if (ferramenta === 'CHUVA' || ferramenta === 'LANCAR' || ferramenta === 'FOCO' || ferramenta === 'REGIAO') { visit(world, ferramenta, x, y, raio, action); continue; }
       for (let cy = Math.max(world.ay, y-raio); cy <= Math.min(world.ay+world.ah-1, y+raio); cy++)
         for (let cx = Math.max(world.ax, x-raio); cx <= Math.min(world.ax+world.aw-1, x+raio); cx++)
           if ((cx-x)**2 + (cy-y)**2 <= raio**2) visit(world, ferramenta, cx, cy);

@@ -9,10 +9,14 @@ export class View {
     // `margin`: quanto a janela fica menor que a região ativa, para caber nela apesar do alinhamento
     // da região aos pedaços (32 células).
     this.free=false;this.margin=0;
+    // Zoom escolhido (pixels da tela por célula, inteiro); 0 = automático. Na câmera presa à região
+    // ativa (cena de teste) só aproxima; na livre (fase) também afasta, até a fase inteira caber na
+    // largura ou na altura, e a região ativa cresce junto (ação REGIAO, ver main.js).
+    this.zoom=0;
     // Centro fixo de uma cena (célula do mundo no meio da largura, e a linha do topo); vale
     // enquanto a câmera não segue a raiz nem foi arrastada.
     this.center=null;
-    this.pixels=new Uint8Array(w.aw*w.ah*4);
+    this.pixels=new Uint8Array(w.maxAw*w.maxAh*4);
     // Cor dos grãos (só na cena de teste) e quantas linhas a janela mostra no mínimo: 0 = a cena
     // inteira cabe na tela, com a maior escala inteira que ainda a cobre.
     this.tints=null;this.rows=190;
@@ -35,7 +39,7 @@ export class View {
       canvas.height=Math.max(1,Math.min(limit,ph));
       canvas.style.width=canvas.width/dpr+'px';
       canvas.style.height=canvas.height/dpr+'px';
-      this.scale=Math.max(1,this.rows?Math.floor(canvas.height/this.rows):1,Math.ceil(canvas.width/(w.aw-this.margin)),Math.ceil(canvas.height/(w.ah-this.margin)));
+      this.scale=this.escala(canvas.width,canvas.height);
       this.width=Math.ceil(canvas.width/this.scale); this.height=Math.ceil(canvas.height/this.scale);
       this.position();
     };
@@ -45,6 +49,22 @@ export class View {
     try { this.observer.observe(host,{box:'device-pixel-content-box'}); }
     catch { this.observer.observe(host); }
     window.addEventListener('resize',()=>resize());
+  }
+  // Escala (pixels da tela por célula) para uma tela de cw × ch. A menor é a que ainda cabe: na
+  // câmera presa, a janela dentro da região ativa; na livre, dentro da fase. Sem zoom escolhido, a
+  // livre mostra uma tela da fase (P.ACTIVE_W × P.ACTIVE_H), como a cena de teste.
+  escala(cw,ch) {
+    const w=this.world;
+    const menor=this.free ? Math.max(1,Math.ceil(cw/w.width),Math.ceil(ch/w.height))
+      : Math.max(1,this.rows?Math.floor(ch/this.rows):1,Math.ceil(cw/(w.aw-this.margin)),Math.ceil(ch/(w.ah-this.margin)));
+    const auto=this.free ? Math.max(Math.ceil(cw/P.ACTIVE_W),Math.ceil(ch/P.ACTIVE_H)) : menor;
+    return Math.max(menor,Math.min(P.ZOOM_MAX,this.zoom||auto));
+  }
+  // Região ativa de que a janela precisa na câmera livre (cabe a janela com a folga; nunca menor
+  // que a tela padrão nem maior que a fase).
+  regiao() {
+    const w=this.world, s=w.chunk, f=(n,padrao,lim)=>Math.min(lim,Math.max(padrao,Math.ceil((n+this.margin)/s)*s));
+    return [f(this.width,P.ACTIVE_W,Math.min(w.width,w.maxAw)),f(this.height,P.ACTIVE_H,Math.min(w.height,w.maxAh))];
   }
   position() {
     const w=this.world;

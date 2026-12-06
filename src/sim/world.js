@@ -13,6 +13,10 @@ export class World {
     this.height = this.pageH * (options.pages ?? P.HOT_PAGES);
     this.aw = options.aw ?? P.ACTIVE_W;
     this.ah = options.ah ?? P.ACTIVE_H;
+    // Maior região ativa que este mundo aceita (ação REGIAO, na fase gerada: a região cresce com o
+    // zoom da câmera). As grades presas à região são alocadas com esta capacidade.
+    this.maxAw = Math.max(this.aw, options.maxAw ?? this.aw);
+    this.maxAh = Math.max(this.ah, options.maxAh ?? this.ah);
     this.chunk = options.chunk ?? P.CHUNK;
     this.generator = options.generator ?? generate;
     this.sleep = options.sleep ?? true;
@@ -24,9 +28,10 @@ export class World {
     // Fase gerada (fase.js): o mundo tem fim embaixo (a região ativa não passa da última linha) e a
     // fase inteira cabe na janela quente, sem deslizar.
     this.finite = options.finite ?? false;
-    // Avisado quando a região ativa anda (dx, dy em células): o ar simulado, que é relativo à região,
-    // anda junto (ver Simulation).
+    // Avisado quando a região ativa anda (dx, dy em células) ou muda de tamanho (canto e tamanho
+    // antigos): o ar simulado, que é relativo à região, vai junto (ver Simulation).
     this.moved = null;
+    this.resized = null;
     // Fluidos do M2 (velocidade, dispersão, pressão, gás, viscoso): por ora só na cena pintada.
     this.fluid = options.fluid ?? false;
     // Chuva: gotas por tique (ferramenta da cena de teste; faz parte do estado da simulação).
@@ -142,16 +147,37 @@ export class World {
     if (!initial) this.moved?.(this.ax - left, this.ay - top);
     while (this.ay < this.top) this.slide(-1);
     while (this.ay + this.ah > this.top + this.height) this.slide(1);
+    this.wake(left, top, this.aw, this.ah, initial);
+  }
+  // Acorda os pedaços da região que estavam fora da anterior (canto left, top; tamanho ow × oh).
+  wake(left, top, ow, oh, all = false) {
+    const s = this.chunk;
     for (let cy = this.ay; cy < this.ay + this.ah; cy += s) {
       this.visited.add(Math.floor(cy / this.pageH));
       for (let cx = this.ax; cx < this.ax + this.aw; cx += s) {
-        if (initial || cx < left || cx >= left + this.aw || cy < top || cy >= top + this.ah) {
+        if (all || cx < left || cx >= left + ow || cy < top || cy >= top + oh) {
           // A borda que continuou ativa volta a ter vizinhos acessíveis.
           this.touch(cx,cy);this.touch(cx+s-1,cy);
           this.touch(cx,cy+s-1);this.touch(cx+s-1,cy+s-1);
         }
       }
     }
+  }
+  // Muda o tamanho da região ativa (ação REGIAO; só no mundo com fim, a fase gerada, que fica toda
+  // na janela quente). Arredonda aos pedaços, cabe na capacidade e no mundo, recentra no foco e
+  // acorda o que entrou.
+  resize(aw, ah) {
+    if (!this.finite) return;
+    const s = this.chunk, up = n => Math.ceil(n / s) * s;
+    aw = clamp(up(aw), s, Math.min(this.maxAw, this.width));
+    ah = clamp(up(ah), s, Math.min(this.maxAh, this.height));
+    if (aw === this.aw && ah === this.ah) return;
+    const left = this.ax, top = this.ay, ow = this.aw, oh = this.ah;
+    this.aw = aw; this.ah = ah;
+    this.ax = clamp(Math.floor((this.fx - (aw >> 1)) / s) * s, 0, this.width - aw);
+    this.ay = clamp(Math.floor((this.fy - Math.floor(ah / 3)) / s) * s, this.top, this.top + this.height - ah);
+    this.wake(left, top, ow, oh);
+    this.resized?.(left, top, ow, oh);
   }
   account() {
     for (let y = this.ay; y < this.ay + this.ah; y += this.chunk) {

@@ -75,3 +75,37 @@ test('G1 — a fase fica em repouso no motor, com a região ativa andando pela f
   // Reproduzível: as mesmas ações dão o mesmo estado.
   assert.equal(rodar().hash, a.hash);
 });
+
+test('Zoom — a região ativa muda de tamanho por ação (REGIAO), em repouso e reproduzível; o ar vai junto', () => {
+  const fase = gerarFase(2);
+  const rodar = () => {
+    const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+    const antes = Uint8Array.from(w.mat), visto = [];
+    const acao = (ferramenta, x, y) => sim.actions.enqueue({ tique: w.tick + 1, ferramenta, x, y, raio: 0 });
+    // Afasta (região maior), anda, aproxima (menor), afasta até a largura da fase.
+    for (const [f, x, y] of [['REGIAO', 1088, 832], ['FOCO', 900, 900], ['REGIAO', 640, 384], ['REGIAO', 5000, 1000]]) {
+      acao(f, x, y);
+      for (let t = 0; t < 40; t++) sim.step();
+      visto.push([w.ax, w.ay, w.aw, w.ah]);
+      assert.ok(w.ax >= 0 && w.ay >= 0 && w.ax + w.aw <= w.width && w.ay + w.ah <= w.height, 'região dentro da fase');
+      assert.equal(sim.fluids.air.gw, Math.ceil(w.aw / sim.fluids.air.c));
+    }
+    let mudou = 0;
+    for (let i = 0; i < antes.length; i++) if (antes[i] !== w.mat[i]) mudou++;
+    return { mudou, visto, hash: estado(w) };
+  };
+  const a = rodar();
+  assert.equal(a.mudou, 0, 'nada desaba nem escorre com a região mudando de tamanho');
+  assert.deepEqual(a.visto.map(v => v.slice(2)), [[1088, 832], [1088, 832], [640, 384], [1920, 1024]]);
+  assert.equal(rodar().hash, a.hash);
+
+  // O ar fica no mesmo lugar do solo quando a grade muda de tamanho.
+  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false), air = sim.fluids.air;
+  const x = w.ax + 300, y = w.ay + 200;
+  air.d[air.cell(w, x, y)] = 1234;
+  w.resize(1280, 768);
+  assert.equal(air.gw * air.c, 1280);
+  assert.equal(air.d[air.cell(w, x, y)], 1234, 'o gás continua no mesmo ponto depois de crescer');
+  w.resize(640, 384);
+  assert.equal(air.d.reduce((s, v) => s + v, 0), air.cell(w, x, y) >= 0 ? 1234 : 0);
+});

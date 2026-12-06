@@ -1,4 +1,5 @@
-import { FUNDOS,cover } from '../render/fundos.js';
+import { FUNDOS,cover,ladrilhar } from '../render/fundos.js';
+import { P } from '../sim/params.js';
 
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
@@ -34,7 +35,7 @@ export function teste(renderer,seed,sim,charge,options={}) {
       const w=renderer.world, name=select.value;
       const data=name==='pintura'
         ? (await import('../../ferramentas/pintura-core.js')).deriveBackground(renderer.sceneColor,w.aw,w.ah)
-        : await cover(name,renderer.bgW,renderer.bgH);
+        : options.fase ? await ladrilhar(name,renderer.bgW,renderer.bgH,P.ACTIVE_W) : await cover(name,renderer.bgW,renderer.bgH);
       renderer.setBackground(data);
       const q=new URLSearchParams(location.search);q.set('fundo',name);history.replaceState(null,'','?'+q);
     };

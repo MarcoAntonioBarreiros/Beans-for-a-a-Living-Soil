@@ -888,6 +888,35 @@ handoff, para o Marco conferir:
 - Correção de passagem: o calor do ácido em `snapshot.js` usava a largura da região ativa como
   passo da linha; na fase (mundo mais largo que a região) as linhas saíam trocadas.
 
+## 2026-12-06 — Zoom ajustável nos testes; fundo da fase sem esticar
+
+- **O que o Marco pediu, depois de testar o G1** ("como protótipo está excelente"): na fase, o zoom
+  estava perto demais para as simulações; no tablet, a câmera da cena de teste ficou longe demais.
+  Ele quer poder ajustar durante os testes, mesmo que depois a distância seja fixada.
+- **Zoom na barra das cenas pintadas:** botões − e +, no começo da barra, com o tamanho da janela
+  em células ao lado. A escala é inteira (pixels da tela por célula, até `ZOOM_MAX`). Cada aparelho
+  guarda o próprio zoom, por cena (localStorage). `?px=N` abre com N; o antigo `?zoom=N` continua
+  aproximando N vezes.
+- **Na cena de teste** o zoom só aproxima, porque a cena é uma tela só.
+- **Na fase** o zoom também afasta, até a fase caber na largura ou na altura, e **a região ativa
+  cresce junto**:
+  - nova ação `REGIAO`, reproduzível como o `FOCO`;
+  - folga de `CAMERA_FOLGA` (48 células) entre a janela e a região;
+  - a região nunca fica menor que a tela padrão (640 × 384);
+  - o ar é refeito no tamanho novo, cada célula no mesmo lugar do solo;
+  - as texturas da janela e as listas da simulação têm o tamanho da maior região (a fase inteira).
+- **Custo da região maior** (medido em Node, semente 1, ms por tique em repouso / com chuva e um
+  buraco): 640 × 384: 0,3 / 2,4; 960 × 576: 0,7 / 4,2; 1280 × 768: 1,2 / 6,2; 1920 × 1088: 2,4 /
+  10. Cabe nos testes no PC. A distância fixa sai daqui e vai para a medição do M6.
+- **Zoom automático da fase:** passou a mostrar uma tela (640 × 384), como a cena de teste. Antes,
+  a folga da região empurrava a escala um passo para cima (4 pixels por célula numa tela de 1920
+  pixels, contra 3 na cena de teste).
+- **Fundo da fase:**
+  - antes, a imagem era esticada sobre a fase inteira (1920 × 1536). As imagens já são pixel art,
+    com uns 6 pixels por ponto, e cada ponto ficava com umas 10 células;
+  - agora a imagem tem a largura de uma tela, como na cena de teste, e se repete em espelho;
+  - se a repetição aparecer, as saídas são alternar as 5 imagens ou dar parallax ao fundo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

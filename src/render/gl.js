@@ -28,14 +28,16 @@ function texture(gl,width,height,filter=gl.NEAREST,format=gl.RGBA8) {
 
 export class Renderer {
   // options.scene = {cor, fundo} (RGBA do tamanho da região ativa): com eles o render usa o shader
-  // da cena pintada.
+  // da cena pintada. As texturas da janela têm o tamanho da maior região ativa do mundo
+  // (w.maxAw × w.maxAh): a janela nunca passa dela, e na fase a região cresce com o zoom.
   constructor(canvas,w,options={}) {
     const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
     if(!gl) throw Error('Este navegador precisa de WebGL 2 para mostrar o solo. Confira a aceleração gráfica do navegador.');
     this.gl=gl;
     const dims=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
     this.limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dims[0],dims[1]);
-    if(Math.max(w.aw,w.ah)>gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error('A textura da região ativa excede o limite desta GPU.');
+    const W=w.maxAw, H=w.maxAh;
+    if(Math.max(W,H)>gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error('A textura da região ativa excede o limite desta GPU.');
     this.scene=!!options.scene;
     this.cell=program(gl,this.scene?paintedSurface:surface); this.compose=program(gl,compose);
     this.blur=program(gl,blur);this.effects=127;this.bloom=true;this.specks=false;
@@ -51,11 +53,11 @@ export class Renderer {
     gl.useProgram(this.compose);gl.uniform1i(gl.getUniformLocation(this.compose,'uGlow'),1);
     this.uHeight=gl.getUniformLocation(this.compose,'uHeight');
     this.uScale=gl.getUniformLocation(this.compose,'uScale');
-    this.state=texture(gl,w.aw,w.ah); this.color=texture(gl,w.aw,w.ah);
+    this.state=texture(gl,W,H); this.color=texture(gl,W,H);
     if(this.scene) this.setupScene(w,options.scene);
     // Na cena pintada, a emissão é de alta faixa (M5) e a luz cuida do bloom e da composição.
-    this.lighting=this.scene?new Lighting(gl,w.aw,w.ah):null;
-    this.emission=texture(gl,w.aw,w.ah,gl.NEAREST,this.lighting?.format??gl.RGBA8);
+    this.lighting=this.scene?new Lighting(gl,W,H):null;
+    this.emission=texture(gl,W,H,gl.NEAREST,this.lighting?.format??gl.RGBA8);
     this.fbo=gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.color,0);
@@ -65,7 +67,7 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     this.glow=[];this.targets=[];
     for(let n=0;n<2;n++){
-      this.glow[n]=texture(gl,Math.ceil(w.aw/4),Math.ceil(w.ah/4),gl.LINEAR);
+      this.glow[n]=texture(gl,Math.ceil(W/4),Math.ceil(H/4),gl.LINEAR);
       this.targets[n]=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.targets[n]);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.glow[n],0);
       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('O alvo de bloom está incompleto.');
@@ -86,9 +88,9 @@ export class Renderer {
   setupScene(w,scene) {
     const gl=this.gl, use=name=>gl.getUniformLocation(this.cell,name);
     this.viaja=true;this.fundo=true;this.world=w;this.sceneColor=scene.cor;
-    this.tint=texture(gl,w.aw,w.ah);
-    this.paint=texture(gl,w.aw,w.ah);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.cor);
+    this.tint=texture(gl,w.maxAw,w.maxAh);
+    this.paint=texture(gl,w.maxAw,w.maxAh);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.maxAw,w.maxAh,gl.RGBA,gl.UNSIGNED_BYTE,scene.cor);
     // Fundo: do tamanho da região ativa na cena de teste; na fase gerada (scene.bgW × bgH), da fase
     // inteira, porque a câmera anda por ela.
     this.bgW=scene.bgW??w.aw;this.bgH=scene.bgH??w.ah;
@@ -100,7 +102,7 @@ export class Renderer {
     this.uViaja=use('uViaja');this.uFundo=use('uFundo');this.uTime=use('uTime');
     gl.uniform1i(use('uAir'),5);
     // Emissão e solutos (unidade 6): partículas emissivas e reações.
-    this.extraTexture=texture(gl,w.aw,w.ah);gl.uniform1i(use('uExtra'),6);
+    this.extraTexture=texture(gl,w.maxAw,w.maxAh);gl.uniform1i(use('uExtra'),6);
     this.uAirRect=use('uAirRect');
     // Densidade do gás no ar simulado (unidade 5), com filtro linear: a névoa sai contínua.
     this.airTexture=null;this.air=null;
@@ -111,8 +113,10 @@ export class Renderer {
     this.air=air;
     if(!air) return;
     gl.activeTexture(gl.TEXTURE5);
+    if(this.airTexture) gl.deleteTexture(this.airTexture);
     this.airTexture=texture(gl,air.gw,air.gh,gl.LINEAR);
     this.airPixels=new Uint8Array(air.gw*air.gh*4);
+    this.airW=air.gw;this.airH=air.gh;
     gl.activeTexture(gl.TEXTURE0);
   }
   draw(v) {
@@ -127,6 +131,8 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.paint);
       gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
       if(this.air){
+        // A grade do ar muda de tamanho com a região ativa (fase gerada, zoom da câmera).
+        if(this.air.gw!==this.airW || this.air.gh!==this.airH) this.setAir(this.air);
         const air=this.air, px=this.airPixels;
         for(let i=0;i<air.d.length;i++)px[i*4]=Math.min(255,air.d[i]>>4);
         gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,this.airTexture);

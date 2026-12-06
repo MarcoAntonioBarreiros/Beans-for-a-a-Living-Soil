@@ -13,9 +13,10 @@ import { drawFungus } from './render/fungus.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
 import { stampTrials } from './sim/ensaios.js';
-import { FUNDOS,cover } from './render/fundos.js';
+import { FUNDOS,cover,ladrilhar } from './render/fundos.js';
 import { gerarFase,faseOptions } from './sim/fase.js';
 import { painelFase } from './ui/fase.js';
+import { controleZoom } from './ui/zoom.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -68,19 +69,19 @@ async function start() {
   const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0) : null;
   let faseFundo=null;
   if(fase){
-    faseFundo=await cover(query.get('fundo')??FUNDOS[0],fase.width,fase.height).catch(e=>{console.warn(e);return null;});
+    faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
     if(!faseFundo){faseFundo=new Uint8ClampedArray(fase.width*fase.height*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
   }
   const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase)) : new World(seed);
   const sceneOptions=testScene ? {scene:{cor:painting.cor,fundo:painting.fundo}}
-    : fase ? {scene:{cor:new Uint8Array(w.aw*w.ah*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
+    : fase ? {scene:{cor:new Uint8Array(w.maxAw*w.maxAh*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
   const renderer=new Renderer(canvas,w,sceneOptions), view=new View(canvas,w,renderer.limit);
-  // ?zoom=N aproxima a câmera da cena de teste N vezes (arraste com o botão direito para mover).
-  const zoom=Math.max(1,Number(query.get('zoom')??1)|0);
-  if(painted){view.tints=new Uint8Array(w.aw*w.ah*4);view.rows=zoom>1?Math.floor(w.ah/zoom):0;view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
+  // Zoom das cenas pintadas: botões na barra (ui/zoom.js); ?px=N abre com N pixels da tela por
+  // célula e ?zoom=N aproxima N vezes (arraste com o botão direito, ou "Câmera", para mover).
+  if(painted){view.tints=new Uint8Array(w.maxAw*w.maxAh*4);view.rows=0;view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
   if(fase){
     // Câmera livre; ?cx=&cy= (células) abre num ponto da fase.
-    view.free=true;view.margin=48;view.resize();
+    view.free=true;view.margin=P.CAMERA_FOLGA;view.resize();
     if(query.has('cx')||query.has('cy')){view.center=null;view.x=(Number(query.get('cx')??w.width/2)|0)-(view.width>>1);view.y=(Number(query.get('cy')??0)|0)-(view.height>>1);view.position();}
   }
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
@@ -125,12 +126,20 @@ async function start() {
   const input=painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
+  if(painted) controleZoom(view,document.querySelector('#ferramentas'),fase?'fase':'teste');
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas')) : null;
-  // A região ativa segue a câmera (por ação FOCO, que entra na simulação: reproduzível).
+  // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
+  // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
   let focoPendente=-1;
   const seguirCamera=()=>{
     if(!fase || w.tick<focoPendente) return;
     view.position();
+    const [rw,rh]=view.regiao();
+    if(rw!==w.aw || rh!==w.ah){
+      focoPendente=w.tick+1;
+      sim.actions.enqueue({tique:focoPendente,ferramenta:'REGIAO',x:rw,y:rh,raio:0});
+      return;
+    }
     // Foco que deixa a região ativa centrada na janela (o +16 centra o arredondamento da região
     // aos pedaços de 32); com a folga da janela (view.margin), a janela fica dentro da região.
     const fx=view.x+(view.width>>1)+16, fy=view.y+(view.height>>1)-(w.ah>>1)+Math.floor(w.ah/3)+16;

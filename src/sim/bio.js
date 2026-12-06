@@ -69,7 +69,7 @@ export function inoculate(w,root,x,y) {
 }
 
 export class Colony {
-  constructor(w) { this.seeds=new Int32Array(w.aw*w.ah); }
+  constructor(w) { this.seeds=new Int32Array(w.maxAw*w.maxAh); }
   run(w,root,swarm=null,fungus=null) {
     if(w.tick%P.BIO_PERIOD) return;
     let count=0;

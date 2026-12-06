@@ -61,6 +61,27 @@ export class Air {
       this[k] = b;
     }
   }
+  // A região ativa mudou de tamanho (fase gerada, ação REGIAO; left e top: o canto antigo, em células
+  // do solo): a grade passa a ter o tamanho novo e cada célula de ar fica no mesmo lugar do solo. O
+  // que sai da região se perde; o que entra começa parado e sem gás.
+  relayout(w, left, top) {
+    const c = this.c, ogw = this.gw, ogh = this.gh, gw = Math.ceil(w.aw / c), gh = Math.ceil(w.ah / c);
+    const sx = Math.trunc((w.ax - left) / c), sy = Math.trunc((w.ay - top) / c);
+    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) {
+      const a = this[k], b = new Int32Array(gw * gh);
+      for (let gy = 0; gy < gh; gy++) {
+        const oy = gy + sy;
+        if (oy < 0 || oy >= ogh) continue;
+        for (let gx = 0; gx < gw; gx++) {
+          const ox = gx + sx;
+          if (ox >= 0 && ox < ogw) b[gy * gw + gx] = a[oy * ogw + ox];
+        }
+      }
+      this[k] = b;
+    }
+    this.solid = new Uint8Array(gw * gh);
+    this.gw = gw; this.gh = gh;
+  }
   // Célula de ar aberta: pelo menos metade das células do solo dentro dela é ar ou gás.
   mask(w) {
     const { c, gw, gh, solid } = this, half = (c * c) >> 1;

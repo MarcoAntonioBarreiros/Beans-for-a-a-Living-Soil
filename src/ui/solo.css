@@ -33,3 +33,7 @@ input[type=number]{font:600 12px system-ui,sans-serif;background:#1b1b17;color:#
 .mapa-fase i.branco{border:1px solid #fff}
 .mapa-fase summary{cursor:pointer;font-weight:650}
 .mapa-fase pre{white-space:pre-wrap;font:10px/1.4 ui-monospace,Consolas,monospace;margin:.4em 0}
+/* Zoom da câmera (ui/zoom.js): botões maiores, bons para o dedo no tablet. */
+#ferramentas .zoom{display:flex;align-items:center;gap:2px;padding:0 5px;font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap;color:#f0e9d7}
+#ferramentas .zoom button{min-width:32px;padding:4px 8px;font-size:17px;line-height:1;background:#3a3a30}
+#ferramentas .zoom output{margin-left:4px;color:#d8cfb6}

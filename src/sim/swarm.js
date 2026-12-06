@@ -15,7 +15,7 @@ export class Swarm {
     this.dir=new Uint8Array(n);this.energy=new Uint8Array(n);this.age=new Uint8Array(n);this.count=0;
     // Tique da última soltura em cada célula da região: uma célula móvel por célula e por tique,
     // mesmo com pinceladas sobrepostas.
-    this.stamp=new Int32Array(w.aw*w.ah);
+    this.stamp=new Int32Array(w.maxAw*w.maxAh);
   }
   // Nada-se em água livre e em solo com água disponível a partir de SWARM_WET.
   swimmable(w,x,y) {

@@ -473,5 +473,5 @@ export function gerarFase(semente) {
 // de sempre (640 × 384) e anda dentro dela; nada fora da fase é gerado.
 export function faseOptions(fase) {
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette };
-  return { ...paintedOptions(scene), pageH: P.PAGE_H, pages: fase.height / P.PAGE_H, aw: P.ACTIVE_W, ah: P.ACTIVE_H, finite: true };
+  return { ...paintedOptions(scene), pageH: P.PAGE_H, pages: fase.height / P.PAGE_H, aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true };
 }
