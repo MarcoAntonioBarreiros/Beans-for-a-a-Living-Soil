@@ -1,4 +1,4 @@
-import { M, P } from './params.js';
+import { M, P, SOL } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { Air } from './air.js';
@@ -282,8 +282,9 @@ export class Fluids {
     w.quiet[w.chunkAt(x, y)] = 0;
     const period = !wet ? P.GAS_RELEASE : up ? P.GAS_ESCAPE : P.GAS_ESCAPE * 4;
     if (hash(w.seed, this.sub, (y - w.top) * width + x, 53) % period) return false;
-    w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = 0;
-    this.air.deposit(w, x, y);
+    const burns = w.solk[i] !== SOL.INERTE;
+    w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = 0; w.solk[i] = 0;
+    this.air.deposit(w, x, y, burns);
     w.gasLedger.escapou++;
     w.poreVersion++; w.touch(x, y);
     return true;

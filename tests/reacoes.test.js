@@ -138,3 +138,50 @@ test('M4 — faísca química: partículas emissivas que somem sem deixar matér
   run(twin.sim, 224);
   assert.deepEqual(w.mat, twin.w.mat);
 });
+
+test('Cadeia — bolsão de gás que detona estoura os vizinhos; o choque frio só racha; palha seca queima', () => {
+  const box = () => {
+    const w = new World(1, { width: 160, pageH: 96, pages: 1, aw: 160, ah: 96, chunk: 16, generator: () => 0, fluid: true, evaporate: false, crumble: true });
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 160; x++)
+      w.mat[w.index(x, y)] = !x || x === 159 || y === 95 ? M.PEDRA : y >= 40 ? M.ARGILA : M.AR;
+    return w;
+  };
+  const pocket = (w, x0, x1) => { for (let y = 60; y <= 68; y++) for (let x = x0; x <= x1; x++) { const i = w.index(x, y); w.mat[i] = M.GAS; w.sol[i] = P.GAS_PRESSURE; } };
+  const gasIn = (w, x0, x1) => area(w, x0, x1, 60, 68, i => w.mat[i] === M.GAS);
+  // Quente: acende o primeiro bolsão; os outros detonam em sequência, depois dele.
+  let w = box(); pocket(w, 20, 30); pocket(w, 50, 60); pocket(w, 80, 90);
+  w.ledger.gerada = w.totalWater();
+  let sim = new Simulation(w, false);
+  sim.step();
+  sim.reactions.schedule(w, w.index(25, 64), 1, 2);
+  const gone = [0, 0, 0];
+  for (let t = 1; t <= 80; t++) {
+    sim.step();
+    [[20, 30], [50, 60], [80, 90]].forEach(([a, b], n) => { if (!gone[n] && gasIn(w, a, b) === 0) gone[n] = t; });
+  }
+  assert.ok(gone.every(t => t > 0), `bolsões estourados: ${gone}`);
+  assert.ok(gone[0] < gone[1] && gone[1] < gone[2], `em sequência: ${gone}`);
+  assert.ok(w.gasLedger.queimado > 200, 'o gás queimou');
+  // Frio: ar comprimido perto (fora do raio, dentro do alcance) racha o bolsão (descomprime), mas nada queima.
+  w = box(); pocket(w, 20, 30);
+  w.ledger.gerada = w.totalWater();
+  sim = new Simulation(w, false);
+  sim.step();
+  w.parts.explode(w, 68, 64, P.EXPLO_ENERGY, P.EXPLO_RADIUS);
+  run(sim, 40);
+  assert.equal(w.gasLedger.queimado, 0, 'choque frio não acende');
+  assert.ok(sim.reactions.counts.detonacao >= 1, 'o bolsão rachou');
+  // Palha: a seca pega fogo com a faísca; a úmida, não.
+  for (const [wet, burns] of [[10, true], [200, false]]) {
+    w = box();
+    for (let x = 39; x <= 121; x++) w.mat[w.index(x, 40)] = M.PEDRA;   // piso de pedra: a água não drena
+    for (let y = 36; y <= 39; y++) for (let x = 40; x <= 120; x++) { const i = w.index(x, y); w.mat[i] = M.ORGANICA; w.wat[i] = wet; }
+    w.ledger.gerada = w.totalWater();
+    sim = new Simulation(w, false);
+    shoot(sim, 80, 10, 0, 1200, CARGA.FAISCA);
+    run(sim, 150);
+    const left = area(w, 40, 120, 36, 39, i => w.mat[i] === M.ORGANICA);
+    assert.ok(burns ? left < 324 - 40 : left === 324, `palha (umidade ${wet}): sobrou ${left}`);
+    assert.equal(balance(w), 0, 'a água da palha que queimou evaporou');
+  }
+});

@@ -136,7 +136,7 @@ export function glyphs(w,x0,y0,width,height,out) {
 
 // Códigos de desenho gravados no canal de material do retrato (não são materiais da simulação):
 // partícula, rastro da partícula e pontos da mira do lançador.
-export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202});
+export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203});
 // Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
 // laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
 const ACID = [200, 140, 255];
@@ -148,6 +148,83 @@ export function incandescence(life) {
   const [t0, c0, i0] = RAMP[k - 1], [t1, c1, i1] = RAMP[k], f = (t - t0) / (t1 - t0);
   const mix = (a, b) => Math.round(a + (b - a) * f);
   return [mix(c0[0], c1[0]), mix(c0[1], c1[1]), mix(c0[2], c1[2]), mix(i0, i1)];
+}
+// Chama de gás queimando (só desenho): azul, de branco-azulado a azul-escuro e apagada.
+const BLUE = [[0, [8, 10, 50], 0], [0.15, [30, 50, 190], 80], [0.4, [70, 140, 255], 190], [0.7, [170, 215, 255], 240], [1, [235, 245, 255], 255]];
+export function gasFlame(life) {
+  const t = Math.max(0, Math.min(1, life / LUZ.FAISCA_BRANCA));
+  let k = 1;
+  while (k < BLUE.length - 1 && BLUE[k][0] < t) k++;
+  const [t0, c0, i0] = BLUE[k - 1], [t1, c1, i1] = BLUE[k], f = (t - t0) / (t1 - t0);
+  const mix = (a, b) => Math.round(a + (b - a) * f);
+  return [mix(c0[0], c1[0]), mix(c0[1], c1[1]), mix(c0[2], c1[2]), mix(i0, i1)];
+}
+// Fogo (só desenho): cor, opacidade e brilho pelo calor. Como no ácido, o branco é só o miolo mais
+// quente (poucos pixels, no fim da rampa); o corpo da chama é cor. Palha: amarelo-laranja, laranja,
+// vermelho, vermelho-escuro nas pontas. Gás, como o bico de Bunsen: azul onde está mais quente (a
+// chama recém-acesa), amarelo e laranja nas pontas que esfriam. Devolve [r, g, b, opacidade, brilho].
+const FIRE=[[0,[40,4,0],0,0],[.15,[110,12,2],90,20],[.35,[190,35,6],190,60],[.55,[240,85,14],230,110],[.75,[255,140,28],250,150],[.9,[255,190,64],255,185],[.96,[255,215,120],255,215],[1,[255,250,230],255,250]];
+const GASFIRE=[[0,[60,24,0],0,0],[.15,[200,100,16],90,14],[.35,[255,185,55],170,26],[.55,[120,110,200],185,22],[.75,[30,70,255],215,26],[.93,[80,140,255],235,36],[1,[210,230,255],255,70]];
+// O brilho do gás é baixo de propósito: a emissão azul somada ao próprio pixel passa de 1 no azul e
+// vaza para os outros canais (tone, luz.js), e a chama sairia branca.
+export function fireColor(t,gas){
+  const R=gas?GASFIRE:FIRE;
+  t=Math.max(0,Math.min(1,t));
+  let k=1;
+  while(k<R.length-1&&R[k][0]<t)k++;
+  const [t0,c0,a0,g0]=R[k-1],[t1,c1,a1,g1]=R[k],f=(t-t0)/(t1-t0),mix=(a,b)=>Math.round(a+(b-a)*f);
+  return [mix(c0[0],c1[0]),mix(c0[1],c1[1]),mix(c0[2],c1[2]),mix(a0,a1),mix(g0,g1)];
+}
+function drawFire(w,x0,y0,width,height,data,tints,extra){
+  const fire=w.fire;
+  if(!fire) return 0;
+  let total=0;
+  const flick=(i,s)=>(hash(w.seed,w.tick>>1,i,s)%1000)/1000;
+  const draw=(i,c)=>{
+    const x=i%w.width-x0, y=w.top+Math.floor(i/w.width)-y0;
+    if(x<0||y<0||x>=width||y>=height) return;
+    const p=(y*width+x)*4;
+    if(data[p]===DRAW.PART) return;
+    data[p]=DRAW.FOGO;tints[p]=c[0];tints[p+1]=c[1];tints[p+2]=c[2];tints[p+3]=c[3];
+    if(extra){extra[p]=Math.max(extra[p],c[4]);extra[p+1]=extra[p+2]=0;}
+    total+=c[4];
+  };
+  // Chamas: o calor com um tremor de brilho (o fogo pisca). A chama clareia o ar em volta (halo,
+  // mais fraco), desenhado antes para a chama de verdade ficar por cima.
+  const W=w.width;
+  for(const i of fire.flames){
+    const h=fire.heat[i];
+    if(h<LUZ.FOGO_HALO||fire.kind[i]===2) continue;
+    const c=fireColor(Math.pow(h/255,LUZ.FOGO_CURVA)*LUZ.FOGO_HALO_CALOR,fire.kind[i]===2);
+    c[3]=Math.round(c[3]*LUZ.FOGO_HALO_OPACO);c[4]>>=1;
+    for(const j of [i-1,i+1,i-W,i+W]) if(j>=0&&j<w.mat.length&&!fire.heat[j]&&w.mat[j]===M.AR&&!fire.fuel[j]) draw(j,c);
+  }
+  for(const i of fire.flames){
+    const h=fire.heat[i];
+    if(!h) continue;
+    // Curva: só a base mais quente fica branca; o grosso é amarelo e laranja, as pontas vermelhas.
+    draw(i,fireColor(Math.pow(h/255*(0.86+0.24*flick(i,120)),LUZ.FOGO_CURVA),fire.kind[i]===2));
+  }
+  // Brasas: a palha queimando, opaca, pulsando. A de fora (encosta no ar) é carvão em brasa; a de
+  // dentro, vermelho-escuro quase sem brilho.
+  for(const i of fire.embers){
+    if(!fire.fuel[i]) continue;
+    const out=w.mat[i-1]===M.AR||w.mat[i+1]===M.AR||w.mat[i-W]===M.AR||w.mat[i+W]===M.AR;
+    // Quanto mais combustível resta, mais quente: acabou de pegar = amarelo-branco; apagando = vermelho.
+    const left=Math.min(1,fire.fuel[i]/LUZ.BRASA_CHEIA), t=0.18+0.72*left;
+    // Carvão: miolo negro; só a borda que encosta no ar arde (branco, amarelo, vermelho pelo que
+    // resta); a camada logo abaixo, vermelho-escuro sem brilho.
+    let c;
+    if(out){c=fireColor(t*(0.88+0.2*flick(i,121)),false);c[4]=Math.round(c[4]*LUZ.BRASA_BRILHO);}
+    else{
+      let near=false;
+      for(const j of [i-W-1,i-W+1,i+W-1,i+W+1,i-2,i+2,i-2*W,i+2*W]) if(w.mat[j]===M.AR){near=true;break;}
+      c=near?[80+Math.round(40*flick(i,121)),12,4,255,0]:[8,5,4,255,0];
+    }
+    c[3]=255;
+    draw(i,c);
+  }
+  return total;
 }
 // Partículas livres (M3) e mira, por cima do retrato: 1 pixel na cor da partícula e um rastro
 // curto de 1 a 2 pixels para trás, só sobre o ar. `extra` (RGBA por célula): R = emissão
@@ -245,7 +322,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     if(parts.stick[k]===2&&parts.kind[k]===0&&parts.solk[k]===1&&parts.sol[k]){const key=w.index(x,y);hung.set(key,(hung.get(key)||0)+1);}
     let c=parts.color(k), glow=parts.glow[k], fade=256;
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
-    if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
+    if(parts.kind[k]===2){const r=parts.carga[k]===1?gasFlame(parts.life[k]):incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
     // Poeira da explosão: fria, sem brilho; some aos poucos no fim da vida.
     // Poeira da explosão: acende ao sair e vai apagando até a cor do solo, deixando rastro.
     else if(parts.kind[k]===3){
@@ -265,6 +342,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     }
     put(x,y,DRAW.PART,c,glow,fade);
   }
+  total+=drawFire(w,x0,y0,width,height,data,tints,extra);
   if(extra) stain(w,x0,y0,width,height,data,extra,hung);
   for(let n=0;aim && n<aim.length;n+=2) put(aim[n],aim[n+1],DRAW.TRAIL,[255,248,220],0,230);
   return total;

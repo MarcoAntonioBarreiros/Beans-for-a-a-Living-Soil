@@ -117,12 +117,44 @@ export const P = Object.freeze({
   REA_P: 6, P_STOCK: 240, P_STEP: 24, SOL_MIX: 2,
   SOL_SPREAD: 2,
   GAS_PRESSURE: 200, GAS_BLAST_MIN: 300, GAS_JET_V: 2600, GAS_BLAST_ENERGY: 170,
+  // Reações em cadeia. Gás inflamável (o de zona encharcada, metano; o CO₂ e o ar não queimam):
+  // a faísca acende; a chama passa à célula vizinha em FOGO_PASSO tiques (corre pelo bolsão) e solta
+  // FOGO_FAISCAS faíscas por célula com chance 1/FOGO_CHAMA. Bolsão inflamável sob pressão detona:
+  // explosão de DETON_BASE + DETON_CELULA por célula (até DETON_MAX), raio DETON_RAIO + raiz do
+  // tamanho. Toda explosão alcança CADEIA_ALCANCE/8 do seu raio: queima na hora o gás inflamável
+  // dentro do raio e, além dele, acende o gás e estoura os bolsões sob pressão com atraso de
+  // 1 tique a cada CADEIA_VEL células (a cadeia se vê andar). Matéria orgânica seca (umidade
+  // relativa abaixo de FOGO_SECO/256, sem água encostada) pega fogo com chance 1/FOGO_ORG por
+  // vizinho em chamas, em FOGO_ORG_PASSO a 2x isso tiques, e vira BRASA_FAISCAS brasas que sobem,
+  // grudam no teto e pingam; a água dela evapora.
+  FOGO_PASSO: 2, FOGO_FAISCAS: 2, FOGO_CHAMA: 2, DETON_BASE: 120, DETON_CELULA: 2, DETON_MAX: 420,
+  DETON_RAIO: 6, CADEIA_ALCANCE: 14, CADEIA_VEL: 3, FOGO_SECO: 120, FOGO_ORG: 3, FOGO_ORG_PASSO: 8,
+  BRASA_FAISCAS: 3,
+  // Gás inflamável já solto no ar (air.js): a faísca acende a célula de ar com mais de AIR_FOGO_MIN
+  // de parte inflamável; ela queima inteira (AIR_FOGO_FAISCAS faíscas por 4096 queimados) e passa a
+  // chama às vizinhas em AIR_FOGO_PASSO tiques.
+  AIR_FOGO_MIN: 200, AIR_FOGO_FAISCAS: 12, AIR_FOGO_PASSO: 2,
+  // Fogo (fogo.js). Chama = calor 0 a 255 numa célula de ar: esfria FOGO_ESFRIA (+ até FOGO_ESFRIA_VAR)
+  // por tique, o gás FOGO_ESFRIA_GAS (clarão curto). Anda sozinha para cima a FOGO_SOBE (Q12 células
+  // por tique), mais o vento do ar e um tremor de até FOGO_TREME. Empurra o ar para cima com
+  // FOGO_EMPUXO e o agita com FOGO_AGITA (por calor 255). Acima de FOGO_LINGUA_MIN deixa para trás,
+  // com chance 1/FOGO_LINGUA, uma chama com FOGO_LINGUA_CALOR/256 do calor (a língua de fogo). Até
+  // FOGO_MAX chamas. Palha encostada numa chama acima de FOGO_PEGA_MIN pega com chance 1/FOGO_PEGA por
+  // tique e vira brasa por FOGO_PALHA (+ até FOGO_PALHA_VAR) tiques: solta chama com chance
+  // 1/FOGO_BRASA_CHAMA por tique, passa o fogo à palha vizinha com 1/FOGO_ALASTRA, e ao acabar vira ar
+  // (uma fagulha que sobe com chance 1/FOGO_FAGULHA).
+  // O vento que o fogo faz para cima para em FOGO_VENTO_MAX (Q12 células de ar por tique).
+  FOGO_ESFRIA: 11, FOGO_ESFRIA_VAR: 8, FOGO_ESFRIA_GAS: 15, FOGO_SOBE: 1800, FOGO_TREME: 3300,
+  FOGO_EMPUXO: 14, FOGO_AGITA: 150, FOGO_VENTO_MAX: 1300, FOGO_LINGUA_MIN: 150, FOGO_LINGUA: 2, FOGO_LINGUA_CALOR: 170,
+  FOGO_MAX: 8000, FOGO_PEGA_MIN: 90, FOGO_PEGA: 6, FOGO_PALHA: 70, FOGO_PALHA_VAR: 90,
+  FOGO_BRASA_CHAMA: 1, FOGO_ALASTRA: 6, FOGO_FAGULHA: 4,
   GLOW_TICKS: 18,
 });
 
 // Solutos na água (camada solk): 0 = nenhum. No óxido e no superfosfato, `sol` é o estoque que
 // falta dissolver; no gás, a pressão.
-export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3 });
+// INERTE: marca de gás que não queima (CO₂ da efervescência, ar preso que sai do torrão).
+export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4 });
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
@@ -195,4 +227,11 @@ export const LUZ = Object.freeze({
   // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
   // rampa branco → amarelo → laranja → vermelho-escuro → apagada.
   FAISCA_BRANCA: 50,
+  // Halo do fogo (só desenho): a chama acima de FOGO_HALO de calor clareia as 4 vizinhas com
+  // FOGO_HALO_CALOR do calor dela e FOGO_HALO_OPACO da opacidade. A cor sai do calor elevado a
+  // FOGO_CURVA (maior: menos branco, mais laranja e vermelho).
+  FOGO_HALO: 150, FOGO_HALO_CALOR: 0.6, FOGO_HALO_OPACO: 0.45, FOGO_CURVA: 1.5,
+  // Brilho da brasa (palha queimando) que encosta no ar; a de dentro, um quarto disso. A cor da
+  // brasa vai do amarelo-branco (combustível cheio, BRASA_CHEIA tiques ou mais) ao vermelho (no fim).
+  BRASA_BRILHO: 0.3, BRASA_CHEIA: 110,
 });

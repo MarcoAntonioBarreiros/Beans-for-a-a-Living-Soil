@@ -1,6 +1,7 @@
 import { M, P, CAP, SOL } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
+import { Fire, FOGO } from './fogo.js';
 
 // Reações (M4). Tabela de dados: cada entrada diz quem (B, a célula que se transforma) em contato
 // com quem (A, o vizinho que causa), a taxa (chance 1/taxa por tique e par), o que sai e a energia
@@ -27,6 +28,10 @@ const dryClod = (w, j) => w.mat[j] === M.AGREGADO && !w.bio.eps(j) && w.wat[j] *
 const bare = (w, j) => (w.mat[j] === M.AREIA || w.mat[j] === M.AGREGADO || (w.mat[j] === M.ARGILA && w.wat[j] < P.MUD_WATER));
 const solvent = (w, j) => isWater(w, j) && (w.solk[j] === 0 || w.solk[j] === SOL.FOSFATO) && w.sol[j] < 255;
 const pressed = (w, j) => w.mat[j] === M.GAS && w.sol[j] > 0;
+// Gás que queima (o CO₂ e o ar preso são marcados como inertes) e matéria orgânica seca.
+const flammable = (w, j) => w.mat[j] === M.GAS && w.solk[j] !== SOL.INERTE;
+const dryOrganic = (w, j) => w.mat[j] === M.ORGANICA && w.wat[j] * 256 < CAP[M.ORGANICA] * P.FOGO_SECO;
+const N8 = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 export const REACOES = [
   { nome: 'desagregacao', rotulo: 'Água que chega rápido + agregado seco sem EPS → grãos soltos e ar',
@@ -47,6 +52,16 @@ export const REACOES = [
   { nome: 'jato', rotulo: 'Gás sob pressão + abertura → jato; bolsão grande → explosão',
     mats: [M.GAS], b: pressed, a: (w, j) => w.mat[j] === M.AR, taxa: 1, energia: 'gás lançado em jato; impulso radial se grande',
     reagir: (R, w, i, j) => R.vent(w, i, j) },
+  // Cadeia (sem vizinho fixo: quem dispara é a faísca, a chama ou a explosão; veja ignite e blast).
+  { nome: 'combustao', rotulo: 'Faísca ou chama + gás inflamável → chama que corre pelo bolsão',
+    mats: [], b: flammable, a: null, taxa: 1, energia: 'faíscas e luz; consome o gás',
+    reagir: (R, w, i) => R.ignite(w, i) },
+  { nome: 'detonacao', rotulo: 'Chama ou explosão + bolsão sob pressão → estoura (e estoura os vizinhos)',
+    mats: [], b: pressed, a: null, taxa: 1, energia: 'explosão proporcional ao bolsão',
+    reagir: (R, w, i) => R.detonate(w, i) },
+  { nome: 'queima', rotulo: 'Chama + matéria orgânica seca → brasas que sobem, grudam e pingam',
+    mats: [], b: dryOrganic, a: null, taxa: 1, energia: 'brasas; a água da matéria evapora',
+    reagir: (R, w, i) => R.burn(w, i) },
 ];
 
 export class Reactions {
@@ -59,8 +74,14 @@ export class Reactions {
       this.byMat.get(m).push(e);
     }
     this.glowing = [];
+    // Cadeia: o que vai pegar fogo ou estourar daqui a alguns tiques ([tique, célula, o quê]).
+    this.pending = [];
+    this.queued = new Uint8Array(w.mat.length);
+    this.airPending = [];
     this.counts = Object.fromEntries(REACOES.map(e => [e.nome, 0]));
     if (parts) parts.reactions = this;
+    // Fogo: calor nas células de ar e brasa na palha (fogo.js).
+    this.fire = w.fire = new Fire(w, this);
   }
   // Marca uma célula como emissiva por alguns tiques (o brilho fica no lugar da reação).
   glow(w, i, value = 255) {
@@ -68,6 +89,8 @@ export class Reactions {
     w.glow[i] = Math.max(w.glow[i], value);
   }
   run(w) {
+    this.chain(w);
+    this.fire.run(w);
     const size = w.chunk, width = w.width;
     for (let y = w.ay; y < w.ay + w.ah; y++) {
       for (let cx = w.ax; cx < w.ax + w.aw; cx += size) {
@@ -140,6 +163,174 @@ export class Reactions {
     }
     return 0;
   }
+  // --- Cadeia ---------------------------------------------------------------------------------
+  // Agenda uma célula para pegar fogo (0) ou estourar (1) daqui a `delay` tiques.
+  schedule(w, i, delay, what = 0) {
+    if (this.queued[i]) return;
+    this.queued[i] = 1;
+    this.pending.push([w.tick + Math.max(1, delay), i, what]);
+    w.quiet[w.chunkAt(i % w.width, w.top + Math.floor(i / w.width))] = 0;
+  }
+  chain(w) {
+    if (this.airPending.length) {
+      const due = [], keep = [];
+      for (const it of this.airPending) (it[0] <= w.tick ? due : keep).push(it);
+      this.airPending = keep;
+      for (const [, g] of due) this.igniteAir(w, g);
+    }
+    if (!this.pending.length) return;
+    const due = [], keep = [];
+    for (const it of this.pending) (it[0] <= w.tick ? due : keep).push(it);
+    this.pending = keep;
+    for (const [, i, what] of due) {
+      this.queued[i] = 0;
+      // 1: ruptura (choque frio: o bolsão descomprime); 2: detonação (choque quente); 0: fogo.
+      if (what === 1) this.rupture(w, i);
+      else if (what === 2) this.detonate(w, i);
+      else this.fireAt(w, i);
+    }
+  }
+  // A chama chega à célula: o que ali queima, queima.
+  fireAt(w, i) {
+    if (flammable(w, i)) this.ignite(w, i);
+    else if (dryOrganic(w, i)) this.burn(w, i);
+  }
+  // Gás inflamável acende: a célula vira chama (consome o gás, solta faíscas) e passa o fogo aos
+  // vizinhos. Se o bolsão está sob pressão, detona inteiro.
+  ignite(w, i) {
+    if (!flammable(w, i)) return;
+    if (pressed(w, i)) { this.detonate(w, i); return; }
+    this.fire.burnGas(w, i);
+  }
+  // Matéria orgânica seca pega fogo: vira brasa (fogo.js), se não houver água encostada.
+  burn(w, i) {
+    if (!dryOrganic(w, i)) return;
+    const x = i % w.width, y = w.top + Math.floor(i / w.width);
+    for (const [dx, dy] of N4) { const k = at(w, x + dx, y + dy); if (k >= 0 && isWater(w, k)) return; }
+    this.fire.kindle(w, i);
+  }
+  // Ferramenta Fogo (cena de teste): acende o que queima sob o pincel — gás no solo, gás solto no
+  // ar, palha seca — e deixa algumas brasas onde tocou, para se ver onde o fogo foi posto.
+  light(w, x, y) {
+    const k = at(w, x, y);
+    if (k < 0) return;
+    const m = w.mat[k], h = hash(w.seed, w.tick, k, 106);
+    if (m === M.GAS || m === M.ORGANICA) this.schedule(w, k, 1);
+    else if (m === M.AR) {
+      this.scheduleAir(w, this.airAt(w, x, y), 1);
+      this.fire.put(w, k, 200 + h % 56, FOGO.PALHA);
+    }
+  }
+  // Gás inflamável solto no ar (célula de ar g, grade grossa do air.js): queima de uma vez, solta
+  // faíscas espalhadas pela célula e passa a chama às células de ar vizinhas.
+  airAt(w, x, y) { const air = this.air; return air ? air.cell(w, x, y) : -1; }
+  scheduleAir(w, g, delay) {
+    const air = this.air;
+    if (!air || g < 0 || air.f[g] < P.AIR_FOGO_MIN) return;
+    if (this.airPending.some(it => it[1] === g)) return;
+    this.airPending.push([w.tick + Math.max(1, delay), g]);
+  }
+  igniteAir(w, g) {
+    const air = this.air;
+    if (!air || g < 0 || air.f[g] < P.AIR_FOGO_MIN) return;
+    const amount = air.f[g];
+    air.d[g] = Math.max(0, air.d[g] - amount); air.f[g] = 0;
+    w.gasLedger.queimadoAr = (w.gasLedger.queimadoAr || 0) + amount;
+    this.counts.combustao++;
+    const c = air.c, gx = g % air.gw, gy = Math.floor(g / air.gw), h = hash(w.seed, w.tick, g, 103);
+    // Chamas azuis espalhadas pela célula de ar, mais quentes quanto mais gás havia.
+    const n = Math.max(1, Math.round(amount * P.AIR_FOGO_FAISCAS / 4096));
+    for (let k = 0; k < n; k++) {
+      const r = hash(w.seed, h, k, 104), x = w.ax + gx * c + r % c, y = w.ay + gy * c + (r >>> 8) % c;
+      if (w.inside(x, y)) this.fire.put(w, w.index(x, y), 170 + (r >>> 16) % 86, FOGO.GAS);
+    }
+    for (const [dx, dy] of N4) {
+      const nx = gx + dx, ny = gy + dy;
+      if (nx < 0 || ny < 0 || nx >= air.gw || ny >= air.gh) continue;
+      this.scheduleAir(w, ny * air.gw + nx, P.AIR_FOGO_PASSO + ((h >>> (4 + dx + 2 * dy + 3)) & 1));
+    }
+  }
+  // Gás que queima sai da conta (vira chama, não ar nem gás).
+  consume(w, i, x, y) {
+    w.mat[i] = M.AR; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0;
+    w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
+    w.gasLedger.queimado++;
+    w.poreVersion++; w.touch(x, y);
+  }
+  // Chama: faíscas que sobem da célula (a chama do gás, curta; a brasa da matéria orgânica, longa).
+  flame(w, x, y, count, h, ember) {
+    const parts = this.parts;
+    for (let n = 0; n < count; n++) {
+      const g = hash(w.seed, h, n, 99);
+      const p = parts.spawn(x * 256 + 128, y * 256 + 128, (g % 601) - 300, -150 - ((g >>> 10) % (ember ? 500 : 350)), 2);
+      if (p < 0) return;
+      parts.life[p] = (ember ? P.SPARK_LIFE : P.SPARK_LIFE >> 1) + (g >>> 20) % P.SPARK_LIFE_VAR;
+      parts.glow[p] = 255; parts.cr[p] = 255; parts.cg[p] = ember ? 170 : 214; parts.cb[p] = ember ? 70 : 120;
+      // Chama de gás (azul no desenho, snapshot.js); a brasa da palha é a faísca de sempre.
+      if (!ember) parts.carga[p] = 1;
+    }
+  }
+  // Bolsão sob pressão estoura. Inflamável: detona (o gás todo queima numa explosão do tamanho do
+  // bolsão). Inerte: descomprime de uma vez (jato; grande, explosão), pela célula atingida.
+  detonate(w, i) {
+    if (!pressed(w, i)) return;
+    const width = w.width, seen = new Set([i]), list = [i];
+    let sx = 0, sy = 0, burns = false;
+    for (let q = 0; q < list.length && list.length < 6000; q++) {
+      const c = list[q], x = c % width, y = w.top + Math.floor(c / width);
+      sx += x; sy += y; burns ||= flammable(w, c);
+      for (const [dx, dy] of N4) {
+        const k = at(w, x + dx, y + dy);
+        if (k >= 0 && !seen.has(k) && w.mat[k] === M.GAS) { seen.add(k); list.push(k); }
+      }
+    }
+    this.counts.detonacao++;
+    if (!burns) { this.vent(w, i, i); return; }
+    const n = list.length, cx = Math.round(sx / n), cy = Math.round(sy / n);
+    for (const c of list) {
+      const x = c % width, y = w.top + Math.floor(c / width);
+      this.consume(w, c, x, y);
+      // Bola de fogo: o bolsão inteiro vira chama azul.
+      this.fire.put(w, c, 200 + hash(w.seed, w.tick, c, 100) % 56, FOGO.GAS);
+    }
+    const energy = Math.min(P.DETON_MAX, P.DETON_BASE + n * P.DETON_CELULA);
+    const radius = Math.min(P.EXPLO_RADIUS, P.DETON_RAIO + Math.round(Math.sqrt(n)));
+    this.parts.explode(w, cx, cy, energy, radius, cx, cy, true);
+  }
+  // Choque frio (explosão de ar comprimido, outro bolsão que estourou): o bolsão sob pressão
+  // racha e descomprime (jato; grande, explosão), sem acender nada.
+  rupture(w, i) {
+    if (!pressed(w, i)) return;
+    this.counts.detonacao++;
+    this.vent(w, i, i);
+  }
+  // Uma explosão alcança o que está em volta, com atraso pela distância. Toda explosão racha os
+  // bolsões sob pressão (fria: descomprimem; quente: detonam). Só a quente (gás que detonou) acende:
+  // o gás inflamável dentro do raio queima na hora, o de fora e o solto no ar pegam fogo, e a matéria
+  // orgânica seca também. O ar comprimido e o bolsão que só descomprime não acendem nada.
+  blast(w, x0, y0, radius, hot = false) {
+    const reach = Math.ceil(radius * P.CADEIA_ALCANCE / 8);
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > reach * reach) continue;
+      const x = x0 + dx, y = y0 + dy, k = at(w, x, y);
+      if (k < 0) continue;
+      const m = w.mat[k];
+      if (!hot && !(m === M.GAS && pressed(w, k))) continue;
+      // Gás inflamável solto no ar: uma vez por célula de ar (no canto dela).
+      if (m === M.AR && this.air && (x - w.ax) % this.air.c === 0 && (y - w.ay) % this.air.c === 0)
+        this.scheduleAir(w, this.airAt(w, x, y), 1 + Math.floor(Math.sqrt(d2) / P.CADEIA_VEL));
+      if (m !== M.GAS && m !== M.ORGANICA) continue;
+      const d = Math.sqrt(d2), late = 1 + Math.floor(d / P.CADEIA_VEL);
+      if (m === M.GAS) {
+        if (pressed(w, k)) this.schedule(w, k, late, hot ? 2 : 1);
+        else if (flammable(w, k)) {
+          if (d <= radius) this.fire.burnGas(w, k, 180 + hash(w.seed, w.tick, k, 101) % 76);
+          else this.schedule(w, k, late);
+        }
+      } else if (dryOrganic(w, k) && hash(w.seed, w.tick, k, 102) % P.FOGO_ORG === 0) this.schedule(w, k, late + P.FOGO_ORG_PASSO);
+    }
+  }
   // Ácido da cápsula do lançador.
   acid(parts, p) {
     parts.solk[p] = SOL.ACIDO; parts.sol[p] = P.ACID_DOSE;
@@ -174,6 +365,7 @@ export class Reactions {
     parts.mat[p] = M.GAS;
     const g = w.palette?.[M.GAS];
     if (g?.length) { const c = 3 * ((h >>> 12) % (g.length / 3)); parts.cr[p] = g[c]; parts.cg[p] = g[c + 1]; parts.cb[p] = g[c + 2]; }
+    parts.solk[p] = SOL.INERTE;
     w.gasLedger.criado++;
   }
   // Selamento: a superfície vira crosta fina (compactada, mais escura), que quase não infiltra.
@@ -188,7 +380,7 @@ export class Reactions {
     w.sol[j] = Math.max(0, w.sol[j] - P.ACID_COST_CA);
     if (!w.sol[j]) w.solk[j] = 0;
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
-    w.mat[i] = M.GAS; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
+    w.mat[i] = M.GAS; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.sol[i] = 0; w.solk[i] = SOL.INERTE; w.flags[i] = 0;
     const g = w.palette?.[M.GAS], h = hash(w.seed, w.tick, i, 94);
     if (g?.length) { const c = 3 * (h % (g.length / 3)); w.cr[i] = g[c]; w.cg[i] = g[c + 1]; w.cb[i] = g[c + 2]; }
     w.gasLedger.criado++;

@@ -20,15 +20,22 @@ export class Air {
     const c = this.c = P.AIR_CELL;
     this.gw = Math.ceil(w.aw / c); this.gh = Math.ceil(w.ah / c);
     const n = this.gw * this.gh;
-    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'p', 'p2', 'div', 'curl']) this[k] = new Int32Array(n);
+    // f: a parte da densidade de gás que queima (metano); o CO₂ e o ar preso entram só em d.
+    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) this[k] = new Int32Array(n);
     this.solid = new Uint8Array(n);
     this.active = false;
   }
+  // Célula de ar que contém a célula (x, y) do solo, ou -1.
+  cell(w, x, y) {
+    const gx = Math.floor((x - w.ax) / this.c), gy = Math.floor((y - w.ay) / this.c);
+    return gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh ? -1 : gy * this.gw + gx;
+  }
   // Uma célula de gás (do solo) que entra no ar.
-  deposit(w, x, y) {
-    const i = Math.floor((y - w.ay) / this.c) * this.gw + Math.floor((x - w.ax) / this.c);
-    if (i < 0 || i >= this.d.length) return;
+  deposit(w, x, y, burns = false) {
+    const i = this.cell(w, x, y);
+    if (i < 0) return;
     this.d[i] += P.AIR_PUFF;
+    if (burns) this.f[i] += P.AIR_PUFF;
     this.active = true;
   }
   // Célula de ar aberta: pelo menos metade das células do solo dentro dela é ar ou gás.
@@ -66,7 +73,13 @@ export class Air {
     // Densidade: levada pelo ar, espalhada e dissolvida.
     this.d0.set(d);
     this.advect(this.d0, d, u, v, true);
-    this.spread();
+    this.spread(d);
+    // A parte que queima anda junto (mesmo ar), nunca mais que o gás que há.
+    const f = this.f;
+    this.d0.set(f);
+    this.advect(this.d0, f, u, v, true);
+    this.spread(f);
+    for (let i = 0; i < n; i++) if (f[i] > d[i]) f[i] = d[i];
     let total = 0, moving = 0;
     for (let i = 0; i < n; i++) {
       u[i] -= u[i] >> P.AIR_DAMP; v[i] -= v[i] >> P.AIR_DAMP;
@@ -154,8 +167,8 @@ export class Air {
   }
   // Difusão (o gás se espalha para todos os lados) e dissolução: devagar onde é denso, depressa
   // onde já ficou ralo. Na linha de cima da cena, o gás sai para a atmosfera.
-  spread() {
-    const { gw, gh, d, d0, solid } = this;
+  spread(d) {
+    const { gw, gh, d0, solid } = this;
     d0.set(d);
     for (let y = 0, i = 0; y < gh; y++) for (let x = 0; x < gw; x++, i++) {
       if (solid[i]) continue;

@@ -765,6 +765,22 @@ minhoca) e pediu para testar no motor.
   `ACID_TAIL*`). Volume desenhado embaixo do grudado foi testado e rejeitado ("parece cristal";
   fica a ideia para minerais); no lugar, o ácido grudado tinge a rocha em volta como tinta roxa
   (`MANCHA_*`, só desenho, canal A da camada extra nos sólidos), que seca devagar depois do pingo.
+- **Reações em cadeia e fogo** (06/12, aprovado: "maravilhoso"). Cadeia: bolsão de gás sob
+  pressão que detona estoura os vizinhos (atraso pela distância, `CADEIA_*`); explosão fria (ar
+  comprimido, bolsão inerte) só racha e descomprime, só a quente (gás que detonou) acende. Gás
+  inflamável x inerte: o CO₂ da efervescência e o ar preso da desagregação são `SOL.INERTE`; o gás
+  pintado é metano. O gás solto no ar (air.js) carrega a parte que queima (`f`). Fogo (`fogo.js`,
+  inspirado no Sandspiel, MIT): chama = calor numa célula de ar, que esfria, sobe, é levada pelo
+  vento da célula de ar e empurra o ar para cima (empuxo, até `FOGO_VENTO_MAX`); o confinamento de
+  vorticidade do ar faz os redemoinhos. A chama acende gás e palha vizinhos (gás e palha se acendem
+  um ao outro), água encostada apaga, palha úmida não pega. Palha seca vira brasa que queima por
+  `FOGO_PALHA` tiques soltando chamas e vira ar no fim. A primeira versão (faíscas caindo, célula
+  sumindo) foi rejeitada: "parece desintegrar". Desenho: palha branco→amarelo→laranja→vermelho pelo
+  calor, branco só no miolo mais quente (poucos pixels, como no ácido); gás como bico de Bunsen,
+  branco-azulado no mais quente, azul, apagando em amarelo-laranja, com brilho baixo (senão o azul
+  estoura em branco na luz); brasa = carvão negro com borda ardendo branco/amarelo/vermelho pelo
+  combustível que resta. Ferramentas da cena de teste: Palha (orgânica seca, cor de palha própria,
+  porque a paleta da cena para a orgânica é húmus escuro) e Fogo. A faísca química não mudou.
 
 ## Em aberto
 

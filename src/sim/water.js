@@ -21,12 +21,13 @@ export function transform(w,x,y,m) {
   w.touch(x,y);
 }
 
+const PALHA=[[214,178,96],[190,150,70],[232,202,124],[168,128,58],[204,170,84]];
 export function paint(w,tool,x,y) {
   const i=w.index(x,y);
   // A pegada da raiz permanece ligada ao grafo; as paredes contêm o mundo.
   if (!x || x===w.width-1 || w.mat[i]===M.RAIZ) return;
   // LAMA: argila encharcada, acima do limiar em que escorre.
-  const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : M[tool];
+  const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : tool==='PALHA' ? M.ORGANICA : M[tool];
   if (m === undefined) return;
   w.ledger.removida+=w.wat[i];
   w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : 0;
@@ -34,6 +35,8 @@ export function paint(w,tool,x,y) {
   w.ledger.adicionada+=w.wat[i];
   w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0; w.sol[i]=w.solk[i]=0;
   transform(w,x,y,m);
+  // Palha: matéria orgânica seca, cor de palha (a paleta da cena para a orgânica é o húmus escuro).
+  if (tool==='PALHA') { const c=PALHA[hash(w.seed,w.tick,i,41)%PALHA.length]; w.cr[i]=c[0]; w.cg[i]=c[1]; w.cb[i]=c[2]; }
   // Mexer no solo pintado perturba o que está em volta.
   if (w.palette) release(w,x,y,P.PINTURA_PERTURBA);
 }

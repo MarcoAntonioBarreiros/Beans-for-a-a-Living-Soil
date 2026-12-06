@@ -212,6 +212,12 @@ export class Particles {
       }
       this.x[k] = nx; this.y[k] = ny; cx = ncx; cy = ncy;
     }
+    // Faísca dentro de gás inflamável: acende (reações em cadeia, reacoes.js).
+    if (kind === KIND.FAISCA && this.reactions && w.inside(cx, cy)) {
+      const i = w.index(cx, cy);
+      if (w.mat[i] === M.GAS) this.reactions.schedule(w, i, 1);
+      else if (w.mat[i] === M.AR) this.reactions.scheduleAir(w, this.reactions.airAt(w, cx, cy), 1);
+    }
     // Gota de ácido caindo: solta atrás de si um rastro de poeira roxa que brilha e apaga (cauda de
     // cometa; não é matéria).
     if (kind === KIND.MATERIA && this.solk[k] === 1 && this.sol[k] && vy > P.ACID_TAIL_V && hash(w.seed, w.tick, this.id[k], 90) % P.ACID_TAIL === 0) this.tail(w, k);
@@ -259,6 +265,9 @@ export class Particles {
     const speed = abs(vx) + abs(vy);
     const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
     if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false; }
+    // Faísca que bate em matéria orgânica (palha, serrapilheira): pode acendê-la (se estiver seca).
+    if (kind === KIND.FAISCA && this.reactions && hit === M.ORGANICA && hash(w.seed, w.tick, this.id[k], 105) % P.FOGO_ORG === 0)
+      this.reactions.schedule(w, w.index(hx, hy), 2);
     if (kind === KIND.FAISCA && blockY) {
       // Brasa no teto: gruda (quase sempre). No chão, devagar: fica.
       const h = hash(w.seed, w.tick, this.id[k], 87);
@@ -335,8 +344,10 @@ export class Particles {
   // antes de soltar qualquer célula (a ordem não muda o resultado).
   // (ox, oy): de onde saem as brasas, do lado de quem causou a explosão (o projétil antes de
   // bater); sem ele, o centro, se for vazio.
-  explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS, ox = x0, oy = y0) {
+  explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS, ox = x0, oy = y0, hot = false) {
     const out = [], dust = [];
+    // A explosão alcança gás, bolsões e matéria orgânica em volta (reações em cadeia).
+    this.reactions?.blast(w, x0, y0, radius, hot);
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
     const hard = (i) => {

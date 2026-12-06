@@ -75,6 +75,12 @@ void main(){
   emission=vec4(0.);
   // Partículas livres, rastro e mira (códigos de desenho 200 a 202): a cor vem pronta na camada de
   // cor; a emissão (faíscas), na camada extra.
+  // Fogo (203): a cor do calor sobre o que está atrás, com a opacidade no alfa.
+  if(m==203){
+    vec4 t=texelFetch(uTint,p,0);
+    float g=texelFetch(uExtra,p,0).r;
+    color=vec4(mix(behind(p,world),t.rgb,t.a),1.);emission=vec4(t.rgb*g*${f(LUZ.EMISSAO)}/ENC,1.);return;
+  }
   if(m>=200){
     vec3 c=texelFetch(uTint,p,0).rgb;
     float g=texelFetch(uExtra,p,0).r;

@@ -51,7 +51,7 @@ export class World {
     // Brilho das reações (emissão por alguns tiques, no lugar da reação). Só o render lê.
     this.glow = new Uint8Array(size);
     // Livro-caixa do gás: criado por reações e o que passou para o ar simulado.
-    this.gasLedger = { criado: 0, escapou: 0 };
+    this.gasLedger = { criado: 0, escapou: 0, queimado: 0 };
     // Cores de cada material tiradas da pintura, para as células criadas depois (ver pintura.js).
     this.palette = options.palette ?? null;
     this.bio = new Biology(size);
