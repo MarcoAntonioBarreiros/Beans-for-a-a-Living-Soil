@@ -63,9 +63,12 @@ export const P = Object.freeze({
   // Ar do espaço vazio (air.js), em ponto fixo Q12. Célula de ar de AIR_CELL × AIR_CELL; uma célula
   // de gás vira AIR_PUFF de densidade (4096 = cheia); empuxo e agitação por tique com gás cheio;
   // confinamento de vorticidade (/256); amortecimento 1/2^AIR_DAMP por tique; AIR_ITER passos de
-  // Jacobi; difusão (/256); dissolução 1/2^AIR_DECAY por tique, mais AIR_FADE abaixo de AIR_THIN.
+  // Jacobi; difusão (/256). O gás no ar não se dissolve: só sai pelo topo da cena.
   AIR_CELL: 4, AIR_PUFF: 1024, AIR_BUOY: 200, AIR_STIR: 120, AIR_VORT: 160, AIR_DAMP: 7, AIR_ITER: 20,
-  AIR_DIFFUSE: 10, AIR_DECAY: 10, AIR_THIN: 160, AIR_FADE: 1, GAS_RELEASE: 2,
+  AIR_DIFFUSE: 10, GAS_RELEASE: 2,
+  // Acima de AIR_SATURA de densidade (4096 = cheia) o ar não recebe mais gás: a célula de gás fica
+  // na grade, acumula e, sem saída, faz pressão.
+  AIR_SATURA: 4096,
   // Partículas livres (M3, particles.js). Posição e velocidade em ponto fixo: 256 = uma célula, por
   // tique. Gravidade e empuxo do gás por tique; arrasto do ar (/256 por tique). Restituição dos grãos
   // e das gotas que ricocheteiam (/256) e atrito no quique (/256). O grão pousa abaixo de
@@ -76,6 +79,17 @@ export const P = Object.freeze({
   PART_MAX: 20000, PART_G: 128, PART_GAS_LIFT: 40, PART_DRAG: 4, PART_GAS_DRAG: 24, PART_VMAX: 6144,
   PART_REST: 110, PART_FRICTION: 190, PART_LAND_V: 160, PART_BOUNCES: 2, PART_AGE_MAX: 300,
   PART_CREEP: 70, PART_SPLASH_V: 1300, PART_REST_LIQ: 70, PART_KICK_V: 1200, PART_KICK: 3,
+  // Partícula que bate num líquido (particles.js, plunge): acima de LIQ_EMPURRA_V (grão, pedaço) ou
+  // LIQ_EMPURRA_LEVE (faísca, poeira) empurra a célula em respingo a LIQ_RESPINGO/256 da velocidade e
+  // entra no lugar com LIQ_ARRASTO/256 da velocidade.
+  // A cratera (crater) tem raio força / LIQ_CRATERA_V (até LIQ_CRATERA_MAX); o anel de LIQ_ONDA células
+  // em volta recebe velocidade na grade (onda), LIQ_ONDA_V. A cápsula do lançador bate com
+  // LIQ_CAPSULA × a velocidade.
+  // Na explosão, o líquido arrancado sai com LIQ_EXPLO_X/256 da velocidade de lado e para cima com
+  // mais LIQ_EXPLO_Y/256 dela e LIQ_EXPLO_UP (respingo alto: fica mais tempo no ar).
+  LIQ_EMPURRA_V: 600, LIQ_EMPURRA_LEVE: 900, LIQ_RESPINGO: 300, LIQ_ARRASTO: 200,
+  LIQ_EXPLO_X: 200, LIQ_EXPLO_Y: 200, LIQ_EXPLO_UP: 900,
+  LIQ_CRATERA_V: 900, LIQ_CRATERA_MAX: 5, LIQ_ONDA: 4, LIQ_ONDA_V: 60, LIQ_CAPSULA: 2,
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
@@ -95,9 +109,10 @@ export const P = Object.freeze({
   SPARK_STICK: 3, SPARK_DRIP: 45, SPARK_DRIP_V: 60, SPARK_REST_V: 500,
   // Ácido (gota de ácido no ar): não ricocheteia; no teto gruda sempre e segura ACID_HOLD tiques
   // antes de poder pingar; depois, cada célula com ácido pendurado pinga (tudo o que está nela, em
-  // bolo) com chance 1/ACID_DRIP por tique, caindo a SPARK_DRIP_V. Na parede escorre a ACID_CREEP
+  // bolo) com chance 1/ACID_DRIP por tique, caindo a SPARK_DRIP_V; com ACID_HOLD_MAX tiques, pinga de
+  // qualquer jeito (mais de 3 s grudado fica estranho). Na parede escorre a ACID_CREEP
   // por tique (a água escorre a PART_CREEP).
-  ACID_HOLD: 75, ACID_DRIP: 90, ACID_SPLAT: 7, ACID_DRIP_SPREAD: 90,
+  ACID_HOLD: 45, ACID_DRIP: 25, ACID_HOLD_MAX: 90, ACID_SPLAT: 7, ACID_DRIP_SPREAD: 90,
   // Cauda da gota de ácido caindo (acima de ACID_TAIL_V): poeira roxa, chance 1/ACID_TAIL por tique,
   // vivendo de ACID_TAIL_LIFE a 2x isso.
   ACID_TAIL: 2, ACID_TAIL_V: 30, ACID_TAIL_LIFE: 12, ACID_CREEP: 18,
@@ -117,6 +132,19 @@ export const P = Object.freeze({
   REA_P: 6, P_STOCK: 240, P_STEP: 24, SOL_MIX: 2,
   SOL_SPREAD: 2,
   GAS_PRESSURE: 200, GAS_BLAST_MIN: 300, GAS_JET_V: 2600, GAS_BLAST_ENERGY: 170,
+  // Pressão (pressao.js). Explosão fria só com bolsão de GAS_BLAST_MIN células ou mais e pressão
+  // média de GAS_BLAST_P ou mais; abaixo, jato (velocidade proporcional à pressão, piso GAS_JET_MIN).
+  // O CO₂ que nasce sem saída para o ar soma GAS_PROD de pressão; pintar Gás onde já há gás bombeia
+  // GAS_BOMBA. "Sem saída": o gás e a água ligados a ele não encostam no ar (procura até
+  // GAS_FECHADO_MAX células). A célula sob pressão confere a coluna acima com chance 1/GAS_EMPURRA_TAXA
+  // por tique, até GAS_COLUNA_MAX células: resiste GAS_RESISTE mais a dureza (HARD) de cada célula.
+  // Grãos soltos sobem uma célula; coesos racham e voam a GAS_RACHA_V + pressão × GAS_RACHA_V_P.
+  // Abaixo de GAS_VAZA de pressão média, o bolsão aberto só despressuriza (sem jato); o jato leva no
+  // máximo GAS_JATO_MAX células. A bolha (partícula de gás) procura lugar a até PART_GAS_REACH
+  // células; sem lugar, junta-se ao ar.
+  GAS_VAZA: 30, GAS_JATO_MAX: 600, PART_GAS_REACH: 3,
+  GAS_BLAST_P: 150, GAS_JET_MIN: 70, GAS_PROD: 40, GAS_BOMBA: 12, GAS_FECHADO_MAX: 3000,
+  GAS_EMPURRA_TAXA: 1, GAS_COLUNA_MAX: 16, GAS_RESISTE: 24, GAS_RACHA_V: 400, GAS_RACHA_V_P: 6,
   // Reações em cadeia. Gás inflamável (o de zona encharcada, metano; o CO₂ e o ar não queimam):
   // a faísca acende; a chama passa à célula vizinha em FOGO_PASSO tiques (corre pelo bolsão) e solta
   // FOGO_FAISCAS faíscas por célula com chance 1/FOGO_CHAMA. Bolsão inflamável sob pressão detona:
@@ -130,6 +158,22 @@ export const P = Object.freeze({
   FOGO_PASSO: 2, FOGO_FAISCAS: 2, FOGO_CHAMA: 2, DETON_BASE: 120, DETON_CELULA: 2, DETON_MAX: 420,
   DETON_RAIO: 6, CADEIA_ALCANCE: 14, CADEIA_VEL: 3, FOGO_SECO: 120, FOGO_ORG: 3, FOGO_ORG_PASSO: 8,
   BRASA_FAISCAS: 3,
+  // Gás queimando (fogo.js, burnGas): a chama sai a GAS_FOGO_V (+ pressão × GAS_FOGO_V_P) Q12
+  // células por tique para longe de quem a acendeu, empurra o ar com GAS_FOGO_AR/256 disso e perde
+  // a velocidade a FOGO_INERCIA/256 por tique. A expansão de cada célula quebra o solo em volta com
+  // energia GAS_FOGO_E + pressão × GAS_FOGO_E_P, até GAS_FOGO_R células (como a explosão, sem
+  // poeira nem clarão), e lança GAS_FOGO_EXPANDE chamas para fora.
+  GAS_FOGO_V: 6000, GAS_FOGO_V_P: 40, GAS_FOGO_AR: 80, FOGO_INERCIA: 225,
+  GAS_FOGO_E: 80, GAS_FOGO_E_P: 2, GAS_FOGO_R: 4, GAS_FOGO_EXPANDE: 3,
+  // Estouro do bolsão inflamável que detona (reacoes.js, detonate): energia GAS_ESTOURO_BASE +
+  // GAS_ESTOURO_CEL/16 por célula (até GAS_ESTOURO_MAX), vezes pressão média / GAS_PRESSURE (no
+  // mínimo 1/4); alcance DETON_RAIO + raiz(células) × GAS_ESTOURO_RAIO/16 (até GAS_ESTOURO_RAIO_MAX).
+  // O ar em volta é soprado para fora com energia × GAS_ESTOURO_AR (Q12 no centro).
+  GAS_ESTOURO_BASE: 600, GAS_ESTOURO_CEL: 22, GAS_ESTOURO_MAX: 2400, GAS_ESTOURO_RAIO: 30,
+  GAS_ESTOURO_RAIO_MAX: 64, GAS_ESTOURO_AR: 12, GAS_ESTOURO_TREME: 60, GAS_TREME_MAX: 1350,
+  // Nuvem de gás no ar que queima (igniteAir): cada célula de ar sopra o ar em volta com
+  // GAS_AR_SOPRO × densidade (Q12) e quebra o solo até GAS_AR_R células com GAS_AR_E × densidade.
+  GAS_AR_SOPRO: 13000, GAS_AR_E: 240, GAS_AR_R: 9,
   // Gás inflamável já solto no ar (air.js): a faísca acende a célula de ar com mais de AIR_FOGO_MIN
   // de parte inflamável; ela queima inteira (AIR_FOGO_FAISCAS faíscas por 4096 queimados) e passa a
   // chama às vizinhas em AIR_FOGO_PASSO tiques.

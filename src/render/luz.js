@@ -97,7 +97,7 @@ export class Lighting {
       const key = f.tique + ':' + f.x + ':' + f.y;
       if (this.seen.has(key)) continue;
       this.seen.add(key);
-      this.flashes.push({ x: f.x, y: f.y, e: f.energia / 200, t0: now });
+      this.flashes.push({ x: f.x, y: f.y, e: f.energia / 200, luz: f.tremor ? 0 : 1, t0: now });
     }
     if (this.seen.size > 256) this.seen = new Set([...this.seen].slice(-64));
     this.flashes = this.flashes.filter(f => now - f.t0 < LUZ.CLARAO_MS).slice(-8);
@@ -107,9 +107,9 @@ export class Lighting {
       const a = (now - f.t0) / LUZ.CLARAO_MS, fade = (1 - a) * (1 - a);
       const r = LUZ.CLARAO_R0 + (LUZ.CLARAO_R1 - LUZ.CLARAO_R0) * Math.sqrt(a);
       const x = f.x - v.x + 0.5, y = f.y - v.y + 0.5;
-      this.seedFlash.set([x, y, r * 2.2, LUZ.CLARAO_LUZ * f.e * fade / 8], k * 4);
-      this.ballFlash.set([x, y, r * 0.55, LUZ.CLARAO_BOLA * f.e * fade], k * 4);
-      burst += f.e * fade;
+      this.seedFlash.set([x, y, r * 2.2, LUZ.CLARAO_LUZ * f.e * f.luz * fade / 8], k * 4);
+      this.ballFlash.set([x, y, r * 0.55, LUZ.CLARAO_BOLA * f.e * f.luz * fade], k * 4);
+      burst += f.e * f.luz * fade;
       const s = now - f.t0;
       if (s < LUZ.TREMOR_MS) shake = Math.max(shake, LUZ.TREMOR * f.e * (1 - s / LUZ.TREMOR_MS));
     });

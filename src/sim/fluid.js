@@ -278,6 +278,8 @@ export class Fluids {
     const up = w.inside(x, y - 1) && air(i - width);
     const left = w.inside(x - 1, y), right = w.inside(x + 1, y), down = w.inside(x, y + 1);
     if (!up && !(left && air(i - 1)) && !(right && air(i + 1))) return false;
+    // O ar em volta já está saturado de gás: não cabe mais; o gás fica (acumula, e depois faz pressão).
+    if (this.air && this.air.full(w, x, y)) return false;
     const wet = (left && water(i - 1)) || (right && water(i + 1)) || (down && water(i + width));
     w.quiet[w.chunkAt(x, y)] = 0;
     const period = !wet ? P.GAS_RELEASE : up ? P.GAS_ESCAPE : P.GAS_ESCAPE * 4;

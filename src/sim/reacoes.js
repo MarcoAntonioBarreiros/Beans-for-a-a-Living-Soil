@@ -2,6 +2,7 @@ import { M, P, CAP, SOL } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { Fire, FOGO } from './fogo.js';
+import { Pressure } from './pressao.js';
 
 // Reações (M4). Tabela de dados: cada entrada diz quem (B, a célula que se transforma) em contato
 // com quem (A, o vizinho que causa), a taxa (chance 1/taxa por tique e par), o que sai e a energia
@@ -51,7 +52,8 @@ export const REACOES = [
     reagir: (R, w, i, j) => R.dissolve(w, i, j) },
   { nome: 'jato', rotulo: 'Gás sob pressão + abertura → jato; bolsão grande → explosão',
     mats: [M.GAS], b: pressed, a: (w, j) => w.mat[j] === M.AR, taxa: 1, energia: 'gás lançado em jato; impulso radial se grande',
-    reagir: (R, w, i, j) => R.vent(w, i, j) },
+    // Ar de um compartimento fechado não é saída: o gás comprime o ar junto e a pressão fica.
+    reagir: (R, w, i, j) => { if (!R.pressure.filled(w, i)) R.vent(w, i, j); } },
   // Cadeia (sem vizinho fixo: quem dispara é a faísca, a chama ou a explosão; veja ignite e blast).
   { nome: 'combustao', rotulo: 'Faísca ou chama + gás inflamável → chama que corre pelo bolsão',
     mats: [], b: flammable, a: null, taxa: 1, energia: 'faíscas e luz; consome o gás',
@@ -77,11 +79,15 @@ export class Reactions {
     // Cadeia: o que vai pegar fogo ou estourar daqui a alguns tiques ([tique, célula, o quê]).
     this.pending = [];
     this.queued = new Uint8Array(w.mat.length);
+    // Bolsão inflamável já aceso (a frente de chama corre por ele; não detona de novo).
+    this.lit = new Uint8Array(w.mat.length);
     this.airPending = [];
     this.counts = Object.fromEntries(REACOES.map(e => [e.nome, 0]));
     if (parts) parts.reactions = this;
     // Fogo: calor nas células de ar e brasa na palha (fogo.js).
     this.fire = w.fire = new Fire(w, this);
+    // Pressão do gás preso (pressao.js): cresce com a produção, empurra e racha o que está em cima.
+    this.pressure = new Pressure(this);
   }
   // Marca uma célula como emissiva por alguns tiques (o brilho fica no lugar da reação).
   glow(w, i, value = 255) {
@@ -99,6 +105,7 @@ export class Reactions {
         for (let x = cx; x < cx + size; x++, i++) {
           const m = w.mat[i];
           if (m === M.AGUA) { if (w.sol[i]) this.spread(w, x, y, i); continue; }
+          if (m === M.GAS && w.sol[i]) this.pressure.press(w, x, y, i);
           const list = this.byMat.get(m);
           if (!list) continue;
           for (const e of list) {
@@ -176,7 +183,15 @@ export class Reactions {
       const due = [], keep = [];
       for (const it of this.airPending) (it[0] <= w.tick ? due : keep).push(it);
       this.airPending = keep;
+      this.boom = [0, 0, 0];
       for (const [, g] of due) this.igniteAir(w, g);
+      // A nuvem que queimou neste tique, somada: se foi muita, a tela treme (sem clarão).
+      const [sum, bx, by] = this.boom, energy = Math.round(sum * P.GAS_AR_E / 4096);
+      if (energy >= P.GAS_ESTOURO_TREME) {
+        const f = this.parts.flashes;
+        f.push({ x: Math.round(bx / sum), y: Math.round(by / sum), energia: Math.min(P.GAS_TREME_MAX, energy), tique: w.tick, tremor: true });
+        if (f.length > 16) f.shift();
+      }
     }
     if (!this.pending.length) return;
     const due = [], keep = [];
@@ -199,7 +214,8 @@ export class Reactions {
   // vizinhos. Se o bolsão está sob pressão, detona inteiro.
   ignite(w, i) {
     if (!flammable(w, i)) return;
-    if (pressed(w, i)) { this.detonate(w, i); return; }
+    // Gás confinado que acende estoura (com ou sem pressão; a pressão só aumenta a força).
+    if (!this.lit[i]) { this.detonate(w, i); return; }
     this.fire.burnGas(w, i);
   }
   // Matéria orgânica seca pega fogo: vira brasa (fogo.js), se não houver água encostada.
@@ -238,6 +254,13 @@ export class Reactions {
     w.gasLedger.queimadoAr = (w.gasLedger.queimadoAr || 0) + amount;
     this.counts.combustao++;
     const c = air.c, gx = g % air.gw, gy = Math.floor(g / air.gw), h = hash(w.seed, w.tick, g, 103);
+    // Expansão da nuvem que queima: sopra o ar para fora (as chamas vão junto) e, se havia muito
+    // gás, quebra e arremessa o solo encostado.
+    const cx = w.ax + gx * c + (c >> 1), cy = w.ay + gy * c + (c >> 1);
+    this.blow(w, cx, cy, c * 3, Math.round(amount * P.GAS_AR_SOPRO / 4096));
+    const e = Math.round(amount * P.GAS_AR_E / 4096);
+    if (e > 8) this.parts.shatter(w, cx, cy, e, P.GAS_AR_R, 0, true);
+    if (this.boom) { this.boom[0] += amount; this.boom[1] += cx * amount; this.boom[2] += cy * amount; }
     // Chamas azuis espalhadas pela célula de ar, mais quentes quanto mais gás havia.
     const n = Math.max(1, Math.round(amount * P.AIR_FOGO_FAISCAS / 4096));
     for (let k = 0; k < n; k++) {
@@ -254,6 +277,7 @@ export class Reactions {
   consume(w, i, x, y) {
     w.mat[i] = M.AR; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0;
     w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
+    this.lit[i] = 0;
     w.gasLedger.queimado++;
     w.poreVersion++; w.touch(x, y);
   }
@@ -273,7 +297,7 @@ export class Reactions {
   // Bolsão sob pressão estoura. Inflamável: detona (o gás todo queima numa explosão do tamanho do
   // bolsão). Inerte: descomprime de uma vez (jato; grande, explosão), pela célula atingida.
   detonate(w, i) {
-    if (!pressed(w, i)) return;
+    if (!pressed(w, i) && !flammable(w, i)) return;
     const width = w.width, seen = new Set([i]), list = [i];
     let sx = 0, sy = 0, burns = false;
     for (let q = 0; q < list.length && list.length < 6000; q++) {
@@ -286,16 +310,49 @@ export class Reactions {
     }
     this.counts.detonacao++;
     if (!burns) { this.vent(w, i, i); return; }
+    // Inflamável: não é a explosão do ar comprimido. A chama corre pelo bolsão a partir de onde
+    // acendeu (fogo.js: cada célula queima para longe de quem a acendeu, mais rápido e quebrando
+    // parede mais dura quanto maior a pressão) e o choque quente acende os bolsões vizinhos, com
+    // atraso pela distância (cadeia).
+    // O estouro: a queima multiplica o volume do gás de uma vez; o bolsão inteiro empurra o solo
+    // em volta (mais que o ar comprimido, e mais quanto maior e mais pressionado o bolsão) e sopra o
+    // ar para fora, levando as chamas. Sem poeira nem clarão: quem brilha é o fogo.
     const n = list.length, cx = Math.round(sx / n), cy = Math.round(sy / n);
-    for (const c of list) {
-      const x = c % width, y = w.top + Math.floor(c / width);
-      this.consume(w, c, x, y);
-      // Bola de fogo: o bolsão inteiro vira chama azul.
-      this.fire.put(w, c, 200 + hash(w.seed, w.tick, c, 100) % 56, FOGO.GAS);
-    }
-    const energy = Math.min(P.DETON_MAX, P.DETON_BASE + n * P.DETON_CELULA);
+    let total = 0;
+    for (const c of list) { this.lit[c] = 1; total += w.sol[c]; }
+    const mean = total / n, push = Math.max(P.GAS_PRESSURE >> 1, mean);
+    // Bolsão pequeno (bolha, punhado de gás) estoura pouco: a base cresce com o tamanho até 64 células.
+    const base = P.GAS_ESTOURO_BASE * Math.min(n, 64) / 64;
+    const energy = Math.round(Math.min(P.GAS_ESTOURO_MAX, base + n * P.GAS_ESTOURO_CEL / 16) * push / P.GAS_PRESSURE);
+    const reach = Math.min(P.GAS_ESTOURO_RAIO_MAX, P.DETON_RAIO + Math.round(Math.sqrt(n) * P.GAS_ESTOURO_RAIO / 16));
     const radius = Math.min(P.EXPLO_RADIUS, P.DETON_RAIO + Math.round(Math.sqrt(n)));
-    this.parts.explode(w, cx, cy, energy, radius, cx, cy, true);
+    this.blast(w, cx, cy, radius, true);
+    this.parts.shatter(w, cx, cy, energy, reach, 0, true);
+    if (w.palette) release(w, cx, cy, reach + 3);
+    this.blow(w, cx, cy, reach, energy * P.GAS_ESTOURO_AR);
+    // Tremor de tela, sem o clarão branco do ar comprimido (quem ilumina é o fogo).
+    if (energy >= P.GAS_ESTOURO_TREME) {
+      const f = this.parts.flashes;
+      f.push({ x: cx, y: cy, energia: Math.min(P.GAS_TREME_MAX, energy), tique: w.tick, tremor: true });
+      if (f.length > 16) f.shift();
+    }
+    this.fire.burnGas(w, i);
+  }
+  // Sopro radial no ar simulado (as chamas e o gás solto vão junto).
+  blow(w, x0, y0, reach, strength) {
+    const air = this.air;
+    if (!air) return;
+    const c = air.c, r = Math.ceil(reach / c);
+    const g0 = air.cell(w, x0, y0);
+    if (g0 < 0) return;
+    const gx0 = g0 % air.gw, gy0 = Math.floor(g0 / air.gw);
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const gx = gx0 + dx, gy = gy0 + dy, d2 = dx * dx + dy * dy;
+      if (!d2 || d2 > r * r || gx < 0 || gy < 0 || gx >= air.gw || gy >= air.gh) continue;
+      const g = gy * air.gw + gx, d = Math.sqrt(d2), f = strength * (r + 1 - d) / ((r + 1) * d);
+      air.u[g] += Math.round(dx * f); air.v[g] += Math.round(dy * f);
+    }
+    air.active = true;
   }
   // Choque frio (explosão de ar comprimido, outro bolsão que estourou): o bolsão sob pressão
   // racha e descomprime (jato; grande, explosão), sem acender nada.
@@ -323,10 +380,9 @@ export class Reactions {
       if (m !== M.GAS && m !== M.ORGANICA) continue;
       const d = Math.sqrt(d2), late = 1 + Math.floor(d / P.CADEIA_VEL);
       if (m === M.GAS) {
-        if (pressed(w, k)) this.schedule(w, k, late, hot ? 2 : 1);
+        if (pressed(w, k)) { if (!this.lit[k]) this.schedule(w, k, late, hot ? 2 : 1); }
         else if (flammable(w, k)) {
-          if (d <= radius) this.fire.burnGas(w, k, 180 + hash(w.seed, w.tick, k, 101) % 76);
-          else this.schedule(w, k, late);
+          this.schedule(w, k, late);
         }
       } else if (dryOrganic(w, k) && hash(w.seed, w.tick, k, 102) % P.FOGO_ORG === 0) this.schedule(w, k, late + P.FOGO_ORG_PASSO);
     }
@@ -385,6 +441,8 @@ export class Reactions {
     if (g?.length) { const c = 3 * (h % (g.length / 3)); w.cr[i] = g[c]; w.cg[i] = g[c + 1]; w.cb[i] = g[c + 2]; }
     w.gasLedger.criado++;
     this.glow(w, i, 200); this.glow(w, j, 140);
+    // Sem saída para o ar (cavidade fechada), o CO₂ novo faz pressão.
+    this.pressure.produced(w, i, P.GAS_PROD);
     w.poreVersion++; w.touch(x, y);
     // A água em volta (mesmo a pintada) se solta, para a bolha subir e o ácido descer.
     release(w, x, y, 2, true);
@@ -413,6 +471,8 @@ export class Reactions {
   // abertura (as células do bolsão viram partículas de gás com velocidade para fora). Grande:
   // explosão física na abertura e o resto em jato.
   vent(w, i, j) {
+    // Bolsão aceso: a frente de chama está correndo por ele; não sai em jato frio.
+    if (this.lit[i]) return;
     const width = w.width, seen = new Set([i]), list = [i];
     let sx = 0, sy = 0;
     for (let q = 0; q < list.length && list.length < 6000; q++) {
@@ -425,13 +485,24 @@ export class Reactions {
     }
     const n = list.length, ox = j % width, oy = w.top + Math.floor(j / width);
     const cx = Math.round(sx / n), cy = Math.round(sy / n);
+    let total = 0;
+    for (const c of list) total += w.sol[c];
+    const mean = Math.round(total / n);
+    // Pressão baixa: só despressuriza; o gás sai pela abertura no ritmo normal (fluid.js, escape).
+    if (mean < P.GAS_VAZA) { for (const c of list) w.sol[c] = 0; return; }
     let dx = ox - cx, dy = oy - cy;
     const len = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy)));
     if (!dx && !dy) dy = -1;
     for (const c of list) w.sol[c] = 0;
-    if (n >= P.GAS_BLAST_MIN) this.parts.explode(w, ox, oy, P.GAS_BLAST_ENERGY);
-    const v = P.GAS_JET_V;
-    for (const c of list) {
+    // Explosão fria só quando um bolsão grande e de alta pressão se abre de uma vez; a pressão que
+    // subiu devagar (pressao.js) abre caminho antes e sai em jato. O jato é mais forte quanto maior
+    // a pressão.
+    if (n >= P.GAS_BLAST_MIN && mean >= P.GAS_BLAST_P) this.parts.explode(w, ox, oy, P.GAS_BLAST_ENERGY);
+    const v = Math.round(P.GAS_JET_V * Math.max(P.GAS_JET_MIN, mean) / P.GAS_PRESSURE);
+    // Em jato só as GAS_JATO_MAX células mais perto da abertura (a busca sai dela); o resto do
+    // bolsão fica despressurizado e sai depois, pelo escape normal.
+    for (let q = 0; q < list.length && q < P.GAS_JATO_MAX; q++) {
+      const c = list[q];
       if (w.mat[c] !== M.GAS) continue;
       const x = c % width, y = w.top + Math.floor(c / width), h = hash(w.seed, w.tick, c, 95);
       this.parts.lift(w, x, y, Math.trunc(dx * v / len) + (h % 301) - 150, Math.trunc(dy * v / len) + ((h >>> 9) % 301) - 150);

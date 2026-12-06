@@ -21,6 +21,13 @@ export function transform(w,x,y,m) {
   w.touch(x,y);
 }
 
+const pumpTick=new WeakMap();
+function pumped(w,i){
+  let t=pumpTick.get(w);
+  if(!t){t=new Int32Array(w.mat.length).fill(-1);pumpTick.set(w,t);}
+  if(t[i]===w.tick) return false;
+  t[i]=w.tick; return true;
+}
 const PALHA=[[214,178,96],[190,150,70],[232,202,124],[168,128,58],[204,170,84]];
 export function paint(w,tool,x,y) {
   const i=w.index(x,y);
@@ -29,12 +36,17 @@ export function paint(w,tool,x,y) {
   // LAMA: argila encharcada, acima do limiar em que escorre.
   const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : tool==='PALHA' ? M.ORGANICA : M[tool];
   if (m === undefined) return;
+  // Gás pintado onde já há gás: bombeia (soma pressão ao que estava ali).
+  // Uma vez por tique: as pinceladas que se sobrepõem no mesmo tique não bombeiam de novo.
+  const fresh=m===M.GAS && pumped(w,i);
+  const pump=fresh && w.mat[i]===M.GAS ? w.sol[i] : -1;
   w.ledger.removida+=w.wat[i];
   w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : 0;
   w.vx[i]=w.vy[i]=0;
   w.ledger.adicionada+=w.wat[i];
   w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0; w.sol[i]=w.solk[i]=0;
   transform(w,x,y,m);
+  if (pump>=0) w.sol[i]=Math.min(255,pump+P.GAS_BOMBA);
   // Palha: matéria orgânica seca, cor de palha (a paleta da cena para a orgânica é o húmus escuro).
   if (tool==='PALHA') { const c=PALHA[hash(w.seed,w.tick,i,41)%PALHA.length]; w.cr[i]=c[0]; w.cg[i]=c[1]; w.cb[i]=c[2]; }
   // Mexer no solo pintado perturba o que está em volta.

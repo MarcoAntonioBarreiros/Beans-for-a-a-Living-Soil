@@ -1,4 +1,4 @@
-import { M, P, HARD } from './params.js';
+import { M, P, HARD, SOL } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 
@@ -88,7 +88,16 @@ export class Particles {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
     // Quanto mais tempo sem lugar, mais longe procura.
     // Até 16 células; presa há muito tempo (explosão grande), até 48.
-    const [tx, ty] = this.nearest(w, cx, cy, Math.min(this.age[k] > P.PART_AGE_MAX * 2 ? 48 : 16, 3 + (this.age[k] >> 3)));
+    // O gás não procura longe: sem lugar logo ali (dentro de outro gás, preso no solo), junta-se ao
+    // ar simulado (air.js), como o gás que escapa. A busca larga de milhares de bolhas travava tudo.
+    const gas = this.mat[k] === M.GAS;
+    const [tx, ty] = this.nearest(w, cx, cy, gas ? P.PART_GAS_REACH : Math.min(this.age[k] > P.PART_AGE_MAX * 2 ? 48 : 16, 3 + (this.age[k] >> 3)));
+    if (tx < 0 && gas && this.reactions?.air) {
+      this.reactions.air.deposit(w, cx, cy, this.solk[k] !== SOL.INERTE);
+      w.gasLedger.escapou++;
+      this.remove(k);
+      return true;
+    }
     if (tx < 0) return false;
     const i = w.index(tx, ty), m = this.mat[k];
     if (!m) {
@@ -243,7 +252,7 @@ export class Particles {
     if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
     if (this.age[k] < P.ACID_HOLD) return true;
     // O bolo cai com velocidades um pouco diferentes: a gota sai gorda e se alonga ao cair.
-    if (hash(w.seed, w.tick, cy * w.width + cx, 88) % P.ACID_DRIP === 0) {
+    if (this.age[k] >= P.ACID_HOLD_MAX || hash(w.seed, w.tick, cy * w.width + cx, 88) % P.ACID_DRIP === 0) {
       const h = hash(w.seed, w.tick, this.id[k], 89);
       this.stick[k] = 0; this.vx[k] = (h % 81) - 40; this.vy[k] = P.SPARK_DRIP_V + ((h >>> 8) % P.ACID_DRIP_SPREAD);
     }
@@ -259,12 +268,66 @@ export class Particles {
     return true;
   }
   // Colisão: (cx, cy) é a célula livre onde a partícula está; (hx, hy), a que ela atingiu.
+  // Partícula que entra no líquido. Rápida, empurra: a célula de líquido atingida sai em respingo
+  // (para cima e para os lados, mais forte quanto mais rápido o impacto) e a partícula entra no
+  // lugar, freada pelo arrasto do líquido; no tique seguinte, se ainda estiver rápida, abre mais
+  // (cratera, canal). Devagar, pousa e afunda pela física da grade. A faísca apaga e a poeira se
+  // mistura no líquido, depois de empurrá-lo.
+  plunge(w, k, hx, hy, vx, vy, speed) {
+    const kind = this.kind[k], light = kind === KIND.FAISCA || kind === KIND.POEIRA;
+    const push = speed >= (light ? P.LIQ_EMPURRA_LEVE : P.LIQ_EMPURRA_V);
+    if (push) this.crater(w, hx, hy, vx, vy, light ? speed >> 1 : speed);
+    if (light) { this.remove(k); return false; }
+    if (push && w.mat[w.index(hx, hy)] === M.AR) {
+      this.x[k] = hx * ONE + HALF; this.y[k] = hy * ONE + HALF;
+      this.vx[k] = (vx * P.LIQ_ARRASTO) >> 8; this.vy[k] = (vy * P.LIQ_ARRASTO) >> 8;
+      return true;
+    }
+    if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
+    return false;
+  }
+  // Cratera no líquido onde algo bateu com `force` (velocidade, Q12): o líquido até o raio (maior
+  // quanto mais forte) sai em coroa de respingo, para longe do ponto e para cima; o anel em volta é
+  // empurrado para fora pela grade (onda).
+  crater(w, hx, hy, vx, vy, force) {
+    const r = Math.min(P.LIQ_CRATERA_MAX, Math.floor(force / P.LIQ_CRATERA_V));
+    const len = Math.max(1, Math.sqrt(vx * vx + vy * vy)), ux = vx / len, uy = vy / len;
+    // Centro um pouco para dentro, no sentido do impacto.
+    const x0 = hx, y0 = hy, liquid = j => w.mat[j] === M.AGUA || w.mat[j] === M.MUCILAGEM;
+    const ring = r + P.LIQ_ONDA;
+    for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+      const x = x0 + dx, y = y0 + dy;
+      if (!w.inside(x, y)) continue;
+      const j = w.index(x, y);
+      if (!liquid(j)) continue;
+      const d = Math.sqrt(dx * dx + dy * dy), h = hash(w.seed, w.tick, j, 94);
+      // Para fora do ponto de impacto, com o sentido do golpe somado (o que estava na frente vai junto).
+      let ox = d ? dx / d : 0, oy = d ? dy / d : -1;
+      if (d <= r) {
+        const s = force * (r + 1 - d) / (r + 1) * P.LIQ_RESPINGO / 256;
+        this.lift(w, x, y, Math.round((ox - ux * 0.3) * s) + (h % 161) - 80, Math.round(Math.min(oy - 0.6, -0.4) * s) - ((h >>> 8) % 160));
+      } else if (d <= ring) {
+        const s = Math.round(force * P.LIQ_ONDA_V / (256 * 64 * d));
+        w.vx[j] = Math.max(-P.WATER_VMAX, Math.min(P.WATER_VMAX, w.vx[j] + Math.round(ox * s)));
+        w.vy[j] = Math.max(-P.WATER_VMAX, Math.min(P.WATER_VMAX, w.vy[j] + Math.round(oy * s) - (s >> 1)));
+        w.quiet[w.chunkAt(x, y)] = 0;
+      }
+    }
+  }
   collide(w, k, cx, cy, hx, hy, blockX, blockY) {
     const kind = this.kind[k], m = this.mat[k];
     let vx = this.vx[k], vy = this.vy[k];
     const speed = abs(vx) + abs(vy);
     const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
-    if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false; }
+    if (kind === KIND.PROJETIL) {
+      // A cápsula que cai no líquido abre a cratera dela antes de estourar.
+      if ((hit === M.AGUA || hit === M.MUCILAGEM) && w.inside(hx, hy)) this.crater(w, hx, hy, vx, vy, speed * P.LIQ_CAPSULA);
+      this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false;
+    }
+    // Bateu num líquido (água, ácido, mucilagem): o líquido não é parede, cede ao impacto. A gota que
+    // cai no líquido tem a regra dela, mais abaixo.
+    if ((hit === M.AGUA || hit === M.MUCILAGEM) && m !== M.AGUA && m !== M.MUCILAGEM && m !== M.GAS && w.inside(hx, hy))
+      return this.plunge(w, k, hx, hy, vx, vy, speed);
     // Faísca que bate em matéria orgânica (palha, serrapilheira): pode acendê-la (se estiver seca).
     if (kind === KIND.FAISCA && this.reactions && hit === M.ORGANICA && hash(w.seed, w.tick, this.id[k], 105) % P.FOGO_ORG === 0)
       this.reactions.schedule(w, w.index(hx, hy), 2);
@@ -345,11 +408,20 @@ export class Particles {
   // (ox, oy): de onde saem as brasas, do lado de quem causou a explosão (o projétil antes de
   // bater); sem ele, o centro, se for vazio.
   explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS, ox = x0, oy = y0, hot = false) {
-    const out = [], dust = [];
     // A explosão alcança gás, bolsões e matéria orgânica em volta (reações em cadeia).
     this.reactions?.blast(w, x0, y0, radius, hot);
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
+    const dust = this.shatter(w, x0, y0, energy, radius);
+    // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
+    if (w.palette) release(w, x0, y0, radius + 3);
+    this.dustCloud(w, ox, oy, energy, dust);
+  }
+  // Quebra o que a energia vence em volta de (x0, y0) e lança os pedaços para longe do centro. O
+  // que está no caminho segura parte da energia. Devolve as cores do que quebrou (para a poeira).
+  // keepGas: o gás fica (a frente de chama vai queimá-lo; não sai voando).
+  shatter(w, x0, y0, energy, radius, up = P.EXPLO_UP, keepGas = false) {
+    const out = [], dust = [];
     const hard = (i) => {
       const m = w.mat[i];
       // Argila úmida e lama se partem mais fácil que a seca.
@@ -362,7 +434,7 @@ export class Particles {
       const x = x0 + dx, y = y0 + dy;
       if (!w.inside(x, y)) continue;
       const i = w.index(x, y);
-      if (w.mat[i] === M.AR) continue;
+      if (w.mat[i] === M.AR || (keepGas && w.mat[i] === M.GAS)) continue;
       const d = Math.round(Math.sqrt(d2) * 16);
       let e = Math.floor(energy * (radius * 16 - d) / (radius * 16));
       // O que está entre o centro e a célula segura parte da energia (Bresenham).
@@ -387,10 +459,15 @@ export class Particles {
       const len = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) * 16));
       const v = e * P.EXPLO_KICK;
       const jx = (h % 257) - 128, jy = ((h >>> 9) % 257) - 128;
-      this.lift(w, x, y, Math.trunc(dx * 16 * v / len) + jx * 2, Math.trunc(dy * 16 * v / len) + jy * 2 - P.EXPLO_UP);
+      let vx = Math.trunc(dx * 16 * v / len) + jx * 2, vy = Math.trunc(dy * 16 * v / len) + jy * 2 - up;
+      // Líquido: sai em coluna de respingo, mais alto (fica mais tempo no ar; a cratera demora a fechar).
+      const m = w.mat[w.index(x, y)];
+      if (m === M.AGUA || m === M.MUCILAGEM) { vx = (vx * P.LIQ_EXPLO_X) >> 8; vy = Math.min(vy, 0) - ((abs(vy) * P.LIQ_EXPLO_Y) >> 8) - P.LIQ_EXPLO_UP; }
+      this.lift(w, x, y, vx, vy);
     }
-    // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
-    if (w.palette) release(w, x0, y0, radius + 3);
+    return dust;
+  }
+  dustCloud(w, ox, oy, energy, dust) {
     // Poeira fria em todas as direções, na cor do que estourou. Direção inteira sorteada no
     // quadrado e aceita só dentro do círculo (sem seno nem cosseno: reproduzível).
     if (!w.inside(ox, oy)) return;

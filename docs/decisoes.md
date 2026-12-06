@@ -781,6 +781,24 @@ minhoca) e pediu para testar no motor.
   estoura em branco na luz); brasa = carvão negro com borda ardendo branco/amarelo/vermelho pelo
   combustível que resta. Ferramentas da cena de teste: Palha (orgânica seca, cor de palha própria,
   porque a paleta da cena para a orgânica é húmus escuro) e Fogo. A faísca química não mudou.
+- **Pressão do gás, explosão do gás e impacto em líquidos** (06/12, aprovado: "tá tudo perfeito").
+  Ácido no teto cai em 2–3 s no máximo (`ACID_HOLD_MAX`). Pressão (`pressao.js`): o gás produzido
+  sem saída (ou bombeado com o pincel onde já há gás) acumula pressão na camada `sol`; ela se
+  iguala no bolsão e, passando da resistência da coluna de cima, empurra grãos soltos (o bolsão
+  cresce e a pressão se divide) ou racha material coeso e lança os pedaços; isso convive com a
+  explosão fria ("manter junto"). Compartimento fechado com ar conta como fechado: com mais gás que
+  ar a pressão fica (`filled`), com mais ar o gás se expande em jato. O gás solto no ar não se
+  dissipa mais (a massa se conserva); quando o ar satura (`AIR_SATURA`), o gás pintado fica como
+  célula e passa a gerar pressão — antes "sumia" e não explodia, e eu tinha dito, errado, que era
+  só visual. Gás inflamável: qualquer bolsão detona na primeira chama, com força e alcance
+  proporcionais à quantidade de gás (`GAS_ESTOURO_*`), quebrando e lançando o terreno (`shatter`),
+  empurrando o ar e soltando chamas com inércia para fora (`FOGO_INERCIA`, `GAS_FOGO_*`); nuvem de
+  gás no ar que queima também sopra e quebra (`GAS_AR_*`). Explosão grande treme a tela sem clarão
+  branco (entrada de clarão `tremor`). Líquidos: partícula rápida que cai na água ou mucilagem
+  abre uma cratera que se fecha devagar (elástica), com respingo alto (`LIQ_*`); cápsula e explosão
+  também deformam o líquido. A sedimentação de grãos na água ficou a original (a mudança foi
+  testada e ele preferiu a antiga). Desenhar o gás solto no ar mais visível: ele disse que não
+  precisa.
 
 ## Em aberto
 

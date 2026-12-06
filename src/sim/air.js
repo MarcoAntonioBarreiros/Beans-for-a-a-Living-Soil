@@ -8,7 +8,7 @@ import { hash } from './rng.js';
 // (empuxo); as paredes dos poros desviam o fluxo; o confinamento de vorticidade devolve aos
 // redemoinhos o que a grade grossa apaga; uma agitação mínima, proporcional ao gás, quebra a
 // simetria perfeita. O gás que chega ao ar (bolha que estoura, gás solto num poro) vira densidade
-// aqui, se espalha para todos os lados e se dissolve quando fica ralo.
+// aqui e se espalha para todos os lados; não some, só sai pelo topo da cena.
 //
 // Tudo em inteiros (ponto fixo Q12: 4096 = 1 célula de ar por tique, ou densidade cheia), com
 // divisões truncadas: determinístico. A água e os sólidos são paredes para o ar.
@@ -29,6 +29,11 @@ export class Air {
   cell(w, x, y) {
     const gx = Math.floor((x - w.ax) / this.c), gy = Math.floor((y - w.ay) / this.c);
     return gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh ? -1 : gy * this.gw + gx;
+  }
+  // O ar na célula (x, y) do solo já tem todo o gás que cabe (AIR_SATURA).
+  full(w, x, y) {
+    const i = this.cell(w, x, y);
+    return i >= 0 && this.d[i] >= P.AIR_SATURA;
   }
   // Uma célula de gás (do solo) que entra no ar.
   deposit(w, x, y, burns = false) {
@@ -70,15 +75,11 @@ export class Air {
     this.advect(this.u0, u, this.u0, this.v0, false);
     this.advect(this.v0, v, this.u0, this.v0, false);
     this.project();
-    // Densidade: levada pelo ar, espalhada e dissolvida.
-    this.d0.set(d);
-    this.advect(this.d0, d, u, v, true);
-    this.spread(d);
+    // Densidade: levada pelo ar e espalhada, sem perder massa; só sai pelo topo aberto da cena.
+    this.carry(d);
     // A parte que queima anda junto (mesmo ar), nunca mais que o gás que há.
     const f = this.f;
-    this.d0.set(f);
-    this.advect(this.d0, f, u, v, true);
-    this.spread(f);
+    this.carry(f);
     for (let i = 0; i < n; i++) if (f[i] > d[i]) f[i] = d[i];
     let total = 0, moving = 0;
     for (let i = 0; i < n; i++) {
@@ -165,8 +166,8 @@ export class Air {
       v[i] -= Math.trunc(P.AIR_VORT * nx * curl[i] / (len * 256));
     }
   }
-  // Difusão (o gás se espalha para todos os lados) e dissolução: devagar onde é denso, depressa
-  // onde já ficou ralo. Na linha de cima da cena, o gás sai para a atmosfera.
+  // Difusão (o gás se espalha para todos os lados). O gás não some: só sai pela linha de cima da
+  // cena, para a atmosfera (numa caverna fechada, fica). Ralo demais, não acende (AIR_FOGO_MIN).
   spread(d) {
     const { gw, gh, d0, solid } = this;
     d0.set(d);
@@ -176,10 +177,33 @@ export class Air {
       for (const j of [x > 0 ? i - 1 : -1, x < gw - 1 ? i + 1 : -1, y > 0 ? i - gw : -1, y < gh - 1 ? i + gw : -1]) {
         sum += j >= 0 && !solid[j] ? d0[j] : d0[i]; k++;
       }
-      let value = d0[i] + Math.trunc((Math.trunc(sum / k) - d0[i]) * P.AIR_DIFFUSE / 256);
-      value -= (value >> P.AIR_DECAY) + (value < P.AIR_THIN ? P.AIR_FADE : 0);
-      if (y === 0) value >>= 1;
+      const value = d0[i] + Math.trunc((Math.trunc(sum / k) - d0[i]) * P.AIR_DIFFUSE / 256);
       d[i] = Math.max(0, value);
     }
+  }
+  // Advecção e difusão de uma densidade, conservando a massa: a advecção semi-lagrangiana perde gás
+  // onde o empuxo o empurra contra a parede (a célula do teto amostra a de baixo, mais rala); o
+  // total volta ao de antes, na proporção de cada célula. Depois, o que está na linha de cima da
+  // cena (aberta) sai pela metade para a atmosfera.
+  carry(d) {
+    const { gw, solid, d0 } = this, n = d.length;
+    let before = 0;
+    for (let i = 0; i < n; i++) before += d[i];
+    d0.set(d);
+    this.advect(d0, d, this.u, this.v, true);
+    this.spread(d);
+    let after = 0;
+    for (let i = 0; i < n; i++) after += d[i];
+    // O resto da divisão passa de célula em célula (o arredondamento não come gás).
+    if (after > 0 && after !== before) {
+      let rest = 0;
+      for (let i = 0; i < n; i++) {
+        if (!d[i]) continue;
+        const exact = d[i] * before + rest, value = Math.floor(exact / after);
+        rest = exact - value * after;
+        d[i] = value;
+      }
+    }
+    for (let i = 0; i < gw; i++) if (!solid[i]) d[i] >>= 1;
   }
 }

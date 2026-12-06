@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL } from './params.js';
+import { M, P, CAP, SOL, HARD } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 
@@ -28,13 +28,17 @@ export class Fire {
     this.R = reactions;
     this.heat = new Uint8Array(n); this.kind = new Uint8Array(n); this.fuel = new Uint16Array(n);
     this.mark = new Uint8Array(n);
+    // Inércia da chama (Q12 células por tique): o gás que queima se expande para fora da célula que
+    // o acendeu; a velocidade se perde aos poucos (FOGO_INERCIA/256 por tique). Sem gravidade.
+    this.mvx = new Int32Array(n); this.mvy = new Int32Array(n);
     this.flames = []; this.embers = [];
   }
   get count() { return this.flames.length; }
   // Chama nova (ou mais quente) numa célula de ar.
-  put(w, i, heat, kind) {
+  put(w, i, heat, kind, vx = 0, vy = 0) {
     if (w.mat[i] !== M.AR || heat <= 0) return;
     if (this.heat[i] >= heat) return;
+    this.mvx[i] = vx; this.mvy[i] = vy;
     if (!this.heat[i]) {
       if (this.flames.length >= P.FOGO_MAX) return;
       this.flames.push(i);
@@ -50,12 +54,33 @@ export class Fire {
     this.R.counts.queima++;
     return true;
   }
-  // Gás inflamável no solo: a célula vira chama azul (o gás é consumido).
-  burnGas(w, i, heat = 255) {
-    const R = this.R, x = i % w.width, y = w.top + Math.floor(i / w.width);
+  // Gás inflamável no solo queima: a célula vira chama que se expande na direção (dx, dy) — para
+  // longe de quem a acendeu —, mais rápido quanto maior a pressão do bolsão. A expansão empurra o
+  // ar e quebra a parede que encosta, se a pressão vence a dureza (os pedaços voam para fora).
+  burnGas(w, i, heat = 255, dx = 0, dy = 0) {
+    const R = this.R, x = i % w.width, y = w.top + Math.floor(i / w.width), p = w.sol[i];
     R.consume(w, i, x, y);
     R.counts.combustao++;
-    this.put(w, i, heat, FOGO.GAS);
+    const len = Math.sqrt(dx * dx + dy * dy) || 1, speed = P.GAS_FOGO_V + p * P.GAS_FOGO_V_P;
+    const vx = Math.round(dx * speed / len), vy = Math.round(dy * speed / len);
+    this.put(w, i, heat, FOGO.GAS, vx, vy);
+    const air = R.air, g = air ? air.cell(w, x, y) : -1;
+    if (g >= 0 && !air.solid[g]) {
+      air.u[g] += (vx * P.GAS_FOGO_AR) >> 8; air.v[g] += (vy * P.GAS_FOGO_AR) >> 8;
+      air.active = true;
+    }
+    // Expansão: o gás queimado ocupa várias vezes o volume. Empurra o que está em volta (quebra e
+    // arremessa o solo que a energia vence, mais forte quanto maior a pressão; cada célula que
+    // queima soma o seu empurrão, então bolsão maior faz mais estrago) e lança chama para fora, que
+    // segue voando pela inércia.
+    R.parts.shatter(w, x, y, P.GAS_FOGO_E + p * P.GAS_FOGO_E_P, P.GAS_FOGO_R, 0, true);
+    for (let n = 0; n < P.GAS_FOGO_EXPANDE; n++) {
+      const h = hash(w.seed, w.tick, i, 119 + n);
+      const ox = (h % 5) - 2 + Math.sign(dx), oy = ((h >>> 4) % 5) - 2 + Math.sign(dy);
+      if ((!ox && !oy) || !w.inside(x + ox, y + oy)) continue;
+      const j = w.index(x + ox, y + oy), ol = Math.sqrt(ox * ox + oy * oy);
+      this.put(w, j, heat - ((h >>> 8) & 63), FOGO.GAS, Math.round((ox * speed / ol + vx) / 2), Math.round((oy * speed / ol + vy) / 2));
+    }
   }
   wet(w, x, y) {
     for (const [dx, dy] of N4) {
@@ -97,7 +122,7 @@ export class Fire {
       for (const [dx, dy] of N4) {
         if (!w.inside(x + dx, y + dy)) continue;
         const j = w.index(x + dx, y + dy);
-        if (flammable(w, j)) { if (pressed(w, j)) R.schedule(w, j, 1, 2); else this.burnGas(w, j); }
+        if (flammable(w, j)) { if (!R.lit[j]) R.detonate(w, j); else this.burnGas(w, j, 255, dx, dy); }
       }
       if (--fuel[i]) { list[n++] = i; continue; }
       // Acabou: a palha vira ar (a água dela evapora), com uma brasa que sobe de vez em quando.
@@ -129,7 +154,8 @@ export class Fire {
         const [dx, dy] = N8[n];
         if (!w.inside(x + dx, y + dy)) continue;
         const j = w.index(x + dx, y + dy);
-        if (flammable(w, j)) { if (pressed(w, j)) R.schedule(w, j, 1, 2); else this.burnGas(w, j); }
+        // Bolsão sob pressão ainda não aceso: detona (cadeia); o resto queima para longe da chama.
+        if (flammable(w, j)) { if (!R.lit[j]) R.detonate(w, j); else this.burnGas(w, j, 255, dx, dy); }
         else if (w.mat[j] === M.ORGANICA && t > P.FOGO_PEGA_MIN && hash(w.seed, w.tick, j, 114) % P.FOGO_PEGA === 0) this.kindle(w, j);
       }
       // Ar: o gás solto na célula de ar queima; a chama empurra o ar para cima e o agita.
@@ -147,12 +173,15 @@ export class Fire {
       t -= cool;
       if (t <= 0) { heat[i] = 0; continue; }
       // Anda: sobe sozinha e vai com o vento da célula de ar, com um tremor.
+      // Inércia: a velocidade própria (expansão) soma ao vento e se perde aos poucos.
+      const mx = (this.mvx[i] * P.FOGO_INERCIA) >> 8, my = (this.mvy[i] * P.FOGO_INERCIA) >> 8;
+      vx += mx; vy += my;
       vx += ((h & 255) - 128) * P.FOGO_TREME >> 7;
       vy += (((h >>> 16) & 255) - 128) * P.FOGO_TREME >> 7;
       vy -= P.FOGO_SOBE;
       const r = hash(w.seed, w.tick, i, 115);
       let dx = Math.floor((vx + (r & 4095)) / Q), dy = Math.floor((vy + ((r >>> 12) & 4095)) / Q);
-      dx = Math.max(-2, Math.min(2, dx)); dy = Math.max(-2, Math.min(2, dy));
+      dx = Math.max(-3, Math.min(3, dx)); dy = Math.max(-3, Math.min(3, dy));
       let to = i;
       if (dx || dy) {
         // Anda célula a célula até onde der (para na parede).
@@ -170,11 +199,16 @@ export class Fire {
         }
         to = w.index(cx, cy);
       }
-      if (to === i) { heat[i] = t; this.keep(i); continue; }
+      if (to === i) {
+        // Parada na parede: perde a velocidade que bateu.
+        heat[i] = t; this.mvx[i] = mx >> 1; this.mvy[i] = my >> 1; this.keep(i); continue;
+      }
       // Língua de fogo: a chama quente deixa parte do calor para trás.
       const trail = t > P.FOGO_LINGUA_MIN && (r >>> 25) % P.FOGO_LINGUA === 0 ? (t * P.FOGO_LINGUA_CALOR) >> 8 : 0;
       heat[i] = trail;
+      this.mvx[i] = this.mvy[i] = 0;
       if (trail) this.keep(i);
+      this.mvx[to] = mx; this.mvy[to] = my;
       if (heat[to]) { heat[to] = Math.min(255, Math.max(heat[to], t) + (Math.min(heat[to], t) >> 3)); if (kind[to] !== FOGO.GAS) kind[to] = k; }
       else { heat[to] = t; kind[to] = k; }
       if (!mark[to]) this.keep(to);
