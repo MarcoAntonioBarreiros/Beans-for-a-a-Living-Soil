@@ -1,9 +1,16 @@
 <!doctype html>
 <html lang="pt-BR">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#231d18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deep Roots">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./assets/app/icone-192.png">
 <title>Beans for a Living Soil</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="./assets/app/icone-192.png">
 <link rel="stylesheet" href="./src/ui/solo.css">
 <main><canvas id="solo" aria-label="Perfil do solo"></canvas></main>
 <nav id="ferramentas" aria-label="Ferramentas do solo"><label><input id="bloom" type="checkbox" checked>Bloom</label></nav>
@@ -17,4 +24,5 @@
 </aside>
 <p class="girar">Gire o aparelho para explorar o solo em paisagem.</p>
 <script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/ui/telacheia.js"></script>
 </html>
