@@ -410,6 +410,23 @@ minhoca) e pediu para testar no motor.
 - Medido no notebook (Intel Arc, canvas 3200 × 2000): simulação 2,9 ms em média (máx. 4,3) com as
   bancadas em movimento; preparo do quadro 2,4 ms. Em Node, repouso 0,5 ms por tique.
 
+## 2026-12-06 — M2: ar simulado no espaço vazio (gás com turbulência)
+
+- Ao testar, o Marco viu que o gás solto num poro vazio "caía e sumia": no ar ele não tinha
+  movimento, só uma regra que o apagava pela camada de cima. Pedido dele: no espaço vazio o gás se
+  expande para todos os lados, com tendência a subir, e **com turbulência que venha da simulação**,
+  não de um campo pronto. Dentro da água e dentro do solo o gás fica como estava (aprovado).
+- **Ar simulado** (`src/sim/air.js`): grade grossa de 4 × 4 células, esquema "stable fluids"
+  (Stam) em inteiros Q12: empuxo do gás, agitação mínima proporcional ao gás (quebra a simetria),
+  confinamento de vorticidade, advecção semi-lagrangiana, projeção por 20 passos de Jacobi (o ar
+  não se comprime), difusão e dissolução da densidade (lenta onde é densa, rápida onde é rala). A
+  água e os sólidos são paredes; a linha de cima da cena é aberta. Os redemoinhos nascem da pluma
+  que sobe e das paredes dos poros.
+- O gás que encosta no espaço vazio (bolha que estoura na superfície, gás solto num poro) **vira
+  densidade no ar** em vez de ser apagado. O desenho é uma névoa pela densidade, em 6 níveis com
+  pontilhado ordenado.
+- Custo: cerca de 2,7 ms por tique só enquanto há gás ou ar em movimento (Node); parado, zero.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

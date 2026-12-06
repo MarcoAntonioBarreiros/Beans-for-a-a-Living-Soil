@@ -64,6 +64,7 @@ async function start() {
   const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte' && !testScene);
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
+  if(testScene) renderer.setAir(sim.fluids?.air??null);
   if(query.get('cena')==='eps') {
     // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
     const blocks=sceneBlocks(w);

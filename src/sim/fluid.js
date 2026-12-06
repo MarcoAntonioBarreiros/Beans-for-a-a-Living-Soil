@@ -1,6 +1,7 @@
 import { M, P } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
+import { Air } from './air.js';
 
 // Fluidos do M2 (cena pintada): água, lama (argila encharcada), mucilagem e gás pela mesma máquina.
 //
@@ -13,7 +14,8 @@ import { release } from './materials.js';
 //   ar encosta no corpo abaixo da sua superfície mais alta, a água do topo passa para essa saída
 //   (vasos comunicantes). Saída estreita vira jato, com a velocidade da queda daquela altura.
 // - Subpassos: FLUID_SUBSTEPS por tique, só nos blocos acordados (a pressão também roda em cada um).
-// - Gás: gravidade invertida; sobe trocando de lugar com o líquido de cima e escapa no ar.
+// - Gás: gravidade invertida; sobe trocando de lugar com o líquido de cima; no espaço vazio passa
+//   para o ar simulado (air.js).
 // Tudo é troca de células: a água nunca é criada nem destruída aqui (a chuva entra no livro-caixa).
 
 const WATER = 0, MUCILAGE = 1, MUD = 2, GAS = 3;
@@ -37,6 +39,8 @@ export class Fluids {
     this.queue = new Int32Array(size);
     this.sources = [];
     this.outlets = [];
+    // O ar do espaço vazio, que recebe o gás que sai dos líquidos e do solo.
+    this.air = new Air(w);
   }
   // Tipo de fluido da célula, ou -1. Fluido ancorado (pintado, preso por capilaridade) não anda.
   kind(w, i) {
@@ -150,9 +154,9 @@ export class Fluids {
     if (vx || w.vy[i]) w.touch(x, y);
     w.vx[i] = 0; w.vy[i] = 0;
   }
-  // O gás escapa no ar: depressa quando tem ar em cima (a bolha estoura na superfície); mais devagar
-  // com ar só do lado; bem devagar quando é um bolsão seco encostado no ar (a fase gasosa do poro
-  // aberto não é simulada).
+  // O gás que encosta no espaço vazio passa para o ar simulado (air.js), onde se expande e sobe.
+  // Bolha na superfície da água: depressa com ar em cima, mais devagar com ar só ao lado. Gás seco
+  // (solto num poro, sem água em volta): logo.
   escape(w, x, y, i) {
     const width = w.width, air = j => w.mat[j] === M.AR, water = j => w.mat[j] === M.AGUA;
     const up = w.inside(x, y - 1) && air(i - width);
@@ -160,9 +164,10 @@ export class Fluids {
     if (!up && !(left && air(i - 1)) && !(right && air(i + 1))) return false;
     const wet = (left && water(i - 1)) || (right && water(i + 1)) || (down && water(i + width));
     w.quiet[w.chunkAt(x, y)] = 0;
-    const period = up ? P.GAS_ESCAPE : wet ? P.GAS_ESCAPE * 4 : P.GAS_ESCAPE_DRY;
+    const period = !wet ? P.GAS_RELEASE : up ? P.GAS_ESCAPE : P.GAS_ESCAPE * 4;
     if (hash(w.seed, this.sub, (y - w.top) * width + x, 53) % period) return false;
     w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    this.air.deposit(w, x, y);
     w.poreVersion++; w.touch(x, y);
     return true;
   }
@@ -199,6 +204,7 @@ export class Fluids {
       }
       this.pressure(w);
     }
+    this.air.run(w);
   }
   // Água parada e apoiada (faz parte de um corpo hidrostático). A pintada também conta.
   still(w, i, x, y) {

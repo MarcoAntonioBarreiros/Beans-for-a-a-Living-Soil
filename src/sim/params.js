@@ -47,9 +47,15 @@ export const P = Object.freeze({
   WATER_VMAX: 72, WATER_DISP: 4, WATER_SINK: 4,
   MUC_VMAX: 8, MUC_DISP: 1, MUC_PERIOD: 3,
   MUD_VMAX: 8, MUD_DISP: 1, MUD_FLUID_PERIOD: 4,
-  GAS_VMAX: 8, GAS_DISP: 2, GAS_PERIOD: 2, GAS_ESCAPE: 4, GAS_ESCAPE_DRY: 48, GAS_DISPLACE: 6,
+  GAS_VMAX: 8, GAS_DISP: 2, GAS_PERIOD: 2, GAS_ESCAPE: 4, GAS_DISPLACE: 6,
   PRESSURE_RATE: 24, PRESSURE_HEAD: 1, JET_HOLE: 8, JET_KEEP: 7,
   RAIN_MAX: 12,
+  // Ar do espaço vazio (air.js), em ponto fixo Q12. Célula de ar de AIR_CELL × AIR_CELL; uma célula
+  // de gás vira AIR_PUFF de densidade (4096 = cheia); empuxo e agitação por tique com gás cheio;
+  // confinamento de vorticidade (/256); amortecimento 1/2^AIR_DAMP por tique; AIR_ITER passos de
+  // Jacobi; difusão (/256); dissolução 1/2^AIR_DECAY por tique, mais AIR_FADE abaixo de AIR_THIN.
+  AIR_CELL: 4, AIR_PUFF: 1024, AIR_BUOY: 200, AIR_STIR: 120, AIR_VORT: 160, AIR_DAMP: 7, AIR_ITER: 20,
+  AIR_DIFFUSE: 10, AIR_DECAY: 10, AIR_THIN: 160, AIR_FADE: 1, GAS_RELEASE: 2,
 });
 
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,

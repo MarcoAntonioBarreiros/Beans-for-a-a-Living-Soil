@@ -145,3 +145,25 @@ test('M2 — bancadas de ensaio: nada se move em repouso; cavar o tampão do U n
   const left = surface(w, (u.esquerdo[0] + u.esquerdo[1]) >> 1), right = surface(w, (u.direito[0] + u.direito[1]) >> 1);
   assert.ok(Math.abs(left - right) <= 2 && right < u.canal[0], `braços: ${left} e ${right}`);
 });
+
+test('M2 — gás no espaço vazio: vira nuvem no ar simulado, sobe, se espalha e se dissolve', () => {
+  const play = () => {
+    const w = tank(128, 128), sim = start(w), air = sim.fluids.air;
+    sim.actions.enqueue({ tique: 1, ferramenta: 'GAS', x: 64, y: 110, raio: 6 });
+    const rows = [], widths = [];
+    for (let t = 1; t <= 400; t++) {
+      sim.step();
+      if (t === 20 || t === 80) {
+        let mass = 0, my = 0, xs = [];
+        for (let i = 0; i < air.d.length; i++) if (air.d[i]) { mass += air.d[i]; my += air.d[i] * Math.floor(i / air.gw); if (air.d[i] > 64) xs.push(i % air.gw); }
+        rows.push(my / mass); widths.push(Math.max(...xs) - Math.min(...xs));
+      }
+    }
+    assert.equal(count(w, M.GAS), 0, 'o gás passou todo para o ar');
+    assert.ok(rows[1] < rows[0] - 2, `a nuvem subiu (linha ${rows[0].toFixed(1)} → ${rows[1].toFixed(1)})`);
+    assert.ok(widths[1] > widths[0], `a nuvem se espalhou (${widths[0]} → ${widths[1]})`);
+    let left = 0; for (const v of air.d) left += v;
+    return createHash('sha256').update(air.d).update(air.u).update(air.v).digest('hex') + left;
+  };
+  assert.equal(play(), play());
+});

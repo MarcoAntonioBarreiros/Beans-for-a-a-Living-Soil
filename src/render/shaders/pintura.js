@@ -7,7 +7,8 @@ import { CAP, P, M } from '../../sim/params.js';
 export const paintedSurface = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uState,uTint,uPaint,uBg;
+uniform sampler2D uState,uTint,uPaint,uBg,uAir;
+uniform vec4 uAirRect;
 uniform ivec2 uOrigin,uSize,uBgSize;
 uniform int uViaja,uFundo,uEffects,uSpecks;
 layout(location=0) out vec4 color;
@@ -33,6 +34,21 @@ vec3 behind(ivec2 p,ivec2 world){
   }
   return bg*(1.-.5*solid/8.);
 }
+// Gás no ar simulado: névoa pela densidade (textura grossa, filtrada), em poucos níveis com
+// pontilhado ordenado, para continuar pixel art.
+float gasHaze(ivec2 world){
+  if(uAirRect.x<=0.)return 0.;
+  float g=texture(uAir,(vec2(world)+.5)/uAirRect.xy).r*1.6;
+  if(g<=0.003)return 0.;
+  float a=clamp(g,0.,1.);
+  int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+  float t=(float(b[(world.y&3)*4+(world.x&3)])+.5)/16.;
+  return floor(a*6.+t)/6.;
+}
+vec3 withGas(vec3 c,ivec2 world){
+  float h=gasHaze(world);
+  return h>0.?mix(c,vec3(.70,.80,.78),h*.6):c;
+}
 vec3 grainColor(ivec2 p,ivec2 world){
   return uViaja==1?texelFetch(uTint,p,0).rgb:texelFetch(uPaint,clamp(world,ivec2(0),textureSize(uPaint,0)-1),0).rgb;
 }
@@ -53,7 +69,7 @@ void main(){
       if(rim)c=mix(c,vec3(.93,.99,.98),.55);
       color=vec4(c,1.);emission=vec4(.03,.05,.05,1.);return;
     }
-    color=vec4(mix(behind(p,world),vec3(.62,.74,.76),.22),1.);return;
+    color=vec4(withGas(mix(behind(p,world),vec3(.62,.74,.76),.22),world),1.);return;
   }
   // Mucilagem: gel translúcido com a cor da paleta, brilho na face de cima.
   if(m==${M.MUCILAGEM}){
@@ -95,7 +111,7 @@ void main(){
       }
       vec3 bg=behind(p,world);
       if(m==${M.AR}&&above>0&&below>0&&above+below<=9){color=vec4(mix(bg,vec3(.36,.62,.66),.55),1.);return;}
-      color=vec4(bg,1.);return;
+      color=vec4(withGas(bg,world),1.);return;
     }
     // Água entre grãos: o grão vizinho molhado, sem ponto claro. Gota solta no ar: azul escuro.
     ivec2 s=ivec2(-1);

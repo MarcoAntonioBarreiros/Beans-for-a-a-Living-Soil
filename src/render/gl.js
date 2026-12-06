@@ -85,6 +85,20 @@ export class Renderer {
     gl.uniform1i(use('uTint'),2);gl.uniform1i(use('uPaint'),3);gl.uniform1i(use('uBg'),4);
     gl.uniform2i(use('uBgSize'),w.aw,w.ah);
     this.uViaja=use('uViaja');this.uFundo=use('uFundo');
+    gl.uniform1i(use('uAir'),5);
+    this.uAirRect=use('uAirRect');
+    // Densidade do gás no ar simulado (unidade 5), com filtro linear: a névoa sai contínua.
+    this.airTexture=null;this.air=null;
+  }
+  // O ar simulado da cena (src/sim/air.js): só leitura.
+  setAir(air) {
+    const gl=this.gl;
+    this.air=air;
+    if(!air) return;
+    gl.activeTexture(gl.TEXTURE5);
+    this.airTexture=texture(gl,air.gw,air.gh,gl.LINEAR);
+    this.airPixels=new Uint8Array(air.gw*air.gh*4);
+    gl.activeTexture(gl.TEXTURE0);
   }
   draw(v) {
     const gl=this.gl;
@@ -95,11 +109,21 @@ export class Renderer {
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,v.width,v.height,gl.RGBA,gl.UNSIGNED_BYTE,v.tints);
       gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.paint);
       gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
+      if(this.air){
+        const air=this.air, px=this.airPixels;
+        for(let i=0;i<air.d.length;i++)px[i*4]=Math.min(255,air.d[i]>>4);
+        gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,this.airTexture);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,air.gw,air.gh,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      }
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);
     gl.viewport(0,0,v.width,v.height); gl.useProgram(this.cell);
-    if(this.scene){gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));}
+    if(this.scene){
+      gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));
+      const air=this.air;
+      gl.uniform4f(this.uAirRect,air?air.gw*air.c:0,air?air.gh*air.c:0,0,0);
+    }
     gl.uniform2i(this.origin,v.x,v.y);gl.uniform2i(this.size,v.width,v.height);
     gl.uniform1i(this.effectMask,this.effects);
     // Com os sprites carregados, as unidades substituem os pontos provisórios da colônia.
