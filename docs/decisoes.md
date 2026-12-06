@@ -800,6 +800,46 @@ minhoca) e pediu para testar no motor.
   testada e ele preferiu a antiga). Desenhar o gás solto no ar mais visível: ele disse que não
   precisa.
 
+## 2026-12-06 — M5 aprovado; M6 espera um slice vertical; começa o gerador de fase
+
+- **M5 aprovado pelo Marco** (confirmado de novo ao abrir esta etapa).
+- **M6 (medição de desempenho e celular) adiado até existir ao menos um slice vertical de uma
+  fase.** Substitui a condição anterior ("depois de acertar o M3 e o M4", que já foi cumprida): a
+  medição só faz sentido com uma fase de verdade rodando.
+- **Nova etapa: gerador de fase**, branch `gerador-fase` a partir da `cena-teste`. Escopo em
+  `docs/gerador-fase.md` (cópia do handoff do chat). Cena: `?cena=fase&semente=N`. Decisões dele,
+  tomadas na conversa de planejamento:
+  - **Forma da fase:** mais larga que alta (sugestão inicial: 3 telas × 4, a tela sendo a região
+    ativa); cada horizonte é uma faixa larga para explorar, com poucas passagens para baixo
+    (bioporos, canais de raiz). Faixas: superfície com palhada; horizonte A (matéria orgânica,
+    galerias largas); pé-de-grade (quase nada aberto, só bioporos atravessando); horizonte B
+    vermelho (poros finos, canais de raiz, concreções); fundo (bolsões de Al³⁺, quase só mineral).
+    Tudo da semente, inteiro e determinístico.
+  - **A rede de poros é feita pela vida do solo:** minhoca anécica (galerias verticais permanentes
+    até a superfície, revestidas de coprólito, por onde entra luz); minhoca endógica antiga
+    (galerias horizontais sinuosas, em parte entupidas de coprólito); raízes mortas (canais que
+    ramificam e afinam para baixo, traçados com o código de crescimento da raiz); câmaras de
+    empacotamento; fendas só em bolsões de argila expansiva. Densidade de cada tipo por faixa.
+  - **O sólido tem caráter:** texturas de bloco por tipo de terra, sorteadas por faixa e bolsão;
+    agregados, grãos e pedras como peças pintadas; a cor viaja com a célula; as superfícies
+    recebem material de verdade, por regra.
+  - **"Recife do solo":** uma pele viva e organizada sobre as superfícies, com cor por colônia,
+    forma por espécie, mancha mínima, contorno escuro e no máximo cerca de cinco famílias por
+    tela; zonas por raiz, umidade e profundidade; cada crescimento é material destrutível.
+  - **Regra de cor pendente de confirmação do Marco:** "brilho é informação" no lugar de
+    "saturação é informação" (colônias de cor forte, mas foscas; só os sinais da química emitem).
+    Até ele confirmar: paleta forte e fosca, intensidade em `params.js`.
+  - **Espaço vivo:** minhocas anécica e endógica vivas, raiz viva que ocupa o poro e, morta, vira
+    canal; fechamento por desabamento, argila que incha, raiz e coprólito.
+  - **Cenas especiais pintadas** encaixadas pelo gerador e a ferramenta "pintura para mundo" com os
+    modos textura de bloco, peça e cena especial.
+  - **Validação automática:** caminho da superfície ao fundo com folga para o colêmbolo (12 células
+    por ora), abrigos alcançáveis e espaçados, a raiz com por onde descer, nada desaba sozinho; a
+    semente que falha é corrigida (passagem mínima) ou sorteada de novo, com registro.
+  - **Etapas:** G1 (faixas, rede de poros, textura de bloco, validação, sobreposição de depuração;
+    parar com capturas de 3 sementes), G2 (peças pintadas e ferramenta), G3 (recife), G4 (espaço
+    vivo). Testes novos: mesma semente, mesma fase; validação em 20 sementes seguidas; repouso.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
