@@ -719,6 +719,24 @@ minhoca) e pediu para testar no motor.
 - Observação dele: o ar comprimido e a faísca química só diferem na partícula inicial (o ar
   também quebra o solo); as brasas são iguais. A diferença entre os dois fica para decidir.
 
+## 2026-12-06 — Ar comprimido frio, faísca química que gruda e pinga
+
+- **Papéis separados** (o Marco não via diferença entre os dois): o ar comprimido é a ferramenta
+  de cavar; a faísca química, a de acender.
+- **Ar comprimido (e bolsão de gás) é frio**: a explosão solta `EXPLO_DUST` (1 600) grãos de poeira
+  na cor do solo que estourou, um pouco mais clara, sem brilho e sem massa (`KIND.POEIRA`); caem
+  devagar, freiam no ar e somem aos poucos. As brasas da explosão saíram. O clarão ficou branco,
+  menor e mais curto (`CLARAO_BOLA` 0,35, `CLARAO_MS` 280).
+- **Brasa da faísca química gruda no teto e pinga esfriando** (passo 2 do que faltava do M3): ao
+  bater num teto gruda (3 em 4), esfria pela metade da velocidade e pinga com chance 1/`SPARK_DRIP`
+  por tique, caindo devagar e esfriando pela rampa do M5; a que cai devagar no chão fica ali,
+  esfriando também. O apoio some: volta a cair. Quando o tiro bate num teto, metade do leque
+  espirra rente a ele, de volta para a superfície (sem isso, o leque saía todo para baixo e nada
+  grudava). Em Node: 344 de 1 200 brasas no teto logo após o tiro, pingando até apagar em ~4 s.
+- Testes: a faísca química compara com uma bancada gêmea sem o tiro (a bancada muda sozinha em
+  200 tiques) e espera 200 tiques, porque a brasa grudada vive o dobro.
+- O ácido ainda não gruda: é o passo 3 (viscosidade).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -126,13 +126,15 @@ test('M4 — gás sob pressão: abrir o bolsão pequeno dá jato; o grande, expl
 
 test('M4 — faísca química: partículas emissivas que somem sem deixar matéria', () => {
   const { w, sim } = trials(), c = BANCADAS.camara;
-  const before = w.mat.slice();
+  // Gêmea sem o tiro: a bancada muda sozinha com o tempo; a faísca não pode mudar nada além disso.
+  const twin = trials();
   shoot(sim, (c.x0 + c.x1) >> 1, c.y0 + 10, 0, 800, CARGA.FAISCA);
   run(sim, 24);
   let sparks = 0;
   for (let k = 0; k < w.parts.n; k++) sparks += w.parts.kind[k] === 2 && w.parts.glow[k] > 0;
   assert.ok(sparks > 20);
-  run(sim, 120);
+  run(sim, 200); // a brasa grudada no teto esfria pela metade da velocidade
   assert.equal(w.parts.n, 0);
-  assert.deepEqual(w.mat, before);
+  run(twin.sim, 224);
+  assert.deepEqual(w.mat, twin.w.mat);
 });

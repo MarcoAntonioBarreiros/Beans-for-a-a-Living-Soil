@@ -79,15 +79,20 @@ export const P = Object.freeze({
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
-  // EXPLO_SPARKS: brasas que a explosão solta do centro (faíscas, sem massa), com velocidade de
-  // EXPLO_SPARK_V a 2 × EXPLO_SPARK_V.
+  // A explosão (ar comprimido, bolsão de gás) é fria: solta EXPLO_DUST grãos de poeira (sem massa,
+  // na cor do que estourou, sem brilho), com velocidade de EXPLO_DUST_V a 2 × EXPLO_DUST_V. A poeira
+  // vive DUST_LIFE + até DUST_LIFE_VAR tiques, cai devagar (DUST_G) e freia no ar (DUST_DRAG).
   EXPLO_RADIUS: 22, EXPLO_ENERGY: 260, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
-  EXPLO_SPARKS: 2000, EXPLO_SPARK_V: 900,
+  EXPLO_DUST: 1600, EXPLO_DUST_V: 700, DUST_LIFE: 25, DUST_LIFE_VAR: 35, DUST_G: 30, DUST_DRAG: 26,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
   // PROJ_G: gravidade do projétil (o tiro quase reto; o resto das partículas usa PART_G).
   PROJ_G: 20, LAUNCH_GAIN: 72, CAPSULE_DROPS: 360, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
   SPARK_COUNT: 1200, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
+  // A brasa que bate no teto gruda (chance SPARK_STICK em 4), acumula e esfria pela metade da
+  // velocidade; a cada tique pinga com chance 1/SPARK_DRIP (cai a SPARK_DRIP_V, esfriando). A que
+  // cai no chão devagar (abaixo de SPARK_REST_V) fica ali, esfriando também pela metade.
+  SPARK_STICK: 3, SPARK_DRIP: 45, SPARK_DRIP_V: 60, SPARK_REST_V: 500,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
   // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado
@@ -171,7 +176,7 @@ export const LUZ = Object.freeze({
   TINTA: 60000, TINTA_MAX: 0.16, TINTA_CLARAO: 0.05,
   // Clarão da explosão (só desenho): duração em ms, raio em células no começo e no fim, intensidade
   // da bola de luz e da luz que ela joga na cena; tremor de tela em pixels de tela e duração.
-  CLARAO_MS: 420, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 0.6, CLARAO_LUZ: 2.2,
+  CLARAO_MS: 280, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 0.35, CLARAO_LUZ: 2.2,
   TREMOR: 5, TREMOR_MS: 260,
   // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
   // rampa branco → amarelo → laranja → vermelho-escuro → apagada.

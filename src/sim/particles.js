@@ -13,10 +13,11 @@ import { release } from './materials.js';
 // A partícula só ocupa espaço vazio (ar): ao entrar numa célula ocupada, colide.
 //
 // Tipos: MATERIA (célula solta; sem material e com biologia = microcolônia, base da descarga da
-// carga do colêmbolo), PROJETIL (o tiro do lançador, que estoura no impacto) e FAISCA (emissiva,
-// de vida curta, não é matéria).
+// carga do colêmbolo), PROJETIL (o tiro do lançador, que estoura no impacto), FAISCA (brasa
+// emissiva que gruda no teto e pinga esfriando; não é matéria) e POEIRA (fria, da explosão; não é
+// matéria, só some).
 
-export const KIND = Object.freeze({ MATERIA: 0, PROJETIL: 1, FAISCA: 2 });
+export const KIND = Object.freeze({ MATERIA: 0, PROJETIL: 1, FAISCA: 2, POEIRA: 3 });
 export const CARGA = Object.freeze({ AGUA: 1, AR: 2, ACIDO: 3, FAISCA: 4 });
 const ONE = 256, HALF = 128;
 const sign = v => (v > 0) - (v < 0);
@@ -153,8 +154,18 @@ export class Particles {
   update(w, k) {
     this.age[k]++;
     const kind = this.kind[k];
-    if (kind === KIND.FAISCA) {
-      if (--this.life[k] === 0) { this.remove(k); return false; }
+    if (kind === KIND.FAISCA || kind === KIND.POEIRA) {
+      // Brasa grudada (no teto, 2, ou no chão, 3): esfria pela metade da velocidade.
+      const hung = this.stick[k];
+      if ((!hung || (this.age[k] & 1) === 0) && --this.life[k] === 0) { this.remove(k); return false; }
+      if (hung) {
+        const cx = this.x[k] >> 8, cy = this.y[k] >> 8, by = hung === 2 ? cy - 1 : cy + 1;
+        const open = (a, b) => w.inside(a, b) && (w.mat[w.index(a, b)] === M.AR || w.mat[w.index(a, b)] === M.GAS);
+        // O apoio sumiu: volta a cair. No teto, pinga de vez em quando.
+        if (open(cx, by)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; }
+        else if (hung === 2 && hash(w.seed, w.tick, this.id[k], 86) % P.SPARK_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.SPARK_DRIP_V; }
+        else return true;
+      }
     }
     if (this.age[k] > P.PART_AGE_MAX * 2 && kind === KIND.MATERIA) {
       // Presa sem lugar por muito tempo: tenta pousar com alcance maior a cada tique.
@@ -165,14 +176,15 @@ export class Particles {
     if (this.stick[k]) return this.creep(w, k);
     let vx = this.vx[k], vy = this.vy[k];
     // O projétil do lançador cai bem menos (PROJ_G): o tiro vai quase reto até o alvo, até o teto.
-    vy += gas ? -P.PART_GAS_LIFT : kind === KIND.PROJETIL ? P.PROJ_G : P.PART_G;
-    const drag = gas ? P.PART_GAS_DRAG : P.PART_DRAG;
+    vy += gas ? -P.PART_GAS_LIFT : kind === KIND.PROJETIL ? P.PROJ_G : kind === KIND.POEIRA ? P.DUST_G : P.PART_G;
+    const drag = gas ? P.PART_GAS_DRAG : kind === KIND.POEIRA ? P.DUST_DRAG : P.PART_DRAG;
     vx -= (vx * drag) >> 8; vy -= (vy * drag) >> 8;
     vx = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vx)); vy = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vy));
     this.vx[k] = vx; this.vy[k] = vy;
     let x = this.x[k], y = this.y[k], cx = x >> 8, cy = y >> 8;
     // A célula onde ela está foi ocupada (a água escorreu para lá): pousa por perto.
-    if (kind !== KIND.FAISCA && !this.free(w, cx, cy)) {
+    const light = kind === KIND.FAISCA || kind === KIND.POEIRA;
+    if (!light && !this.free(w, cx, cy)) {
       if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, cx, cy, false, true); return false; }
       if (this.land(w, k)) return false;
     }
@@ -183,7 +195,7 @@ export class Particles {
       const ny = this.y[k] + Math.trunc(vy * s / steps) - Math.trunc(vy * (s - 1) / steps);
       const ncx = nx >> 8, ncy = ny >> 8;
       if (ncx === cx && ncy === cy) { this.x[k] = nx; this.y[k] = ny; continue; }
-      const pass = (a, b) => kind === KIND.FAISCA ? w.inside(a, b) && (w.mat[w.index(a, b)] === M.AR || w.mat[w.index(a, b)] === M.GAS) : this.free(w, a, b);
+      const pass = (a, b) => light ? w.inside(a, b) && (w.mat[w.index(a, b)] === M.AR || w.mat[w.index(a, b)] === M.GAS) : this.free(w, a, b);
       let blockX = false, blockY = false;
       if (!pass(ncx, ncy)) {
         blockX = ncx !== cx && !pass(ncx, cy);
@@ -222,7 +234,14 @@ export class Particles {
     const speed = abs(vx) + abs(vy);
     const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
     if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false; }
-    if (kind === KIND.FAISCA) {
+    if (kind === KIND.FAISCA && blockY) {
+      // Brasa no teto: gruda (quase sempre). No chão, devagar: fica.
+      const h = hash(w.seed, w.tick, this.id[k], 87);
+      if ((vy < 0 && (h & 3) < P.SPARK_STICK) || (vy > 0 && vy < P.SPARK_REST_V)) {
+        this.stick[k] = vy < 0 ? 2 : 3; this.vx[k] = this.vy[k] = 0; return true;
+      }
+    }
+    if (kind === KIND.FAISCA || kind === KIND.POEIRA) {
       if (blockX) vx = -(vx * P.SPARK_REST) >> 8;
       if (blockY) vy = -(vy * P.SPARK_REST) >> 8;
       this.vx[k] = vx; this.vy[k] = vy;
@@ -285,7 +304,7 @@ export class Particles {
   // (ox, oy): de onde saem as brasas, do lado de quem causou a explosão (o projétil antes de
   // bater); sem ele, o centro, se for vazio.
   explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS, ox = x0, oy = y0) {
-    const out = [];
+    const out = [], dust = [];
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
     const hard = (i) => {
@@ -317,6 +336,7 @@ export class Particles {
       const hd = hard(i);
       if (hd >= 255 || e <= hd) continue;
       out.push(x, y, e - hd);
+      if (dust.length < 96) dust.push(w.cr[i], w.cg[i], w.cb[i]);
     }
     for (let n = 0; n < out.length; n += 3) {
       const x = out[n], y = out[n + 1], e = out[n + 2], dx = x - x0, dy = y - y0;
@@ -328,23 +348,25 @@ export class Particles {
     }
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);
-    // Brasas: faíscas em todas as direções, a partir do vazio mais perto do centro. Direção inteira
-    // sorteada no quadrado e aceita só dentro do círculo (sem seno nem cosseno: reproduzível).
+    // Poeira fria em todas as direções, na cor do que estourou. Direção inteira sorteada no
+    // quadrado e aceita só dentro do círculo (sem seno nem cosseno: reproduzível).
     if (!w.inside(ox, oy)) return;
     const om = w.mat[w.index(ox, oy)];
     if (om !== M.AR && om !== M.GAS) return;
     const sx0 = ox, sy0 = oy;
-    const count = Math.trunc(P.EXPLO_SPARKS * energy / P.EXPLO_ENERGY);
+    const count = Math.trunc(P.EXPLO_DUST * energy / P.EXPLO_ENERGY), shades = dust.length / 3;
     for (let n = 0, tries = 0; n < count && tries < count * 2; tries++) {
       const h = hash(w.seed, w.tick, tries, 84);
       const dx = (h & 511) - 256, dy = ((h >>> 9) & 511) - 256, len = Math.round(Math.sqrt(dx * dx + dy * dy));
       if (len < 16 || len > 256) continue;
-      const s = P.EXPLO_SPARK_V + ((h >>> 18) % P.EXPLO_SPARK_V);
-      const p = this.spawn(sx0 * ONE + HALF, sy0 * ONE + HALF, Math.trunc(dx * s / len), Math.trunc(dy * s / len) - 200, KIND.FAISCA);
+      const s = P.EXPLO_DUST_V + ((h >>> 18) % P.EXPLO_DUST_V);
+      const p = this.spawn(sx0 * ONE + HALF, sy0 * ONE + HALF, Math.trunc(dx * s / len), Math.trunc(dy * s / len) - 200, KIND.POEIRA);
       if (p < 0) return;
-      const g = hash(w.seed, w.tick, tries, 85);
-      this.life[p] = P.SPARK_LIFE + g % P.SPARK_LIFE_VAR; this.glow[p] = 255;
-      this.cr[p] = 255; this.cg[p] = 200 + ((g >>> 8) & 47); this.cb[p] = 110 + ((g >>> 14) & 63);
+      const g = hash(w.seed, w.tick, tries, 85), c = shades ? 3 * (g % shades) : -1;
+      this.life[p] = P.DUST_LIFE + (g >>> 8) % P.DUST_LIFE_VAR;
+      // Um pouco mais clara que o solo de onde veio (poeira levantada).
+      const lift = v => Math.min(255, v + 40 + ((g >>> 16) & 15));
+      this.cr[p] = lift(c < 0 ? 120 : dust[c]); this.cg[p] = lift(c < 0 ? 110 : dust[c + 1]); this.cb[p] = lift(c < 0 ? 100 : dust[c + 2]);
       n++;
     }
   }
@@ -357,8 +379,11 @@ export class Particles {
       const t = (h % 513) - 256, a = 256 - (abs(t) >> 1);
       const s = speed + ((h >>> 10) % spread);
       // Tangente: (−ny, nx).
-      const dx = (nx * a + -ny * t) >> 8, dy = (ny * a + nx * t) >> 8;
-      const p = this.spawn(x, y, (dx * s) >> 8, ((dy * s) >> 8) - 200);
+      let dx = (nx * a + -ny * t) >> 8, dy = (ny * a + nx * t) >> 8, up = -200;
+      // Bateu num teto (a normal aponta para baixo): metade espirra rente a ele, de volta para a
+      // superfície, devagar; é essa metade que gruda e pinga.
+      if (ny > 0 && (h >>> 28) & 1) { dy = -abs(dy) >> 2; dx = dx >> 1; up = 0; }
+      const p = this.spawn(x, y, (dx * s) >> 8, ((dy * s) >> 8) + up);
       if (p < 0) return;
       make(p, h);
     }

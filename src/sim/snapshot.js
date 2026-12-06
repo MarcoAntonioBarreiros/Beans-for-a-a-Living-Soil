@@ -210,6 +210,8 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     let c=parts.color(k), glow=parts.glow[k], fade=256;
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
+    // Poeira da explosão: fria, sem brilho; some aos poucos no fim da vida.
+    else if(parts.kind[k]===3){glow=0;fade=Math.min(256,parts.life[k]*24);}
     // Gota de ácido em voo: fluorescente, lilás.
     else if(parts.solk[k]===1&&parts.sol[k]){c=ACID;glow=LUZ.GOTA_ACIDO;total+=glow;}
     const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));

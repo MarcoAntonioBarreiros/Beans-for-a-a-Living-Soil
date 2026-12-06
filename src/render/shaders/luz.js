@@ -53,7 +53,7 @@ void main(){
     vec2 c=vec2(base)+float(uD)*.5;
     for(int k=0;k<uFlashN;k++){
       float d=distance(c,uFlash[k].xy)/max(uFlash[k].z,1.);
-      e+=vec3(1.,.72,.42)*uFlash[k].w*clamp(1.-d,0.,1.);
+      e+=vec3(1.,.95,.88)*uFlash[k].w*clamp(1.-d,0.,1.);
     }
   }
   outSeed=vec4(e,type);
@@ -224,11 +224,11 @@ void main(){
   else if(liquidCell(m))col=albedo*(uAmb+uTint+L+S)+S*uHazeWater*vec3(.45,.85,.9);
   else col=albedo*(uAmb+uTint+L+S);
   col+=em+bloom;
-  // Clarão: bola de luz quente, maior que um grão, que cresce e some (só desenho).
+  // Clarão da explosão (fria: ar comprimido, bolsão de gás): branco, curto, some no cinza (só desenho).
   for(int k=0;k<uFlashN;k++){
     float d=distance(cf,uFlash[k].xy)/max(uFlash[k].z,1.);
     float a=exp(-d*d*2.5)*uFlash[k].w;
-    col+=a*mix(vec3(1.,.95,.82),vec3(1.,.52,.16),clamp(d,0.,1.));
+    col+=a*mix(vec3(1.,.98,.94),vec3(.78,.74,.68),clamp(d,0.,1.));
   }
   color=vec4(tone(col),1.);
 }`;
