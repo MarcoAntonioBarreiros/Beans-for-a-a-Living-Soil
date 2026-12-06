@@ -46,10 +46,18 @@ export const P = Object.freeze({
   FLUID_SUBSTEPS: 2, FLUID_G: 2, FLUID_SPLASH: 5, FLUID_SPLASH_MIN: 12, FLUID_FRICTION: 2,
   WATER_VMAX: 72, WATER_DISP: 4, WATER_SINK: 4,
   MUC_VMAX: 8, MUC_DISP: 1, MUC_PERIOD: 3,
-  MUD_VMAX: 8, MUD_DISP: 1, MUD_FLUID_PERIOD: 4,
+  MUD_VMAX: 8, MUD_DISP: 3, MUD_FLUID_PERIOD: 4,
   GAS_VMAX: 8, GAS_DISP: 2, GAS_PERIOD: 2, GAS_ESCAPE: 4, GAS_DISPLACE: 6,
   PRESSURE_RATE: 24, PRESSURE_HEAD: 1, JET_HOLE: 8, JET_KEEP: 7,
   RAIN_MAX: 12,
+  // Coesão da água em queda: busca de água vizinha até COHESION_REACH células para o lado; a coluna
+  // fina ondula com chance 1/COHESION_WOBBLE por subpasso.
+  COHESION_REACH: 3, COHESION_WOBBLE: 12,
+  // Lama (argila encharcada): corpo contínuo e viscoso. Fora da queda livre só escorre com chance
+  // 1/MUD_CREEP; sobre um vão estreito fica em arco e cede com chance 1/MUD_SAG. O gás empurra a
+  // lama até MUD_PUSH células (para cima, ou para o lado com chance 1/MUD_BRANCH: ramifica) e deixa
+  // um canal; sem como empurrar, atravessa célula a célula com chance 1/GAS_MUD_SEEP.
+  MUD_CREEP: 10, MUD_SAG: 400, MUD_PUSH: 32, MUD_BRANCH: 5, GAS_MUD_SEEP: 24,
   // Ar do espaço vazio (air.js), em ponto fixo Q12. Célula de ar de AIR_CELL × AIR_CELL; uma célula
   // de gás vira AIR_PUFF de densidade (4096 = cheia); empuxo e agitação por tique com gás cheio;
   // confinamento de vorticidade (/256); amortecimento 1/2^AIR_DAMP por tique; AIR_ITER passos de

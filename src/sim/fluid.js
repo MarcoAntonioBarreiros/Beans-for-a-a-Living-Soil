@@ -27,6 +27,7 @@ const KIND = [
   { g: -1, dens: 1, vmax: P.GAS_VMAX, disp: P.GAS_DISP, period: P.GAS_PERIOD },
 ];
 const sign = v => (v > 0) - (v < 0);
+const MUD_DENS = KIND[MUD].dens;
 
 export class Fluids {
   constructor(w) {
@@ -64,7 +65,8 @@ export class Fluids {
   enter(w, f, j) {
     const t = this.dens(w, j);
     if (t < 0) return false;
-    if (f.g < 0) return t >= 2;
+    // A lama o gás não atravessa trocando de lugar: empurra (vent).
+    if (f.g < 0) return t >= 2 && t !== MUD_DENS;
     if (t === 0) return true;
     // O líquido só desce pelo gás aos poucos: quem sobe é a bolha, no ritmo dela.
     if (t === 1) return this.stamp[j] !== this.counter && hash(w.seed, this.sub, j, 55) % P.GAS_DISPLACE === 0;
@@ -74,7 +76,7 @@ export class Fluids {
   side(w, f, j) {
     const t = this.dens(w, j);
     if (t < 0 || this.stamp[j] === this.counter && t > 0) return false;
-    return f.g < 0 ? t >= 2 : t <= 1;
+    return f.g < 0 ? t >= 2 && t !== MUD_DENS : t <= 1;
   }
   swap(w, i, j) {
     let t = w.mat[i]; w.mat[i] = w.mat[j]; w.mat[j] = t;
@@ -89,19 +91,44 @@ export class Fluids {
   }
   step(w, x, y, i, k) {
     const f = KIND[k], width = w.width;
-    if (f.period > 1 && hash(w.seed, this.sub, (y - w.top) * width + x, 51) % f.period) { w.quiet[w.chunkAt(x, y)] = 0; return; }
+    // A lama anda toda nos mesmos subpassos (corpo único); os outros viscosos, célula a célula.
+    if (f.period > 1 && hash(w.seed, this.sub, k === MUD ? 0 : (y - w.top) * width + x, 51) % f.period) { w.quiet[w.chunkAt(x, y)] = 0; return; }
+    if (k === GAS && w.inside(x, y - 1)) {
+      const up = i - width;
+      if (this.kind(w, up) === MUD && !w.anchor[up]) { this.vent(w, x, y, i); return; }
+      // Canal aberto na lama: o gás sobe por ele até a boca, e só lá passa para o ar.
+      if (w.mat[up] === M.AR && this.holds(w, x - 1, y - 1) && this.holds(w, x + 1, y - 1) && this.mudNear(w, x, y - 1)) {
+        this.swap(w, i, up); w.quiet[w.chunkAt(x, y)] = 0; return;
+      }
+    }
     if (k === GAS && this.escape(w, x, y, i)) return;
     let vx = w.vx[i], vy = w.vy[i];
     const g = f.g, rnd = hash(w.seed, this.sub, (y - w.top) * width + x, 50);
     const below = w.inside(x, y + g) && this.enter(w, f, i + g * width);
+    // Lama sobre vão estreito: fica em arco, apoiada nos lados, e cede devagar. A que chega caindo
+    // também para ali (tampa a boca do canal, não escorrega por ele).
+    if (k === MUD && below && this.arch(w, x, y, i)) {
+      w.vy[i] = 0; w.quiet[w.chunkAt(x, y)] = 0;
+      if (hash(w.seed, this.sub, (y - w.top) * width + x, 56) % P.MUD_SAG) return;
+      vy = 0;
+    }
+    // Líquido caindo sobre líquido que também cai: segue junto (mesma gota), sem respingo.
+    if (!below && g > 0 && vy > 0 && w.inside(x, y + 1) && w.mat[i + width] === w.mat[i] && w.vy[i + width] > 0) {
+      w.vy[i] = Math.min(f.vmax, vy + P.FLUID_G); w.touch(x, y);
+      return;
+    }
     // Sem apoio, ou subindo em jato: balística vertical, depois a deriva lateral.
     if (vy * g < 0 || below) {
+      let pull = 0;
+      if (g > 0 && vy > 0) [vy, pull] = this.cohere(w, x, y, i, vy, rnd);
       vy = Math.max(-f.vmax, Math.min(f.vmax, vy + g * P.FLUID_G));
       const dir = vy ? sign(vy) : g;
       let n = Math.max(1, Math.abs(vy) >> 3);
       for (; n > 0; n--) {
         const ny = y + dir, j = i + dir * width;
         if (!w.inside(x, ny) || !(dir === g ? this.enter(w, f, j) : this.side(w, f, j))) {
+          // Alcançou a gota da frente, que também cai: segue no passo dela, sem respingar.
+          if (dir === g && g > 0 && w.mat[j] === w.mat[i] && w.vy[j] > 0) { vy = Math.min(vy, w.vy[j]); break; }
           if (dir === g && Math.abs(vy) >= P.FLUID_SPLASH_MIN)
             vx = (vx ? sign(vx) : rnd & 1 ? 1 : -1) * Math.min(f.vmax, (Math.abs(vy) * P.FLUID_SPLASH) >> 3);
           vy = 0;
@@ -114,8 +141,21 @@ export class Fluids {
         if (!w.inside(x + s, y) || !this.side(w, f, j)) { vx = 0; break; }
         this.swap(w, i, j); i = j; x += s;
       }
+      // Coesão: um passo de lado, rumo à água vizinha (não vira velocidade guardada).
+      if (pull && !vx && w.inside(x + pull, y) && this.side(w, f, i + pull)) { this.swap(w, i, i + pull); i += pull; }
       w.vx[i] = vx; w.vy[i] = vy;
       return;
+    }
+    // Lama apoiada: viscosa. Só escorre, de vez em quando, a da face de cima ou a da parede de um vão
+    // largo (o monte e a cratera se desfazem devagar); por dentro não flui, e o canal estreito
+    // aberto pelo gás fica.
+    if (k === MUD) {
+      const up = w.inside(x, y - 1) ? this.dens(w, i - width) : 0;
+      const air = (nx) => w.inside(nx, y) && w.mat[w.index(nx, y)] === M.AR;
+      const wide = (air(x - 1) && air(x - 2)) || (air(x + 1) && air(x + 2));
+      if ((up < 0 || up === MUD_DENS) && !wide) { w.vx[i] = w.vy[i] = 0; return; }
+      w.quiet[w.chunkAt(x, y)] = 0;
+      if (hash(w.seed, this.sub, (y - w.top) * width + x, 57) % P.MUD_CREEP) { w.vx[i] = w.vy[i] = 0; return; }
     }
     // Bateu no chão com força: a queda vira impulso lateral.
     if (vy * g > 0 && Math.abs(vy) >= P.FLUID_SPLASH_MIN)
@@ -153,6 +193,82 @@ export class Fluids {
     }
     if (vx || w.vy[i]) w.touch(x, y);
     w.vx[i] = 0; w.vy[i] = 0;
+  }
+  // Coesão da água em queda: a velocidade se iguala à das gotas vizinhas que também caem (andam
+  // juntas, em vez de se esticar em fio); gota sem vizinho ao lado puxa para a água mais próxima;
+  // coluna de uma célula de largura ondula de vez em quando (o fio não fica reto).
+  cohere(w, x, y, i, vy, rnd) {
+    const width = w.width, m = w.mat[i];
+    let sum = vy * 2, n = 2;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || !w.inside(x + dx, y + dy)) continue;
+      const j = i + dx + dy * width;
+      if (w.mat[j] === m && w.vy[j] > 0) { sum += w.vy[j]; n++; }
+    }
+    vy = Math.round(sum / n);
+    const same = (nx, ny) => w.inside(nx, ny) && w.mat[w.index(nx, ny)] === m;
+    if (same(x - 1, y) || same(x + 1, y)) return [vy, 0];
+    for (let d = 2; d <= P.COHESION_REACH; d++)
+      for (const s of rnd & 4 ? [1, -1] : [-1, 1])
+        for (let dy = -1; dy <= 1; dy++) if (same(x + s * d, y + dy)) return [vy, s];
+    if (same(x, y - 1) && same(x, y + 1) && (rnd >>> 8) % P.COHESION_WOBBLE === 0) return [vy, rnd & 16 ? 1 : -1];
+    return [vy, 0];
+  }
+  // Apoio da lama: sólido parado ou outra lama.
+  holds(w, x, y) {
+    if (!w.inside(x, y)) return true;
+    const j = w.index(x, y);
+    return this.dens(w, j) < 0 || this.kind(w, j) === MUD;
+  }
+  // Há lama de pelo menos um lado (a célula é parte de um canal na lama, não ar entre pedras).
+  mudNear(w, x, y) {
+    const m = (nx, ny) => w.inside(nx, ny) && this.kind(w, w.index(nx, ny)) === MUD;
+    return m(x - 1, y) || m(x + 1, y);
+  }
+  // Arco: lama presa a um vizinho de lado que tem apoio embaixo (balanço de uma célula) não cai de
+  // uma vez. Vão de até duas células fica coberto; mais largo, a lama do meio despenca.
+  arch(w, x, y) {
+    return (this.holds(w, x - 1, y) && this.holds(w, x - 1, y + 1)) || (this.holds(w, x + 1, y) && this.holds(w, x + 1, y + 1));
+  }
+  // Gás embaixo de lama: empurra a lama em vez de trocar de lugar com ela. Procura, acima (ou para
+  // um lado, às vezes: ramifica), a primeira célula livre a até MUD_PUSH células; a lama entre as
+  // duas anda uma célula para lá (a superfície estufa), o gás sobe e deixa para trás o que estava
+  // livre (ar ou água): o canal. Sem saída por perto, atravessa devagar, célula a célula.
+  vent(w, x, y, i) {
+    const width = w.width, h = hash(w.seed, this.sub, (y - w.top) * width + x, 58);
+    w.quiet[w.chunkAt(x, y)] = 0;
+    const free = j => { const t = this.dens(w, j); return t >= 0 && t !== MUD_DENS; };
+    const mud = j => this.kind(w, j) === MUD && !w.anchor[j];
+    const side = h & 1 ? 1 : -1;
+    const ways = h % P.MUD_BRANCH ? [[0, -1], [side, 0], [-side, 0]] : [[side, 0], [0, -1], [-side, 0]];
+    for (const [dx, dy] of ways) {
+      // A fila de lama começa na célula logo acima do gás e segue na direção (dx, dy).
+      const x0 = x, y0 = y - 1, chain = [w.index(x0, y0)];
+      let found = -1;
+      for (let k = 1; k <= P.MUD_PUSH; k++) {
+        const nx = x0 + dx * k, ny = y0 + dy * k;
+        if (!w.inside(nx, ny)) break;
+        const j = w.index(nx, ny);
+        if (free(j)) { found = j; break; }
+        if (!mud(j)) break;
+        chain.push(j);
+      }
+      if (found < 0) continue;
+      // Na boca (ar livre acima da superfície), a lama empurrada escorre para o lado, onde tem
+      // apoio: a superfície estufa em domo, não sobe em coluna.
+      if (dy && w.mat[found] === M.AR) {
+        const fx = found % width, fy = w.top + Math.floor(found / width);
+        for (const s of [side, -side]) {
+          if (!w.inside(fx + s, fy) || !w.inside(fx + s, fy + 1)) continue;
+          const j = found + s;
+          if (w.mat[j] === M.AR && this.holds(w, fx + s, fy + 1)) { found = j; break; }
+        }
+      }
+      for (let k = chain.length - 1; k >= 0; k--) { this.swap(w, chain[k], found); found = chain[k]; }
+      this.swap(w, i, i - width);
+      return;
+    }
+    if ((h >>> 8) % P.GAS_MUD_SEEP === 0) this.swap(w, i, i - width);
   }
   // O gás que encosta no espaço vazio passa para o ar simulado (air.js), onde se expande e sobe.
   // Bolha na superfície da água: depressa com ar em cima, mais devagar com ar só ao lado. Gás seco

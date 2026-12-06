@@ -167,3 +167,33 @@ test('M2 — gás no espaço vazio: vira nuvem no ar simulado, sobe, se espalha 
   };
   assert.equal(play(), play());
 });
+
+test('M2 — gota d\'água em queda não se desfaz em fio: cai inteira e acelera junto', () => {
+  const w = tank(48, 112), sim = start(w);
+  sim.actions.enqueue({ tique: 1, ferramenta: 'AGUA', x: 24, y: 10, raio: 3 });
+  run(sim, 11);
+  let y0 = 999, y1 = -1, x0 = 999, x1 = -1, n = 0;
+  for (let y = 0; y < 111; y++) for (let x = 1; x < 47; x++) if (w.mat[w.index(x, y)] === M.AGUA) {
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); n++;
+  }
+  assert.ok(y0 > 40, `a gota caiu (topo na linha ${y0})`);
+  assert.ok(y1 - y0 <= 10 && x1 - x0 <= 8, `a gota ficou junta: ${x1 - x0 + 1} × ${y1 - y0 + 1} células para ${n}`);
+});
+
+test('M2 — gás sob a lama abre canal (a lama não se mistura como areia) e a lama se conserva', () => {
+  const w = tank(64, 64);
+  for (let y = 30; y < 63; y++) for (let x = 1; x < 63; x++) { put(w, x, y, M.ARGILA); w.wat[w.index(x, y)] = P.MUD_WATER + 10; }
+  // Fonte fina de gás (2 × 8): o canal que ela abre é estreito e fica; bolsão largo abre cratera, que se acomoda.
+  fill(w, 31, 53, 32, 60, M.GAS);
+  const sim = start(w), mud = count(w, M.ARGILA);
+  run(sim, 120, () => assert.equal(balance(w), 0));
+  assert.equal(count(w, M.ARGILA), mud);
+  assert.equal(count(w, M.GAS), 0, `o gás saiu pela lama (restam ${count(w, M.GAS)})`);
+  // Canal: célula vazia dentro da lama, com lama dos dois lados, numa linha bem abaixo da superfície.
+  let channel = 0;
+  for (let y = 40; y < 56; y++) for (let x = 2; x < 62; x++) {
+    const m = (dx) => w.mat[w.index(x + dx, y)];
+    if (m(0) === M.AR && m(-1) === M.ARGILA && m(1) === M.ARGILA) channel++;
+  }
+  assert.ok(channel >= 6, `células de canal abertas na lama: ${channel}`);
+});

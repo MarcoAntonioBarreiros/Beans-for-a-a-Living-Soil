@@ -101,18 +101,7 @@ void main(){
       if(m==${M.AGUA}&&open(material(p-ivec2(0,1)))){c=mix(c,vec3(.74,.88,.86),.4);emission=vec4(.04,.06,.06,1.);}
       color=vec4(c,1.);return;
     }
-    if(open(m)){
-      // Filete: a água que cai ou jorra anda várias células por subpasso e deixa vãos entre as
-      // gotas. Ar com água logo acima e logo abaixo na mesma coluna é desenhado como o filete.
-      int above=0,below=0;
-      for(int k=1;k<=8;k++){
-        if(above==0&&material(p-ivec2(0,k))==${M.AGUA})above=k;
-        if(below==0&&material(p+ivec2(0,k))==${M.AGUA})below=k;
-      }
-      vec3 bg=behind(p,world);
-      if(m==${M.AR}&&above>0&&below>0&&above+below<=9){color=vec4(mix(bg,vec3(.36,.62,.66),.55),1.);return;}
-      color=vec4(withGas(bg,world),1.);return;
-    }
+    if(open(m)){color=vec4(withGas(behind(p,world),world),1.);return;}
     // Água entre grãos: o grão vizinho molhado, sem ponto claro. Gota solta no ar: azul escuro.
     ivec2 s=ivec2(-1);
     for(int k=0;k<8&&s.x<0;k++){
@@ -122,6 +111,17 @@ void main(){
     }
     // A gota no ar (filete, jato, respingo) é clara, para se ver contra o fundo escuro.
     vec3 c=s.x<0?mix(behind(p,world),vec3(.40,.68,.72),.8):grainColor(s,uOrigin+s)*.66;
+    color=vec4(c,1.);return;
+  }
+  // Lama solta (argila encharcada que já se mexeu): corpo contínuo, sem grão. Uma cor só,
+  // escurecendo com a lama que tem em cima, e brilho molhado na face de cima.
+  if(m==${M.ARGILA} && data.g*255.>=${P.MUD_WATER}.0-.5 && texelFetch(uTint,p,0).a<.995){
+    int deep=0;
+    for(int k=1;k<=6;k++){if(material(p-ivec2(0,k))!=${M.ARGILA})break;deep=k;}
+    vec3 c=mix(vec3(.40,.28,.19),vec3(.25,.17,.11),float(deep)/6.);
+    int up=material(p-ivec2(0,1));
+    if(open(up)||up==${M.AGUA}){c=mix(c,vec3(.62,.50,.40),.45);emission=vec4(.02,.015,.01,1.);}
+    else{int l=material(p-ivec2(1,0)),r=material(p+ivec2(1,0));if(open(l)||open(r))c*=.82;}
     color=vec4(c,1.);return;
   }
   vec3 base=grainColor(p,world);

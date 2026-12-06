@@ -427,6 +427,33 @@ minhoca) e pediu para testar no motor.
   pontilhado ordenado.
 - Custo: cerca de 2,7 ms por tique só enquanto há gás ou ar em movimento (Node); parado, zero.
 
+## 2026-12-06 — M2: água em queda coesa e lama como corpo viscoso
+
+- Pedido do Marco depois de testar: a água que cai "parece linhas retas, não se junta"; a lama
+  "não tem grãos", é mais viscosa que a água e, quando o gás passa por ela, **não pode separar como
+  areia: tem que abrir um canal**, que pode ramificar. Gás na água e no solo e o ar simulado ficam
+  como estavam (aprovados).
+- **Água em queda** (`fluid.js`, `cohere`): a velocidade de cada gota se iguala à das vizinhas que
+  também caem (o bloco cai inteiro e acelera junto); gota que alcança a da frente segue no passo
+  dela, sem respingo no meio do ar; gota sem vizinha ao lado dá um passo na direção da água mais
+  próxima (até `COHESION_REACH`); a coluna fina ondula de vez em quando (`COHESION_WOBBLE`). O
+  respingo só acontece ao bater em algo parado. Saiu do shader o "filete" que ligava gotas da mesma
+  coluna com traço reto: a continuidade agora vem da simulação.
+- **Lama** (argila encharcada): anda toda nos mesmos subpassos (corpo único, não grão a grão); fora
+  da queda só escorre a da face de cima ou a da parede de um vão largo, com chance 1/`MUD_CREEP`
+  (monte e cratera se acomodam devagar); presa a um vizinho apoiado (balanço de uma célula), não cai
+  sobre o vão: vão de até 2 células fica coberto e cede com chance 1/`MUD_SAG`; a lama que chega
+  caindo também para ali (tampa a boca do canal em vez de escorregar por ele). Desenho liso: uma cor
+  só, mais escura com lama em cima, brilho molhado na face de cima, sem a cor de cada grão.
+- **Gás na lama** (`vent`): não troca de lugar com a lama. Procura acima (ou para um lado, com
+  chance 1/`MUD_BRANCH`: ramifica) a primeira célula livre a até `MUD_PUSH` células, empurra a fila
+  de lama uma célula para lá e sobe, deixando para trás o canal (ar ou água). Na boca, a lama
+  empurrada escorre para o lado: a superfície estufa em cone, não em coluna. Gás dentro do canal
+  sobe por ele e só na boca passa para o ar simulado. Sem saída por perto, atravessa célula a célula
+  com chance 1/`GAS_MUD_SEEP`. Bolsão largo abre cavidade e cratera, que se acomodam devagar.
+- Testes novos: gota que cai inteira; gás que abre canal na lama, com lama e água conservadas.
+  Custo medido em Node com cachoeira, lama e gás ativos: 4,3 ms por tique em média.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
