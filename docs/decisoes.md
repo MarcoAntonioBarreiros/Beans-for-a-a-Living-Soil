@@ -309,6 +309,13 @@ minhoca) e pediu para testar no motor.
   a fêmea) e **colêmbolo com animação de desidratação e reidratação**, aprovados pelo Marco e
   guardados em `deep-roots-arte\A2\oficiais\`. Qual forma do nematoide anda no jogo (J2 ou
   macho) segue em aberto.
+- **Como o colêmbolo deposita a carga** (06/12/2026, plano v2, seção 5): (1) salto com descarga,
+  em que a carga se solta em leque na aterrissagem, na direção do impacto, como partículas que
+  voam, batem nas paredes e pegam onde há água e substrato; (2) esfregar, deposição precisa em
+  pelos radiculares e grãos; (3) fezes como "mina", que liberam as células depois de um tempo. A
+  causa é real (desprendimento por impacto e contato; dispersão pelas fezes); a intensidade é
+  licença do jogo. O colêmbolo não atira bactérias. Consequência para a cena de teste: o sistema
+  de partículas livres (M3) aceita também microcolônias como partículas.
 - **Cena de teste `?cena=teste`**, na branch `cena-teste` a partir de `e1c-biologia`, com o escopo
   em `docs/cena-teste.md`. Motivo: o Marco acha que o solo atual "parece um quadro de areia com
   bolha, daqueles de exposição" (só areia, terreno de textura repetida, água que é "areia azul") e

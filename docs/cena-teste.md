@@ -90,6 +90,8 @@ sozinho nos primeiros segundos) e reage quando mexido.
 - Células que se soltam da grade com velocidade quando atingidas por explosão, impacto de gota ou
   jato. Voam com gravidade e arrasto, quicam ou escorregam nas paredes e, ao parar, voltam a ser
   célula na primeira posição livre. **A matéria é conservada.**
+- Este mesmo sistema será usado depois na **descarga da carga do colêmbolo** (decisão de
+  06/12/2026, plano v2, seção 5): projete-o para aceitar também microcolônias como partículas.
 - Tipos: água (respingo), grãos (estilhaços), gás (bolhas) e faíscas químicas emissivas, de vida
   curta, nascidas de reações.
 - São simulação: inteiros ou ponto fixo, determinísticas.
@@ -169,4 +171,8 @@ sozinho nos primeiros segundos) e reage quando mexido.
     Miguelito fora deste jogo. Substitui o que contradiz no briefing, no E1 e na E1c;
   - **nematoides com sprites** (formas longas J2 e macho) e **colêmbolo com animação de
     desidratação e reidratação**, produzidos na trilha A2 (06/12/2026);
+  - **como o colêmbolo deposita a carga** (06/12/2026): salto com descarga (a carga se solta em
+    leque na aterrissagem, na direção do impacto), esfregar (deposição precisa) e fezes como
+    "mina" (liberação retardada). A causa é real (desprendimento por impacto e contato; dispersão
+    pelas fezes); a intensidade é licença do jogo. O colêmbolo não atira bactérias;
   - esta cena de teste e o porquê dela.
