@@ -466,6 +466,12 @@ minhoca) e pediu para testar no motor.
   vizinhas (`COHESION_SELF`) e a gota solta só puxa para a água vizinha em metade dos subpassos
   (`COHESION_PULL`). Ele não tinha certeza: se ficar solta demais, volta.
 
+## 2026-12-06 — M2 publicado no site de teste
+
+- O Marco aprovou o M2 ("perfeito... publique"). A pedido dele, a `e1c-biologia` (origem atual do
+  GitHub Pages) foi avançada até a `cena-teste`, sem merge: o site continua no mesmo endereço e na
+  mesma origem, e a `main` segue sem tocar. Cena de teste em `?cena=teste`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
