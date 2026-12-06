@@ -173,7 +173,6 @@ export class Particles {
     }
     const m = this.mat[k], gas = m === M.GAS, liquid = m === M.AGUA || m === M.MUCILAGEM;
     // Escorrendo pela parede (a gota que bateu de lado): desce devagar enquanto há parede ao lado.
-    if (this.stick[k] === 2) return this.hang(w, k);
     if (this.stick[k]) return this.creep(w, k);
     let vx = this.vx[k], vy = this.vy[k];
     // O projétil do lançador cai bem menos (PROJ_G): o tiro vai quase reto até o alvo, até o teto.
@@ -219,18 +218,11 @@ export class Particles {
     if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
     return true;
   }
-  // Ácido grudado no teto (slime): fica pendurado e pinga devagar; sem teto, volta a cair.
-  hang(w, k) {
-    const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
-    if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
-    if (hash(w.seed, w.tick, this.id[k], 88) % P.ACID_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.ACID_DRIP_V; }
-    return true;
-  }
   creep(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8, side = this.stick[k];
     // Sem parede ao lado: volta a cair. Com algo embaixo: pousa (vira água da grade).
     if (this.free(w, cx + side, cy)) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = 0; return true; }
-    const ny = this.y[k] + (this.solk[k] === 1 && this.sol[k] ? P.ACID_CREEP : P.PART_CREEP);
+    const ny = this.y[k] + P.PART_CREEP;
     if ((ny >> 8) !== cy && !this.free(w, cx, ny >> 8)) return !this.land(w, k);
     this.y[k] = ny;
     return true;
@@ -278,9 +270,8 @@ export class Particles {
         return false;
       }
       if (this.solk[k] === 1 && this.sol[k]) {
-        // Ácido viscoso: não ricocheteia. No teto gruda como slime; na parede escorre devagar.
-        if (blockY && vy < 0) { this.stick[k] = 2; this.vx[k] = this.vy[k] = 0; return true; }
-        if (blockX && !blockY) { this.stick[k] = sign(vx) || 1; this.vx[k] = this.vy[k] = 0; return true; }
+        // Ácido: não ricocheteia; entra na grade onde bateu (teto, parede ou chão). Quem gruda e
+        // pinga é o fluido da grade, pela aderência (fluid.js).
         if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
         return false;
       }

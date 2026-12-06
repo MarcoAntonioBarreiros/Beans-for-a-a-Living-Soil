@@ -751,6 +751,20 @@ minhoca) e pediu para testar no motor.
   (a água escorre quase 4 vezes mais rápido). Quando a cápsula de ácido bate num teto, metade
   espirra de volta e gruda. Em Node: 182 de 360 gotas no teto, pingando ao longo de ~13 s (a
   brasa, ~4 s). Ainda falta a viscosidade do ácido já na grade (a poça escorre como água).
+- **Aderência na grade, no lugar do ácido pendurado como partícula** (o pendente por regras foi
+  rejeitado: "não é pra criar animação, é pra simular o fluido"). Cada líquido tem uma aderência:
+  peso, em células, que cada contato com o teto segura (com a parede, metade). Água 0, ácido
+  `ADERENCIA_ACIDO` (escolha de jogo: ácido de verdade não gruda). A gota de ácido entra na grade
+  onde bate; em `fluid.js` o aglomerado de ácido pendurado (sem apoio embaixo) é avaliado uma vez
+  por subpasso: fica enquanto, em cada linha, o peso abaixo dela cabe nas ligações verticais que a
+  atravessam (`COESAO_ACIDO` cada); passou, rompe na linha mais carregada e a parte de baixo cai
+  inteira (gota gorda, proporcional à massa acumulada). A camada que molha o teto nunca se solta
+  (ruptura no líquido, não na cola). A parte grossa se espalha pelo teto seco ao lado
+  (`ACID_SPREAD`), a borda de baixo escorre para a gota que se forma (`ACID_GATHER`) e a ponta de
+  um fio de uma célula volta para a película (`ACID_RETRACT`): não sobra risco pendurado. Apoiado
+  embaixo (poça) o ácido flui como água, sem mudança. Em Node: o tiro molha ~45 células de teto,
+  um bolo de ~9x4 fica pendurado, engorda com as gotas que chegam e cai como gota de ~90 células;
+  a película fica. Saíram `ACID_DRIP`, `ACID_DRIP_V`, `ACID_CREEP` e o `hang` das partículas.
 
 ## Em aberto
 
