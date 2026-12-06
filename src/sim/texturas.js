@@ -29,14 +29,14 @@ export const RAMPA = {
   areia2: ramp(['#2c241b', '#4d412f', '#6f5f47', '#8f7d60', '#ab997a', '#c5b493', '#dccdaf']),
   umida: ramp(['#1a0a07', '#27100b', '#341710', '#421e14', '#51271a', '#60301f', '#703a25']),
   palha: ramp(['#4a3818', '#6f5626', '#957636', '#b8964a', '#d2b263', '#e6cd86']),
-  fibra: ramp(['#3c2a1a', '#6e5236', '#9c7a52', '#bf9e72']),
+  fibra: ramp(['#2c1a0c', '#6a3e1c', '#865026', '#9e6232']),
   copro: ramp(['#0e0805', '#1a110b', '#281a11', '#372418', '#47301f', '#5a3d28', '#704d33']),
   compacta: ramp(['#1e1916', '#2b241f', '#383029', '#463c33', '#544840', '#63564b', '#72645a']),
   ferro: ramp(['#2a0f0a', '#3e160f', '#541e14', '#6c281a', '#843321', '#9c3f29', '#b34d32']),
   ferro2: ramp(['#2e130b', '#441b10', '#5b2516', '#73301c', '#8c3c23', '#a4492b', '#ba5834']),
   nodulo: ramp(['#160805', '#2a110a', '#43200f', '#5e3018', '#7d4526']),
   gesso: ramp(['#30140a', '#47200f', '#5f2c15', '#78391b', '#914822', '#a9582b', '#c06a36']),
-  veio: ramp(['#b9ad96', '#d7ccb6', '#ece4d2', '#f8f3e8']),
+  veio: ramp(['#9a6420', '#c48a32', '#dcaa4a', '#f0c86c']),
   expansiva: ramp(['#1c1b15', '#2a281f', '#38352a', '#474336', '#575242', '#68624f', '#79735d']),
   mineral: ramp(['#33190c', '#4a2512', '#623219', '#7a4021', '#924f2a', '#a95f34', '#bf713f']),
   quartzo: ramp(['#4a453f', '#8c867b', '#aaa498', '#c4beb2', '#dad5ca']),
@@ -205,9 +205,9 @@ export function corPalha(q, e, h) {
   const pr = RAMPA.palha, fib = h % 3;
   return q === 0 ? pr[4 + (fib === 0 ? 1 : 0)] : q === e - 1 ? pr[1] : pr[2 + fib];
 }
-// Fio de raiz morta.
+// Fio de raiz morta: marrom (G3b; o branco fica só para o micélio).
 export const corFibra = h => RAMPA.fibra[1 + h % 3];
 // Casca escura da raiz morta, na parede do canal.
 export const corCasca = h => RAMPA.raizmorta[1 + h % 3];
-// Cristal de gesso: creme e branco, com brilho em poucos pontos.
+// Cristal de gesso: cor de mel (G3b), com brilho em poucos pontos.
 export const corGesso = h => RAMPA.veio[h % 11 === 0 ? 3 : h % 5 === 0 ? 0 : 1 + (h >>> 4) % 2];

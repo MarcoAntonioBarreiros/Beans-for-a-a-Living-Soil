@@ -51,16 +51,18 @@ for (const s of args.map(Number)) {
     }
   }
   if (recife) {
-    const maior = new Map();
-    for (const c of fase.recife.colonias) if (!maior.has(c.especie) || c.celulas > maior.get(c.especie).celulas) maior.set(c.especie, c);
-    linhas.push('', 'Closes do recife (a maior colônia de cada espécie):');
-    for (const [e, c] of [...maior].sort((a, b) => a[0] - b[0])) {
+    // A maior colônia de cada espécie em cada forma (G3b: as variações de forma).
+    const maior = new Map(), chave = c => `${String(c.especie).padStart(2, '0')}-${c.forma}`;
+    for (const c of fase.recife.colonias) if (!maior.has(chave(c)) || c.celulas > maior.get(chave(c)).celulas) maior.set(chave(c), c);
+    linhas.push('', 'Closes do recife (a maior colônia de cada espécie, em cada forma):');
+    for (const [k, c] of [...maior].sort((a, b) => a[0] < b[0] ? -1 : 1)) {
+      const e = c.especie, so = t => t.normalize('NFD').replace(/[^a-z ]/gi, '').split(' ')[0];
       const w = 120, h = 75, [a, b, cx, cy] = c.caixa;
       const x0 = Math.max(0, Math.min(fase.width - w, ((a + cx) >> 1) - (w >> 1))), y0 = Math.max(0, Math.min(fase.height - h, ((b + cy) >> 1) - (h >> 1)));
       const r = recorte(fase, x0, y0, w, h, 6);
-      const nome = `fase-${s}-recife-${String(e).padStart(2, '0')}-${NOME_ESPECIE[e].split(' ')[0].normalize('NFD').replace(/[^a-z]/gi, '')}.png`;
+      const nome = `fase-${s}-recife-${String(e).padStart(2, '0')}-${so(NOME_ESPECIE[e])}-${so(c.forma)}.png`;
       writePNG(join(saida, nome), r.width, r.height, r.data);
-      linhas.push(`- ${nome}: ${NOME_ESPECIE[e]}, ${c.celulas} células, em (${c.x}, ${c.y}).`);
+      linhas.push(`- ${nome}: ${NOME_ESPECIE[e]} (${c.forma}), ${c.celulas} células, em (${c.x}, ${c.y}).`);
     }
   }
   writeFileSync(join(saida, `fase-${s}.txt`), linhas.join('\n') + '\n');

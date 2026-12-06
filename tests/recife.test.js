@@ -8,12 +8,13 @@ import { paletaDe, paintedOptions } from '../src/sim/pintura.js';
 import { release } from '../src/sim/materials.js';
 import { KIND } from '../src/sim/particles.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
-import { ESPECIE, CONTA, CRESCE } from '../src/sim/recife.js';
+import { ESPECIE, CONTA, CRESCE, tomVida } from '../src/sim/recife.js';
 
 // G3 (seção 4 de docs/gerador-fase.md): o recife do solo. Mesma semente, mesmo recife; as regras
 // do mosaico (cinco famílias por tela, mancha mínima, nada solto); o caminho e os abrigos livres;
 // o crescimento durante a partida; e o recife como material (solta ao cavar, vira detrito, o
-// actinomiceto solta pó).
+// actinomiceto solta pó). G3b: cores (branco só no micélio, gesso cor de mel), variações de forma,
+// Trichoderma.
 
 const fases = new Map();
 const fase = s => { if (!fases.has(s)) fases.set(s, gerarFase(s)); return fases.get(s); };
@@ -65,7 +66,7 @@ test('G3 — mosaico: no máximo cinco famílias por tela, mancha mínima, nada 
       assert.ok(par, `semente ${s}: célula viva solta em (${x}, ${y})`);
       assert.equal(f.anchor[i], 1);
       assert.equal(f.wat[i], 0);
-      assert.ok(f.solk[i] >= ESPECIE.MUSGO && f.solk[i] <= ESPECIE.FUSARIUM);
+      assert.ok((f.solk[i] >= ESPECIE.MUSGO && f.solk[i] <= ESPECIE.FUSARIUM) || f.solk[i] === ESPECIE.ESPORODOQUIO);
     }
     // A vida rareia com a profundidade: superfície com luz > horizonte A > fundo.
     const cob = r.cobertura;
@@ -74,8 +75,36 @@ test('G3 — mosaico: no máximo cinco famílias por tela, mancha mínima, nada 
   }
   // Nas três sementes aparece a tabela quase toda (Serratia ou levedura: uma por fase).
   for (const e of [ESPECIE.MICELIO, ESPECIE.MIXOMICETO, ESPECIE.FUSARIUM, ESPECIE.ACTINO, ESPECIE.LIQUEN, ESPECIE.MUSGO,
-    ESPECIE.PLANTULA, ESPECIE.AGULHA, ESPECIE.CONCRECAO, ESPECIE.COPROLITO])
+    ESPECIE.TRICHODERMA, ESPECIE.AGULHA, ESPECIE.CONCRECAO, ESPECIE.COPROLITO])
     assert.ok(vistas.has(e), `falta a espécie ${e} nas sementes 1 a 3`);
+});
+
+test('G3b — branco só no micélio, gesso cor de mel; variações de forma dentro de cada espécie', () => {
+  const formas = new Set();
+  for (const s of [1, 2, 3]) {
+    const f = fase(s), N = f.width * f.height;
+    let micelio = 0, gesso = 0, esporodoquio = 0;
+    for (let i = 0; i < N; i++) {
+      const r = f.rgb[i * 3], g = f.rgb[i * 3 + 1], b = f.rgb[i * 3 + 2];
+      if (f.mat[i] === M.VIDA) {
+        const branco = Math.min(r, g, b) >= 200;
+        if (f.solk[i] === ESPECIE.MICELIO) micelio += branco;
+        else assert.ok(!branco, `semente ${s}: branco fora do micélio (espécie ${f.solk[i]}, ${r}, ${g}, ${b})`);
+        if (f.solk[i] === ESPECIE.ESPORODOQUIO) { esporodoquio++; assert.ok(r > g && g > b, 'esporodóquio laranja'); }
+      } else if (f.mat[i] === M.GESSO) {
+        gesso++;
+        assert.ok(r - b >= 60 && r >= g, `semente ${s}: gesso sem cor de mel (${r}, ${g}, ${b})`);
+      }
+    }
+    assert.ok(micelio > 0 && gesso > 0 && esporodoquio > 0, `semente ${s}: ${micelio} micélio branco, ${gesso} gesso, ${esporodoquio} esporodóquio`);
+    for (const c of f.recife.colonias) formas.add(`${c.especie}/${c.forma}`);
+    // Os esporângios do mixomiceto ficam parados; a rede rasteja.
+    const anda = new Set(f.recife.crescem.map(c => c.id));
+    for (const c of f.recife.colonias) if (c.forma === 'esporângios') assert.ok(!anda.has(c.id));
+  }
+  for (const [e, fs] of [[ESPECIE.MUSGO, ['almofada', 'tapete', 'estrela']], [ESPECIE.LIQUEN, ['crosta', 'taças', 'roseta']],
+    [ESPECIE.MIXOMICETO, ['rede', 'esporângios']], [ESPECIE.TRICHODERMA, ['conidióforos']], [ESPECIE.COPROLITO, ['monte']]])
+    for (const fo of fs) assert.ok(formas.has(`${e}/${fo}`), `falta ${fo} (espécie ${e}) nas sementes 1 a 3`);
 });
 
 test('G3 — o recife não fecha o caminho com folga nem os abrigos da validação', () => {
@@ -186,4 +215,20 @@ test('G3 — actinomiceto tocado solta pó (esporos foscos) e se desfaz em parte
   assert.ok(k >= 0);
   assert.equal(p.mat[k], M.ORGANICA);
   assert.equal(w.mat[i], M.AR);
+});
+
+test('G3b — Trichoderma tocado solta esporos verdes e se desfaz em parte', () => {
+  const pinta = (x, y) => x < 20 ? [M.AGREGADO, 0] : x < 23 && y >= 20 && y < 34 ? [M.VIDA, ESPECIE.TRICHODERMA] : [M.AR, 0];
+  const { w, sim } = cena(64, 64, pinta), t = [0, 0, 0];
+  for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.VIDA) { tomVida(w.mat, w.sol, w.solk, w.width, i, t); w.cr[i] = t[0]; w.cg[i] = t[1]; w.cb[i] = t[2]; }
+  const antes = conta(w, M.VIDA);
+  release(w, 21, 27, 8);
+  sim.step();
+  const p = w.parts;
+  let po = 0, verde = 0;
+  for (let k = 0; k < p.n; k++) if (p.kind[k] === KIND.POEIRA && p.carga[k] === 1) { po++; if (p.cg[k] > p.cr[k] && p.cg[k] > p.cb[k]) verde++; }
+  assert.ok(po > 0 && verde === po, `soltou esporos verdes (${verde} de ${po})`);
+  for (let k = 0; k < 120; k++) sim.step();
+  const depois = conta(w, M.VIDA);
+  assert.ok(depois < antes && depois > 0, `desfez em parte (${antes} → ${depois})`);
 });

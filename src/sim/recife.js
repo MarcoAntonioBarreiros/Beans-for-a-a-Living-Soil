@@ -5,7 +5,8 @@ import { RAMPA, cosT, sinT, corPelota } from './texturas.js';
 // Recife do solo (etapa G3, seção 4 de docs/gerador-fase.md): a pele viva das superfícies.
 //
 // Cada crescimento é desenhado célula a célula como material, por um gerador pequeno da sua forma
-// (crosta, cacho, tufo ramificado, almofada, haste com folhas, rede, agulhas, bolinhas, monte). Os
+// (crosta, roseta, cacho, tufo ramificado, almofada, tapete, hastes em estrela, taças, hastes com
+// cabeça, rede, agulhas, bolinhas, monte). Os
 // vivos são VIDA, com a espécie em `solk` e a colônia em `sol`; os minerais são o material deles
 // (agulhas de GESSO, concreções de OXIDO, montinhos de COPROLITO). O gerador de fase espalha as
 // sementes nas superfícies (teto, parede, chão), conforme o microambiente: luz, matéria orgânica,
@@ -16,32 +17,38 @@ import { RAMPA, cosT, sinT, corPelota } from './texturas.js';
 // Durante a partida (classe Recife), só o micélio, o Fusarium e o mixomiceto mudam, e só na região
 // ativa. Tudo em inteiros e por hash: a mesma semente dá o mesmo recife.
 
-export const ESPECIE = Object.freeze({ MUSGO: 1, PLANTULA: 2, LIQUEN: 3, MICELIO: 4, MIXOMICETO: 5, SERRATIA: 6,
-  LEVEDURA: 7, ACTINO: 8, FUSARIUM: 9, AGULHA: 10, CONCRECAO: 11, MANGANES: 12, COPROLITO: 13 });
-export const NOME_ESPECIE = ['', 'musgo', 'plântula', 'líquen vermelho', 'micélio branco', 'mixomiceto amarelo',
-  'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'tapete de Fusarium', 'agulhas de gesso',
-  'concreção de ferro', 'concreção de manganês', 'montinho de coprólito'];
+// ESPORODOQUIO não é colônia: é a parte laranja do Fusarium (as almofadas de esporos), com a cor
+// dela e a família do Fusarium no limite por tela. A plântula saiu do recife no G3b (fora de escala).
+export const ESPECIE = Object.freeze({ MUSGO: 1, TRICHODERMA: 2, LIQUEN: 3, MICELIO: 4, MIXOMICETO: 5, SERRATIA: 6,
+  LEVEDURA: 7, ACTINO: 8, FUSARIUM: 9, AGULHA: 10, CONCRECAO: 11, MANGANES: 12, COPROLITO: 13, ESPORODOQUIO: 14 });
+export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (conidióforos verdes)', 'líquen vermelho', 'micélio branco',
+  'mixomiceto amarelo', 'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'Fusarium (tapete roxo)',
+  'agulhas de gesso', 'concreção de ferro', 'concreção de manganês', 'montinho de coprólito', 'esporodóquio de Fusarium'];
 // Família de cor de cada espécie, no limite por tela (0 = não conta: as peças da cor da própria
-// terra). Musgo e plântula são a mesma família (os verdes da superfície).
-export const CONTA = [0, 1, 1, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0];
+// terra).
+export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9];
 // Os que crescem durante a partida.
-export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0];
+export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 const E = ESPECIE;
 
 const hex = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const fam = (...v) => v.map(l => l.map(hex));
 // Famílias de cor dos vivos: [contorno, escuro, médio, claro], duas variantes (a colônia sorteia
-// uma). Cor forte, mas fosca: nada perto do branco puro, a não ser o micélio, que é branco.
+// uma). Cor forte, mas fosca. Branco, só o micélio (G3b): cada espécie tem o seu matiz, para não
+// se confundirem no escuro.
 const FAMILIA = {
   [E.MUSGO]: fam(['#132a10', '#2a5418', '#3f7a22', '#62a234'], ['#1b2c0c', '#44621a', '#648a24', '#8db63a']),
-  [E.PLANTULA]: fam(['#1c3711', '#3d7a2a', '#58a33a', '#9ccf68'], ['#1f370e', '#4e8a22', '#6db232', '#b2dc6e']),
+  // Trichoderma: contorno mais claro que o dos outros (pés de 2 células, todos de contorno; escuro,
+  // sumiam contra o ar).
+  [E.TRICHODERMA]: fam(['#155846', '#1f7058', '#2a9672', '#5cc296'], ['#175430', '#1f6c44', '#299260', '#56ba86']),
   [E.LIQUEN]: fam(['#3a0f08', '#7e2414', '#a8381c', '#cc5a2c'], ['#3e0b10', '#861e22', '#ae2e2c', '#d4523e']),
   [E.MICELIO]: fam(['#6e6a62', '#b8b2a6', '#dcd7cc', '#f2eee6'], ['#74695a', '#c0b6a0', '#e0d7c2', '#f4eee0']),
   [E.MIXOMICETO]: fam(['#5a4006', '#b88a10', '#dcb01c', '#f4d646'], ['#5e3606', '#bc7812', '#e29e1e', '#f4c646']),
   [E.SERRATIA]: fam(['#3c0612', '#8a0e24', '#bc1a32', '#e24452'], ['#40081a', '#94122e', '#c4203e', '#e8586a']),
-  [E.LEVEDURA]: fam(['#5a2430', '#ae586a', '#d07c8a', '#eca8b0'], ['#5e2a22', '#b6644c', '#d8886a', '#efb292']),
-  [E.ACTINO]: fam(['#4c4a46', '#8a8680', '#a8a49c', '#c8c4ba'], ['#4a4642', '#86807a', '#a49c92', '#c4bdb0']),
+  [E.LEVEDURA]: fam(['#5a2430', '#ae586a', '#d07c8a', '#eca8b0'], ['#562232', '#a8526a', '#c8748e', '#e4a0b4']),
+  [E.ACTINO]: fam(['#262c38', '#4a5468', '#687690', '#8e9cb4'], ['#2a2e3a', '#505870', '#707a94', '#96a0b8']),
   [E.FUSARIUM]: fam(['#3a1434', '#7a2e6c', '#a44a8a', '#ca7aac'], ['#3e1a3a', '#84386e', '#ac5890', '#d08ab4']),
+  [E.ESPORODOQUIO]: fam(['#4a1c06', '#a4480e', '#d86a1a', '#f29a42'], ['#4e2008', '#aa5010', '#dc7420', '#f4a44c']),
 };
 const CINZA = fam(['#202020', '#505050', '#707070', '#909090'])[0];
 // Minerais: concreção de manganês (preta-arroxeada) e ferro (a rampa das concreções do G1b).
@@ -80,7 +87,8 @@ export function tomVida(mat, sol, solk, W, i, out, o = 0) {
   if (t >= 2) {
     const h = hash(s, x, y, 330);
     if (k === E.MUSGO && t === 2 && (x + s) % 3 === 0) t = 1;
-    else if (k === E.ACTINO) t = (h & 3) === 0 ? 5 - t : t;
+    // Actinomiceto: pó (pontilhado claro e escuro no miolo todo).
+    else if (k === E.ACTINO) t = (h & 3) === 0 ? 3 : (h & 3) === 1 ? 1 : t;
     else if (k === E.FUSARIUM && t === 2 && (h & 7) === 0) t = 3;
     else if (k === E.LIQUEN && t === 2 && (h & 7) === 0) t = 1;
   }
@@ -109,10 +117,11 @@ export function recolorir(mat, sol, solk, cr, cg, cb, W, H, i) {
 // vez por fase (musgo ou líquen; Serratia ou levedura): a tela tem a largura de um bairro, então
 // quase toda tela veria dois bairros, e dois elencos não cabem em cinco famílias. A variedade
 // dessas fica de uma semente para outra. Os minerais (horizonte B e fundo) mudam de bairro em
-// bairro. A plântula só vem com o musgo (mesma família de cor). Número negativo: a dominante
-// daquele outro microambiente (−1 − AMB). Um bairro por fase é o do Fusarium: lá ele é a
-// dominante das paredes úmidas, no lugar da Serratia ou da levedura (ver `elenco`); na divisa, a
-// tela que veria os dois fica com o que chegou primeiro.
+// bairro. Número negativo: a dominante daquele outro microambiente (−1 − AMB). Um bairro por fase
+// é o do Fusarium: lá ele é a dominante das paredes úmidas, no lugar da Serratia ou da levedura;
+// outro bairro é o do Trichoderma: lá ele toma o lugar do micélio branco (tetos perto de matéria
+// orgânica, canais de raiz e a segunda da matéria orgânica). Ver `elenco`; na divisa, a tela que
+// veria os dois fica com o que chegou primeiro.
 const AMB = Object.freeze({ LUZ_SOLO: 0, LUZ_PALHA: 1, MO: 2, RAIZ: 3, TETO_MO: 4, UMIDO: 5, SECO: 6, GALERIA: 7,
   B: 8, B_GESSO: 9, B_UMIDO: 10, PE: 11, FUNDO: 12 });
 export const NOME_AMB = ['superfície (solo, com luz)', 'palhada (com luz)', 'matéria orgânica', 'canal de raiz morta',
@@ -121,9 +130,9 @@ export const NOME_AMB = ['superfície (solo, com luz)', 'palhada (com luz)', 'ma
 // Grupo de sorteio de cada microambiente (quem sorteia junto) e se gira de bairro em bairro.
 const GRUPO = [0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 5, 11, 12], GIRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1];
 const OPCOES = [
-  [[E.MUSGO, [E.PLANTULA], []], [E.LIQUEN, [], []]],
-  [[E.MUSGO, [E.PLANTULA, E.MIXOMICETO], []], [E.LIQUEN, [E.MIXOMICETO], []]],
-  [[E.MIXOMICETO, [E.MICELIO], []]],
+  [[E.MUSGO, [], []], [E.LIQUEN, [], []]],
+  [[E.MUSGO, [E.MIXOMICETO], []], [E.LIQUEN, [E.MIXOMICETO], []]],
+  [[E.MIXOMICETO, [-1 - 4], []]],
   [[E.MICELIO, [], []]],
   [[E.MICELIO, [], []]],
   [[E.SERRATIA, [], []], [E.LEVEDURA, [], []]],
@@ -208,14 +217,16 @@ export function semearRecife(g, v) {
     return { a, nx, ny, chao, j };
   };
   // Espécie: a dominante do bairro, uma segunda ou uma rara. Devolve [espécie, nível].
-  const bairroFusarium = hash(seed, 0, 0, 310) % Math.ceil(W / R.BAIRRO);
+  const nb = Math.ceil(W / R.BAIRRO), bairroFusarium = hash(seed, 0, 0, 310) % nb;
+  const bairroTricho = nb > 1 ? (bairroFusarium + 1 + hash(seed, 0, 0, 309) % (nb - 1)) % nb : -1;
   const elenco = (a, x) => {
     const b = Math.floor(x / R.BAIRRO), alt = OPCOES[a];
     if ((a === AMB.UMIDO || a === AMB.B_UMIDO) && b === bairroFusarium) return [E.FUSARIUM, [], []];
+    if ((a === AMB.TETO_MO || a === AMB.RAIZ) && b === bairroTricho) return [E.TRICHODERMA, [], []];
     return alt[(hash(seed, 0, GRUPO[a], 302) + (GIRA[a] ? b : 0)) % alt.length];
   };
-  // A segunda da mesma família de cor da dominante (a plântula com o musgo) entra junto com ela:
-  // não gasta família da tela.
+  // Uma segunda da mesma família de cor da dominante entraria junto com ela (não gasta família da
+  // tela); hoje nenhum elenco tem.
   const escolhe = (a, x) => {
     const [dom, seg, raras] = elenco(a, x);
     const segundas = seg.map(e => e < 0 ? elenco(-1 - e, x)[0] : e), r = rnd(303) % 100;
@@ -339,10 +350,11 @@ export function semearRecife(g, v) {
     const k = faixa(R.TUFO_RAMOS), base = rumo(nx, ny);
     for (let r = 0; r < k; r++) ramo(bx, by, (base + (rnd(314) % 25) - 12) & 63, faixa(R.TUFO_COMP), 0);
   };
-  // Almofada (musgo): domo de hastes curtas sobre o chão, acompanhando o terreno, e uma ou duas
-  // cápsulas em haste fina.
-  const almofada = (x0, y0) => {
-    const L = faixa(R.ALMOFADA_L), A = faixa(R.ALMOFADA_H), meio = L >> 1, alto = [];
+  // Almofada (musgo): domo de largura L e altura A sobre o chão, acompanhando o terreno; com
+  // `capsulas`, uma ou duas cápsulas em haste fina. Com A pequeno e L grande, é o tapete baixo.
+  // Devolve o alto de cada coluna ([x, y]).
+  const almofada = (x0, y0, L, A, capsulas) => {
+    const meio = L >> 1, alto = [];
     for (let dx = -meio; dx <= meio; dx++) {
       const x = x0 + dx;
       let y = y0;
@@ -354,34 +366,86 @@ export function semearRecife(g, v) {
       while (q < h && pega(x, y - q)) q++;
       if (q) alto.push([x, y - q + 1]);
     }
-    const caps = rnd(316) % 3;
+    const caps = capsulas ? rnd(316) % 3 : 0;
     for (let c = 0; c < caps && alto.length > 2; c++) {
       const [x, y] = alto[1 + rnd(317) % (alto.length - 2)], hh = 3 + rnd(318) % 4;
       let q = 1;
       while (q <= hh && pega(x, y - q)) q++;
       if (q > hh) { pega(x + 1, y - hh); pega(x, y - hh - 1); pega(x + 1, y - hh - 1); }
     }
+    return alto;
   };
-  // Haste com folhas (plântula): caule de 1 célula, um pouco inclinado, e duas folhas no alto.
-  const haste = (x0, y0) => {
-    const A = faixa(R.HASTE_H), lado = rnd(319) & 1 ? 1 : -1;
-    let x = x0, y = y0;
-    if (!pega(x, y)) return;
-    for (let q = 1; q < A; q++) {
-      if (q % 5 === 4 && rnd(320) % 2) { if (!pega(x + lado, y)) return; x += lado; }
-      if (!pega(x, y - 1)) return;
-      y--;
+  // Tufo de hastes em estrela (musgo): base baixa e, dela, hastes com folhinhas dos dois lados,
+  // alternadas (3 de largura), e uma estrela de folhas no alto.
+  const estrela = (x0, y0) => {
+    const alto = almofada(x0, y0, faixa(R.ESTRELA_L), 1, false);
+    for (let k = 1 + rnd(360) % 2; k < alto.length - 1; k += 5 + rnd(361) % 2) {
+      const [x, y] = alto[k], A = faixa(R.ESTRELA_H);
+      let q = 1;
+      for (; q <= A && pega(x, y - q); q++) pega(x + (q & 1 ? -1 : 1), y - q);
+      if (q <= A) continue;
+      const t = y - A;
+      pega(x - 1, t - 1); pega(x, t - 1); pega(x + 1, t - 1); pega(x - 2, t); pega(x + 2, t);
     }
-    // Cotilédones: elipses de 3 linhas, inclinadas para cima, presas ao topo do caule.
-    for (const s of [-1, 1]) {
-      const rx = 3 + rnd(321) % 2;
-      if (!pega(x + s, y)) continue;
-      for (let dx = 0; dx <= 2 * rx; dx++) for (let dy = -1; dy <= 1; dy++) {
-        const ex = dx - rx, sobe = (dx / 3) | 0;
-        if (ex * ex * 4 + dy * dy * rx * rx * 4 > rx * rx * 4 + rx * 2) continue;
-        pega(x + s * (1 + dx), y - sobe + dy);
+  };
+  // Taças (líquen vermelho, a "florzinha"): crosta baixa no chão e, dela, pés curtos de 2 células
+  // com uma taça aberta no alto (4, 6 e 6 de largura, com o vão da boca no meio da linha de cima).
+  const tacas = (x0, y0) => {
+    const alto = almofada(x0, y0, faixa(R.TACA_L), 1, false);
+    for (let k = 1 + rnd(362) % 2; k < alto.length - 2; k += 7 + rnd(363) % 3) {
+      const [x, y] = alto[k], A = faixa(R.TACA_H);
+      let q = 1;
+      while (q <= A && pega(x, y - q)) { pega(x + 1, y - q); q++; }
+      if (q <= A) continue;
+      const t = y - A - 1;
+      for (let dx = -1; dx <= 2; dx++) pega(x + dx, t);
+      for (let dx = -2; dx <= 3; dx++) pega(x + dx, t - 1);
+      for (let dx = -2; dx <= 3; dx++) if (dx < 0 || dx > 1) pega(x + dx, t - 2);
+    }
+  };
+  // Pé reto de 2 células de largura pela normal (nx, ny), a partir de (x, y) (nada de fio de 1 célula);
+  // devolve a ponta, ou null se não subiu ao menos 2.
+  const haste = (x, y, nx, ny, L) => {
+    const lx = ny ? 1 : 0, ly = nx ? 1 : 0;
+    let q = 0;
+    while (q < L && pega(x + nx, y + ny)) { x += nx; y += ny; pega(x + lx, y + ly); q++; }
+    return q >= 2 ? [x, y] : null;
+  };
+  // Ponto de saída na face de fora da colônia, a partir da célula c da superfície: anda pela normal
+  // enquanto for colônia.
+  const fora = (c, nx, ny) => {
+    let x = c % W, y = (c - x) / W;
+    for (let q = 0; q < 12 && nossa(x + nx, y + ny); q++) { x += nx; y += ny; }
+    return [x, y];
+  };
+  // Bolas encostadas por fora da colônia, espaçadas ao longo da superfície `aceitas` (os lobos da
+  // roseta, os esporodóquios do Fusarium). `marca`: espécie das células da bola (parte de outra
+  // cor da mesma colônia), ou null; bola com marca que não deu 3 células é desfeita.
+  const bolhas = (aceitas, nx, ny, k, rr, marca = null) => {
+    for (let b = 0; b < k && aceitas.length; b++) {
+      const [x, y] = fora(aceitas[((2 * b + 1) * aceitas.length / (2 * k)) | 0], nx, ny), r = faixa(rr), antes = cel.length;
+      disco(x + nx * r, y + ny * r, r, marca && (() => marca));
+      if (marca && cel.length - antes < 3) {
+        for (let q = antes; q < cel.length; q++) dono[cel[q]] = 0;
+        cel.length = antes; cores.length = antes;
       }
     }
+  };
+  // Hastes com cabeça (conidióforos do Trichoderma, esporângios do mixomiceto): base na
+  // superfície e, dela, hastes retas pela normal, cada uma com uma bola na ponta; as cabeças não se
+  // encostam. Sem espaço para nenhuma cabeça (canal estreito), não há colônia: só a película seria
+  // um fio.
+  const cabecas = (s, nx, ny, alcance, esp, quantas, altura, raio, canal) => {
+    const aceitas = crosta(s, faixa(alcance), esp, canal), k = faixa(quantas), feitas = [];
+    if (aceitas.length < 4) return;
+    for (let b = 0; b < k; b++) {
+      const [x, y] = fora(aceitas[((2 * b + 1) * aceitas.length / (2 * k)) | 0], nx, ny), r = faixa(raio);
+      if (feitas.some(([fx, fy]) => Math.abs(fx - x) + Math.abs(fy - y) < 2 * r + 3)) continue;
+      const ponta = haste(x, y, nx, ny, faixa(altura));
+      if (!ponta) continue;
+      if (disco(ponta[0] + nx * r, ponta[1] + ny * r, r) >= 5) feitas.push([x, y]);
+    }
+    if (!feitas.length) { for (const c of cel) dono[c] = 0; cel.length = 0; cores.length = 0; }
   };
   // Cacho: bolas que se tocam, a primeira encostada na parede.
   const cacho = (x0, y0, nx, ny, [nMin, nVar], [rMin, rVar], corDe = null) => {
@@ -414,7 +478,7 @@ export function semearRecife(g, v) {
   // Agulhas de gesso: leque de prismas retos de 2 células, facetados (face clara em cima ou à
   // esquerda, face escura do outro lado, ponta fina e clara, base escura). Retas e de duas faces:
   // não se confundem com o micélio, que é fio de uma célula, torto e ramificado.
-  const veio = RAMPA.veio, baseGesso = [138, 127, 108], faceEscura = [150, 140, 122];
+  const veio = RAMPA.veio, baseGesso = [110, 66, 22], faceEscura = [150, 96, 34];
   const agulhas = (x0, y0, nx, ny) => {
     const k = faixa(R.AGULHAS), base = rumo(nx, ny);
     for (let a = 0; a < k; a++) {
@@ -443,21 +507,44 @@ export function semearRecife(g, v) {
     const d = dx * dx + dy * dy;
     return d > (rr - 1) * (rr - 1) + 1 ? ramp[0] : ramp[Math.max(1, Math.min(4, 2 + Math.round(-(dx + dy) / Math.max(1, rr))))];
   };
-  // Montinho de coprólito no chão da galeria: pelotas empilhadas.
+  // Montinho de coprólito no chão da galeria: pelotas ovais de tamanhos diferentes, largadas uma a
+  // uma perto do meio; cada uma para no que encontra embaixo (o chão ou outra pelota). Sai um monte
+  // irregular, sem fileiras.
   const monte = (x0, y0) => {
-    const k = faixa(R.MONTE_PELOTAS), r = 2;
-    let linha = Math.ceil(k / 2), y = y0 - r, feitas = 0, deslo = 0;
-    while (linha > 0 && feitas < k) {
-      for (let j = 0; j < linha && feitas < k; j++, feitas++) {
-        const cx = x0 + deslo + (j - (linha - 1) / 2) * 4 | 0;
-        disco(cx, y, r, (dx, dy) => corPelota(dx, dy, r) ?? RAMPA.copro[1]);
+    const k = faixa(R.MONTE_PELOTAS), S = R.MONTE_ESPALHA;
+    // Primeira célula livre acima do chão (ou da pilha) na coluna x; null se não há chão perto.
+    const apoio = x => {
+      let y = y0;
+      for (let q = 0; q < 4 && livre(x, y) && mat[y * W + x] !== M.AR; q++) y--;
+      for (let q = 0; q < 4 && livre(x, y + 1) && mat[(y + 1) * W + x] === M.AR && !nossa(x, y + 1); q++) y++;
+      if (!livre(x, y + 1) || (!firme((y + 1) * W + x) && !nossa(x, y + 1))) return null;
+      while (nossa(x, y)) y--;
+      return y;
+    };
+    for (let p = 0; p < k; p++) {
+      const rx = 2 + rnd(364) % 2, ry = rx - 1 + (rnd(365) % 3 === 0 ? 1 : 0), cx = x0 + (rnd(366) % (2 * S + 1)) - S;
+      const dentro = (dx, dy) => dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry + rx * ry;
+      // A pelota desce até a primeira coluna dela encostar no apoio.
+      let cy = null;
+      for (let dx = -rx; dx <= rx; dx++) {
+        const a = apoio(cx + dx);
+        if (a === null) continue;
+        let fundo = 0;
+        while (dentro(dx, fundo + 1)) fundo++;
+        if (cy === null || a - fundo < cy) cy = a - fundo;
       }
-      linha--; y -= 3; deslo += (rnd(327) & 1) ? 1 : -1;
+      if (cy === null) continue;
+      for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+        if (!dentro(dx, dy)) continue;
+        const borda = !dentro(dx - 1, dy) || !dentro(dx + 1, dy) || !dentro(dx, dy - 1) || !dentro(dx, dy + 1);
+        const t = borda ? 1 : Math.max(2, Math.min(6, 4 - Math.round((dx * ry + dy * rx) * 3 / (2 * rx * ry))));
+        pega(cx + dx, cy + dy, RAMPA.copro[t]);
+      }
     }
   };
 
   // Põe a colônia de cada proposta, na ordem, e guarda as que crescem.
-  const colonias = [], crescem = [], porEspecie = new Int32Array(14), cobertas = [0, 0, 0, 0, 0, 0];
+  const colonias = [], crescem = [], porEspecie = new Int32Array(15), cobertas = [0, 0, 0, 0, 0, 0];
   const recusas = { ocupada: 0, familias: 0, pequena: 0 };
   const corV = [0, 0, 0];
   const tenta = p => {
@@ -469,17 +556,32 @@ export function semearRecife(g, v) {
     if (!cabe(e, x, y)) { recusas.familias++; return false; }
     id++; cel = []; cores = [];
     const { nx, ny } = amb, pontas = [];
-    if (e === E.MUSGO) { if (amb.chao) almofada(x, y); else crosta(i, faixa(R.CROSTA_R) >> 1, 3, 344); }
-    else if (e === E.PLANTULA) { if (amb.chao) haste(x, y); }
-    else if (e === E.LIQUEN) crosta(i, faixa(R.CROSTA_R), R.LIQUEN_ESP, 345);
-    else if (e === E.MICELIO) tufo(x, y, nx, ny, pontas);
-    else if (e === E.MIXOMICETO) rede_(i, nx, ny);
-    else if (e === E.SERRATIA || e === E.FUSARIUM) crosta(i, faixa(R.CROSTA_R), R.CROSTA_ESP, 346 + e);
-    else if (e === E.LEVEDURA) cacho(x, y, nx, ny, R.CACHO_BOLAS, R.CACHO_R);
-    else if (e === E.ACTINO) crosta(i, faixa(R.CROSTA_R), R.PO_ESP, 348);
-    else if (e === E.AGULHA) agulhas(x, y, nx, ny);
-    else if (e === E.CONCRECAO || e === E.MANGANES) cacho(x, y, nx, ny, R.BOLINHAS, R.BOLINHA_R, corBola(e === E.MANGANES ? MANGANES : RAMPA.nodulo));
-    else if (e === E.COPROLITO) { if (amb.chao) monte(x, y); }
+    // Variações de forma dentro da espécie (G3b): a mesma cor, formas diferentes, como num recife.
+    let anda = true, forma;
+    if (e === E.MUSGO) {
+      const f = rnd(367) % 3;
+      if (!amb.chao) { forma = 'crosta'; crosta(i, faixa(R.CROSTA_R) >> 1, 3, 344); }
+      else if (f === 0) { forma = 'almofada'; almofada(x, y, faixa(R.ALMOFADA_L), faixa(R.ALMOFADA_H), true); }
+      else if (f === 1) { forma = 'tapete'; almofada(x, y, faixa(R.TAPETE_L), faixa(R.TAPETE_H), false); }
+      else { forma = 'estrela'; estrela(x, y); }
+    } else if (e === E.TRICHODERMA) { forma = 'conidióforos'; cabecas(i, nx, ny, R.TRICHO_R, R.TRICHO_ESP, R.CONIDIOFOROS, R.CONIDIO_H, R.CONIDIO_CABECA, 349); }
+    else if (e === E.LIQUEN) {
+      const f = rnd(368) % 3;
+      if (f === 1 && amb.chao) { forma = 'taças'; tacas(x, y); }
+      else if (f === 2) { forma = 'roseta'; bolhas(crosta(i, faixa(R.CROSTA_R), 2, 345), nx, ny, faixa(R.ROSETA_LOBOS), R.LOBO_R); }
+      else { forma = 'crosta'; crosta(i, faixa(R.CROSTA_R), R.LIQUEN_ESP, 345); }
+    } else if (e === E.MICELIO) { forma = 'tufo'; tufo(x, y, nx, ny, pontas); }
+    else if (e === E.MIXOMICETO) {
+      // Esporângios em pirulito (parados) ou a rede, que rasteja.
+      if (rnd(369) % 100 < R.ESPORANGIO_CHANCE) { forma = 'esporângios'; anda = false; cabecas(i, nx, ny, R.ESPORANGIO_R, 1, R.ESPORANGIOS, R.ESPORANGIO_H, R.ESPORANGIO_CABECA, 362); }
+      else { forma = 'rede'; rede_(i, nx, ny); }
+    } else if (e === E.SERRATIA) { forma = 'crosta'; crosta(i, faixa(R.CROSTA_R), R.CROSTA_ESP, 346 + e); }
+    else if (e === E.FUSARIUM) { forma = 'tapete com esporodóquios'; bolhas(crosta(i, faixa(R.CROSTA_R), R.CROSTA_ESP, 346 + e), nx, ny, faixa(R.ESPORODOQUIOS), R.ESPORODOQUIO_R, E.ESPORODOQUIO); }
+    else if (e === E.LEVEDURA) { forma = 'cacho'; cacho(x, y, nx, ny, R.CACHO_BOLAS, R.CACHO_R); }
+    else if (e === E.ACTINO) { forma = 'pó'; crosta(i, faixa(R.CROSTA_R), R.PO_ESP, 348); }
+    else if (e === E.AGULHA) { forma = 'agulhas'; agulhas(x, y, nx, ny); }
+    else if (e === E.CONCRECAO || e === E.MANGANES) { forma = 'bolinhas'; cacho(x, y, nx, ny, R.BOLINHAS, R.BOLINHA_R, corBola(e === E.MANGANES ? MANGANES : RAMPA.nodulo)); }
+    else if (e === E.COPROLITO) { forma = 'monte'; if (amb.chao) monte(x, y); }
     // A colônia cresce de um ponto: fica só o maior pedaço ligado (8 vizinhos); o que o desenho
     // deixou solto (bola cortada pela parede, ponta de ramo) volta a ser ar.
     if (cel.length) {
@@ -511,7 +613,7 @@ export function semearRecife(g, v) {
     for (let k = 0; k < cel.length; k++) {
       const c = cel[k], cx = c % W, cy = (c - cx) / W;
       mat[c] = m; anchor[c] = 1;
-      if (m === M.VIDA) { sol[c] = s; solk[c] = e; }
+      if (m === M.VIDA) { sol[c] = s; solk[c] = cores[k] ?? e; }
       else { const cc = cores[k]; rgb[c * 3] = cc[0]; rgb[c * 3 + 1] = cc[1]; rgb[c * 3 + 2] = cc[2]; }
       if (CAP[m]) wat[c] = (CAP[m] * 150) >> 8;
       if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
@@ -520,8 +622,8 @@ export function semearRecife(g, v) {
     if (m === M.VIDA) for (const c of cel) { tomVida(mat, sol, solk, W, c, corV); rgb[c * 3] = corV[0]; rgb[c * 3 + 1] = corV[1]; rgb[c * 3 + 2] = corV[2]; }
     if (CONTA[e]) cantos(x0, y0, x1, y1, c => { mascara[c] |= 1 << CONTA[e]; });
     porEspecie[e]++;
-    colonias.push({ id, especie: e, ambiente: amb.a, x, y, celulas: cel.length, caixa: [x0, y0, x1, y1] });
-    if (CRESCE[e]) {
+    colonias.push({ id, especie: e, forma, ambiente: amb.a, x, y, celulas: cel.length, caixa: [x0, y0, x1, y1] });
+    if (CRESCE[e] && anda) {
       // Mixomiceto: rasteja ao longo da superfície (tangente à normal), para um lado sorteado.
       const lado = rnd(328) & 1 ? 1 : -1;
       crescem.push({ id, sol: s, especie: e, x, y, celulas: cel.slice(), pontas, tamanho: cel.length, n: cel.length, tx: -ny * lado, ty: nx * lado });

@@ -1099,6 +1099,49 @@ Seção 4 do `gerador-fase.md`. Gerador e crescimento em `src/sim/recife.js`; pa
   colônia da semente). Testes novos em `tests/recife.test.js`; os testes de repouso da fase
   ignoram o crescimento do recife.
 
+## 2026-12-06 — G3b: escala legível, cores e variações do recife
+
+Depois do teste do G3, o Marco aprovou o motor de crescimento e pediu esta revisão.
+
+- **Escala: proporcional e legível, não real.** Substitui a regra de ~30 µm por célula do plano v2
+  (e o que ela implicava: nematoide de ~12 px, hifa e bactéria de 1 px). Fica a ordem de tamanho
+  (minhoca > raiz > colêmbolo > nematoide > colônia), com piso de tamanho legível para tudo o que o
+  jogador precisa ver. Nada de "linhazinha e pontinho": hifa como fio de 1 célula, não; fungo tem
+  estrutura (tufo, conidióforo, esporodóquio). O `briefing.md` e o `cena-teste.md` ainda citam os
+  30 µm; vale esta entrada.
+- **Exceção única: a bactéria individual** é a forma de bacilo do teste E1c ou 1 pixel (o pó que o
+  colêmbolo carrega e inocula). As colônias do recife continuam colônias.
+- **Nematoide = o sprite animado da A2** (já aprovado); não é pendência.
+- **Plântula fora do recife**: o feijoeiro é gigante perto do resto e a raiz é personagem principal.
+  O lugar dela na tabela (espécie 2) passou ao Trichoderma.
+- **Branco só para o micélio.** Actinomiceto cinza-azulado com textura de pó (pontilhado claro e
+  escuro no miolo); gesso cor de mel (os veios do G1b e as agulhas do recife); fio de raiz morta do
+  G1b marrom; levedura de uma cor só (as duas variantes rosadas). Teste: nenhuma célula viva fora
+  do micélio tem os três canais ≥ 200; todo gesso tem R − B ≥ 60.
+- **Variações de forma dentro da espécie** (a mesma cor, formas diferentes, como recife de coral;
+  cada colônia guarda a `forma` no resumo):
+  - musgo no chão: almofada, tapete baixo, tufo de hastes em estrela (um terço de cada); na parede,
+    crosta;
+  - líquen vermelho: crosta, taças no chão (a "florzinha": pé de 2 células e taça aberta) e roseta
+    (crosta fina com lobos);
+  - mixomiceto: a rede, que rasteja, ou (35%) esporângios em pirulito, parados;
+  - Fusarium: o tapete roxo com esporodóquios laranja (parte da colônia, espécie 14, mesma família
+    no limite por tela);
+  - **Trichoderma** (novo): almofada de micélio verde com conidióforos de cabeça redonda; tocado,
+    solta esporos verdes e se desfaz em parte, como o actinomiceto. Um bairro por fase é o dele
+    (outro que não o do Fusarium): lá ele toma o lugar do micélio branco nos tetos perto de matéria
+    orgânica, nos canais de raiz e como segunda da matéria orgânica, sem gastar família.
+- **Pés com cabeça têm 2 células de largura** (conidióforos, esporângios, taças) e cabeça de raio 2;
+  colônia de hastes que não teve espaço para nenhuma cabeça (canal estreito) não fica: sobraria só a
+  película, um fio. O contorno do Trichoderma é mais claro que o dos outros: o pé é todo contorno e,
+  escuro, sumia contra o ar.
+- **Montinho de coprólito irregular**: pelotas ovais de tamanhos diferentes, largadas perto do meio,
+  cada uma parando no que encontra embaixo (chão ou outra pelota). Sem fileiras.
+- Conferido no jogo, com a luz: o gesso cor de mel aparece no horizonte B; Trichoderma, levedura e
+  actinomiceto se distinguem; o subsolo segue escuro (a luz é do render, não do recife).
+- Pendente para o G4: escala das galerias (minhoca adulta ou enquitreídeos/minhocas jovens).
+  Arte nova no Retro Diffusion, se precisar, em outra conversa.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -388,8 +388,8 @@ export const RECIFE = Object.freeze({
   SEMENTES: [85, 40, 26, 2, 12, 5],
   // Dominância: em cada microambiente, a dominante sai em DOMINANTE/100 das sementes, as segundas
   // em SEGUNDA/100 e as raras no resto. Bairro: faixa de BAIRRO colunas; os minerais do horizonte B
-  // e do fundo mudam de um bairro para outro, um bairro por fase é o do Fusarium e as colônias
-  // ocupam do meio de cada bairro para as bordas (recife.js).
+  // e do fundo mudam de um bairro para outro, um bairro por fase é o do Fusarium, outro o do
+  // Trichoderma, e as colônias ocupam do meio de cada bairro para as bordas (recife.js).
   DOMINANTE: 75, SEGUNDA: 20, BAIRRO: 700,
   // Microambiente. Matéria orgânica "perto": ao menos MO_MIN células orgânicas no quadrado de lado
   // 2 × MO_RAIO + 1. Umidade da parede (fração de CAP, ×256) mais UMIDO_CHAO no chão e menos no teto;
@@ -399,18 +399,29 @@ export const RECIFE = Object.freeze({
   // informação": cor forte, mas fosca; nenhuma colônia emite luz (só a química emite).
   COR_FORTE: 256,
   // Formas ([mínimo, variação]). Crosta: alcance ao longo da superfície e espessura máxima. Cacho:
-  // bolas e raio. Tufo (micélio): ramos, comprimento. Almofada (musgo): largura e altura. Haste
-  // (plântula): altura. Rede (mixomiceto): alcance e arcos. Agulhas (gesso): quantas e comprimento.
-  // Bolinhas (concreções): quantas e raio. Monte de coprólito: pelotas.
+  // bolas e raio. Tufo (micélio): ramos, comprimento. Musgo no chão (um terço de cada): almofada,
+  // tapete e tufo de hastes em estrela (largura da base e altura das hastes). Líquen: crosta, taças
+  // no chão (largura da base, altura do pé) e roseta (crosta fina com lobos de raio LOBO_R). Rede
+  // (mixomiceto): alcance e arcos; ESPORANGIO_CHANCE/100 das colônias de mixomiceto são esporângios
+  // em pirulito (película, quantos, altura do pé, raio da cabeça), que não rastejam. Trichoderma:
+  // almofada de micélio (alcance, espessura), conidióforos, altura, raio da cabeça. Fusarium: esporodóquios (quantos, raio).
+  // Agulhas (gesso): quantas e comprimento. Bolinhas (concreções): quantas e raio. Monte de
+  // coprólito: pelotas, largadas a até MONTE_ESPALHA colunas do meio.
   CROSTA_R: [4, 7], CROSTA_ESP: 6, LIQUEN_ESP: 4, PO_ESP: 5,
   CACHO_BOLAS: [3, 4], CACHO_R: [2, 2],
   TUFO_RAMOS: [3, 4], TUFO_COMP: [7, 12],
   ALMOFADA_L: [9, 12], ALMOFADA_H: [4, 4],
-  HASTE_H: [9, 12],
+  TAPETE_L: [14, 8], TAPETE_H: [2, 1],
+  ESTRELA_L: [11, 6], ESTRELA_H: [4, 4],
+  TACA_L: [11, 8], TACA_H: [2, 2],
+  ROSETA_LOBOS: [3, 3], LOBO_R: [1, 1],
   REDE_R: [8, 10], REDE_ARCOS: [2, 3],
+  ESPORANGIO_CHANCE: 35, ESPORANGIO_R: [3, 3], ESPORANGIOS: [3, 3], ESPORANGIO_H: [2, 2], ESPORANGIO_CABECA: [2, 0],
+  TRICHO_R: [3, 3], TRICHO_ESP: 4, CONIDIOFOROS: [2, 2], CONIDIO_H: [2, 3], CONIDIO_CABECA: [2, 0],
+  ESPORODOQUIOS: [2, 3], ESPORODOQUIO_R: [1, 1],
   AGULHAS: [3, 5], AGULHA_COMP: [4, 10],
   BOLINHAS: [2, 3], BOLINHA_R: [1, 2],
-  MONTE_PELOTAS: [5, 6],
+  MONTE_PELOTAS: [5, 3], MONTE_ESPALHA: 3,
   // Crescimento durante a partida (só micélio, Fusarium e mixomiceto, só na região ativa): uma vez a
   // cada PERIODO tiques, cada colônia dá um passo com chance PASSO/100. Micélio: ponta que avança,
   // ramifica com chance 1/RAMIFICA, até MICELIO_MAX células e MICELIO_PONTAS pontas. Fusarium: crosta
@@ -419,7 +430,7 @@ export const RECIFE = Object.freeze({
   PERIODO: 15, PASSO: 60, RAMIFICA: 7, MICELIO_MAX: 240, MICELIO_PONTAS: 14, FUSARIUM_MAX: 360, MIXO_ARCO: 9,
   // Toque. Uma colônia solta (perturbada e sem nenhuma célula encostada em sólido) vira detrito
   // (matéria orgânica, que cai); a busca da colônia para em GRUDA_MAX células (maior que isso fica).
-  // Actinomiceto tocado solta PO_PARTICULAS de pó (esporos, sem brilho) a até PO_V (/256 de célula
-  // por tique) e se desfaz com chance PO_DESFAZ/100.
+  // Actinomiceto e Trichoderma tocados soltam PO_PARTICULAS de pó (esporos da cor deles, sem
+  // brilho) a até PO_V (/256 de célula por tique) e se desfazem com chance PO_DESFAZ/100.
   GRUDA_MAX: 700, PO_PARTICULAS: 3, PO_V: 260, PO_DESFAZ: 45, PO_VIDA: 40,
 });

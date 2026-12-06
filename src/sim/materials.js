@@ -163,7 +163,7 @@ export class Physics {
   // Crescimento do recife (G3) perturbado: a colônia (as células vivas ligadas a esta) continua
   // presa se alguma célula dela encosta em sólido; então volta a ficar parada e as células tocadas
   // refazem a cor (a borda pode ter mudado). Sem nada em que se prender, vira detrito (matéria
-  // orgânica escurecida, que cai). O actinomiceto tocado solta pó (esporos) e às vezes se desfaz.
+  // orgânica escurecida, que cai). O actinomiceto e o Trichoderma tocados soltam pó (esporos) e às vezes se desfazem.
   vida(w,x,y,i) {
     if (this.pieces.has(i)) return;
     const cells = this.pieceCells, minha = this.vidaVista;
@@ -195,7 +195,7 @@ export class Physics {
     for (const k of cells) {
       if (w.anchor[k] || w.mat[k] !== M.VIDA) continue;
       const kx = k % w.width, ky = w.top + Math.floor(k / w.width);
-      if (w.solk[k] === ESPECIE.ACTINO && w.parts && hash(w.seed, w.tick, k, 98) % 100 < RECIFE.PO_DESFAZ) {
+      if ((w.solk[k] === ESPECIE.ACTINO || w.solk[k] === ESPECIE.TRICHODERMA) && w.parts && hash(w.seed, w.tick, k, 98) % 100 < RECIFE.PO_DESFAZ) {
         w.parts.esporos(w, kx, ky, w.cr[k], w.cg[k], w.cb[k], RECIFE.PO_PARTICULAS);
         w.mat[k] = M.AR; w.sol[k] = w.solk[k] = 0; w.cr[k] = w.cg[k] = w.cb[k] = 0; w.poreVersion++;
         w.touch(kx, ky);
