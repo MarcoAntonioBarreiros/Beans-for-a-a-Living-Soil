@@ -1,4 +1,4 @@
-import { M, P, SOL } from './params.js';
+import { M, P } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { Air } from './air.js';
@@ -16,10 +16,6 @@ import { Air } from './air.js';
 // - Subpassos: FLUID_SUBSTEPS por tique, só nos blocos acordados (a pressão também roda em cada um).
 // - Gás: gravidade invertida; sobe trocando de lugar com o líquido de cima; no espaço vazio passa
 //   para o ar simulado (air.js).
-// - Aderência: líquido que gruda (o ácido; a água não) e está pendurado, sem apoio embaixo, fica
-//   preso enquanto o peso do aglomerado cabe no que os contatos com teto e parede seguram. Passou
-//   disso, rompe na seção mais carregada (peso abaixo dela contra as ligações que a atravessam): a
-//   parte de baixo cai inteira, como gota gorda; o fio que sobra volta para a película.
 // Tudo é troca de células: a água nunca é criada nem destruída aqui (a chuva entra no livro-caixa).
 
 const WATER = 0, MUCILAGE = 1, MUD = 2, GAS = 3;
@@ -43,12 +39,6 @@ export class Fluids {
     this.tag = 0;
     this.queue = new Int32Array(size);
     this.sources = [];
-    // Aderência: aglomerado avaliado neste subpasso (cmark) e o destino de cada célula (cdec:
-    // 0 flui como água, 1 fica grudada, 2 rompeu e cai); somas por linha do aglomerado.
-    this.cmark = new Uint32Array(size);
-    this.cdec = new Uint8Array(size);
-    const rows = Math.ceil(size / w.width) + 1;
-    this.rowMass = new Int32Array(rows); this.rowConn = new Int32Array(rows); this.rowSide = new Int32Array(rows);
     this.outlets = [];
     // O ar do espaço vazio, que recebe o gás que sai dos líquidos e do solo.
     this.air = new Air(w);
@@ -103,11 +93,6 @@ export class Fluids {
     const f = KIND[k], width = w.width;
     // A lama anda toda nos mesmos subpassos (corpo único); os outros viscosos, célula a célula.
     if (f.period > 1 && hash(w.seed, this.sub, k === MUD ? 0 : (y - w.top) * width + x, 51) % f.period) { w.quiet[w.chunkAt(x, y)] = 0; return; }
-    if (k === WATER && this.adh(w, i)) {
-      const d = this.decide(w, i);
-      if (d === 1) { this.hold(w, x, y, i); return; }
-      if (d === 2 && w.vy[i] <= 0) w.vy[i] = P.FLUID_G;
-    }
     if (k === GAS && w.inside(x, y - 1)) {
       const up = i - width;
       if (this.kind(w, up) === MUD && !w.anchor[up]) { this.vent(w, x, y, i); return; }
@@ -208,118 +193,6 @@ export class Fluids {
     }
     if (vx || w.vy[i]) w.touch(x, y);
     w.vx[i] = 0; w.vy[i] = 0;
-  }
-  // Aderência do líquido da célula (peso por contato, em células cheias): água 0, ácido alto.
-  adh(w, i) {
-    if (w.mat[i] !== M.AGUA || w.anchor[i]) return 0;
-    return w.solk[i] === SOL.ACIDO && w.sol[i] >= P.ACID_STICK_MIN ? P.ADERENCIA_ACIDO : P.ADERENCIA_AGUA;
-  }
-  // Destino do aglomerado de líquido aderente que contém a célula (calculado uma vez por subpasso).
-  // Apoiado embaixo (poça) ou sem contato nenhum: flui como água (0). Pendurado: compara o peso com
-  // o que segura — os contatos com o teto (A cada) e com a parede (A/2) — e, em cada linha, o peso
-  // abaixo dela com as ligações verticais que a atravessam (C cada). Nada passa do limite: fica (1).
-  // Passa: rompe onde o excesso é maior; abaixo da linha, cai (2). Se o excesso maior é o do teto,
-  // o aglomerado inteiro se solta.
-  decide(w, start) {
-    const tok = this.sub + 1, mark = this.cmark, dec = this.cdec;
-    if (mark[start] === tok) return dec[start];
-    const width = w.width, q = this.queue, A = this.adh(w, start) * P.W_AGUA, C = P.COESAO_ACIDO * P.W_AGUA;
-    let head = 0, tail = 0, big = false;
-    mark[start] = tok; q[tail++] = start;
-    while (head < tail) {
-      const i = q[head++], x = i % width, y = w.top + ((i / width) | 0);
-      for (let d = 0; d < 4; d++) {
-        const nx = d === 0 ? x - 1 : d === 1 ? x + 1 : x, ny = d === 2 ? y - 1 : d === 3 ? y + 1 : y;
-        if (!w.inside(nx, ny)) continue;
-        const j = i + (nx - x) + (ny - y) * width;
-        if (mark[j] === tok || !this.adh(w, j)) continue;
-        if (tail >= P.ADH_MAX) { big = true; continue; }
-        mark[j] = tok; q[tail++] = j;
-      }
-    }
-    let r0 = 1e9, r1 = -1;
-    for (let n = 0; n < tail; n++) { const r = (q[n] / width) | 0; if (r < r0) r0 = r; if (r > r1) r1 = r; }
-    const rowMass = this.rowMass, rowConn = this.rowConn, rowSide = this.rowSide;
-    for (let r = r0; r <= r1; r++) rowMass[r] = rowConn[r] = rowSide[r] = 0;
-    let ceil = 0, side = 0, mass = 0, supported = big;
-    const solid = (nx, ny, j) => !w.inside(nx, ny) || this.dens(w, j) < 0;
-    for (let n = 0; n < tail && !supported; n++) {
-      const i = q[n], x = i % width, y = w.top + ((i / width) | 0), r = (i / width) | 0;
-      mass += w.wat[i]; rowMass[r] += w.wat[i];
-      if (solid(x, y - 1, i - width)) ceil++;
-      for (const s of [-1, 1]) if (solid(x + s, y, i + s)) { side++; rowSide[r]++; }
-      if (!w.inside(x, y + 1)) { supported = true; break; }
-      const j = i + width;
-      if (mark[j] === tok && this.adh(w, j)) rowConn[r]++;
-      else { const t = this.dens(w, j); if (t < 0 || t >= 2) supported = true; }
-    }
-    let out = 1, cut = -1;
-    if (supported || (!ceil && !side)) out = 0;
-    else {
-      // Só na parede (sem teto): o aglomerado inteiro escorrega se pesar mais que o contato segura.
-      // Com teto, a camada que molha o teto fica sempre; o que rompe é o líquido (ruptura coesiva).
-      let best = ceil ? 0 : mass - ((A * side) >> 1), below = mass, sideBelow = side;
-      for (let r = r0; r < r1; r++) {
-        below -= rowMass[r]; sideBelow -= rowSide[r];
-        const e = below - ((A * sideBelow) >> 1) - C * rowConn[r];
-        if (e > 0 && e > best) { best = e; cut = r; }
-      }
-      if (best > 0 && cut < 0) out = 0;
-    }
-    for (let n = 0; n < tail; n++) dec[q[n]] = out === 1 && cut >= 0 && ((q[n] / width) | 0) > cut ? 2 : out;
-    return dec[start];
-  }
-  // Célula grudada: fica. Se é a ponta de um fio de uma célula (ar embaixo e dos lados, sem tocar
-  // sólido), sobe pelo fio até a película: passa para o ar mais alto ao lado do fio que tenha teto
-  // ou ácido em cima (tensão superficial; o fio encolhe em vez de ficar pendurado como risco).
-  // A célula de baixo da película, ao lado de uma parte mais funda (uma gota se formando), escorre
-  // para baixo rente a ela: a película drena para a gota, que engorda até romper.
-  hold(w, x, y, i) {
-    w.vx[i] = w.vy[i] = 0;
-    const width = w.width, air = (nx, ny) => w.inside(nx, ny) && w.mat[w.index(nx, ny)] === M.AR;
-    if (!air(x, y + 1)) return;
-    const h = hash(w.seed, this.sub, (y - w.top) * width + x, 59);
-    if (!air(x - 1, y) || !air(x + 1, y) || !w.inside(x, y - 1) || !this.adh(w, i - width)) {
-      // A que encosta no teto fica: é ela que segura a película.
-      if (!w.inside(x, y - 1) || this.dens(w, i - width) < 0) return;
-      // Parte grossa (três células ou mais até o teto): espalha pelo teto, se há teto seco perto.
-      if ((h >>> 6) % P.ACID_SPREAD === 0 && this.spread(w, x, y, i, h)) return;
-      for (const s of h & 1 ? [1, -1] : [-1, 1]) {
-        if (!w.inside(x + s, y + 2) || !this.adh(w, i + s + width) || !this.adh(w, i + s + 2 * width)) continue;
-        w.quiet[w.chunkAt(x, y)] = 0;
-        if ((h >>> 4) % P.ACID_GATHER === 0) this.swap(w, i, i + width);
-        return;
-      }
-      return;
-    }
-    w.quiet[w.chunkAt(x, y)] = 0;
-    if ((h >>> 4) % P.ACID_RETRACT) return;
-    let target = -1;
-    for (let cy = y - 1, n = 0; n < 8 && w.inside(x, cy) && this.adh(w, w.index(x, cy)); cy--, n++)
-      for (const s of [-1, 1]) {
-        if (!air(x + s, cy) || !w.inside(x + s, cy - 1)) continue;
-        const up = w.index(x + s, cy - 1);
-        if (this.dens(w, up) < 0 || this.adh(w, up)) target = w.index(x + s, cy);
-      }
-    if (target >= 0) this.swap(w, i, target);
-  }
-  // Molhar o teto: sobe pela coluna até a célula que encosta no teto e, dali, anda pela película
-  // até achar ar com teto em cima (a até ACID_SPREAD_REACH células); a célula passa para lá.
-  spread(w, x, y, i, h) {
-    const width = w.width;
-    let yc = y - 1;
-    while (w.inside(x, yc - 1) && this.adh(w, w.index(x, yc - 1))) yc--;
-    if (y - yc < 2 || !w.inside(x, yc - 1) || this.dens(w, w.index(x, yc - 1)) >= 0) return false;
-    for (const s of h & 2 ? [1, -1] : [-1, 1])
-      for (let d = 1; d <= P.ACID_SPREAD_REACH; d++) {
-        const nx = x + s * d;
-        if (!w.inside(nx, yc) || !w.inside(nx, yc - 1)) break;
-        const j = w.index(nx, yc);
-        if (this.adh(w, j)) { if (this.dens(w, j - width) >= 0) break; continue; }
-        if (w.mat[j] === M.AR && this.dens(w, j - width) < 0) { this.swap(w, i, j); return true; }
-        break;
-      }
-    return false;
   }
   // Coesão da água em queda: a velocidade se iguala à das gotas vizinhas que também caem (andam
   // juntas, em vez de se esticar em fio); gota sem vizinho ao lado puxa para a água mais próxima;
@@ -455,8 +328,6 @@ export class Fluids {
   // Água parada e apoiada (faz parte de um corpo hidrostático). A pintada também conta.
   still(w, i, x, y) {
     if (w.mat[i] !== M.AGUA || w.vy[i]) return false;
-    // Ácido grudado no teto não faz parte de corpo hidrostático.
-    if (this.cmark[i] === this.sub + 1 && this.cdec[i]) return false;
     if (!w.inside(x, y + 1)) return true;
     const t = this.dens(w, i + w.width);
     return t < 0 || t >= 2;

@@ -138,36 +138,3 @@ test('M4 — faísca química: partículas emissivas que somem sem deixar matér
   run(twin.sim, 224);
   assert.deepEqual(w.mat, twin.w.mat);
 });
-
-test('Aderência — ácido gruda no teto e rompe em gota gorda; água não gruda', () => {
-  // Caixa de pedra com teto; um bloco de líquido encostado no teto, sem apoio embaixo.
-  const box = () => {
-    const w = new World(1, { width: 64, pageH: 64, pages: 1, aw: 64, ah: 64, chunk: 16, generator: () => 0, fluid: true, evaporate: false, crumble: true });
-    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++)
-      w.mat[w.index(x, y)] = !x || x === 63 || y === 63 || y <= 10 ? M.PEDRA : M.AR;
-    return w;
-  };
-  const block = (w, h, acid) => {
-    for (let y = 11; y < 11 + h; y++) for (let x = 26; x < 38; x++) {
-      const i = w.index(x, y); w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA;
-      if (acid) { w.solk[i] = SOL.ACIDO; w.sol[i] = P.ACID_DOSE; }
-      w.touch(x, y);
-    }
-    w.ledger.gerada = w.totalWater();
-    return new Simulation(w, false);
-  };
-  const hanging = w => area(w, 1, 62, 11, 20, i => w.mat[i] === M.AGUA);
-  // Água: zero de aderência, cai inteira.
-  let w = box(); run(block(w, 2, false), 60);
-  assert.equal(hanging(w), 0);
-  // Ácido leve: fica grudado (espalhado pelo teto, sem perder massa).
-  w = box(); run(block(w, 3, true), 60);
-  assert.equal(hanging(w), 36);
-  assert.ok(area(w, 1, 62, 11, 11, i => w.mat[i] === M.AGUA) > 12, 'o ácido molha o teto');
-  // Ácido pesado: rompe; cai uma gota grande, a película fica e não sobra fio pendurado.
-  w = box(); run(block(w, 9, true), 90);
-  const left = hanging(w);
-  assert.ok(left >= 12 && left < 108 - 30, `sobrou ${left}`);
-  for (let x = 1; x < 63; x++) assert.ok(!(w.mat[w.index(x, 15)] === M.AGUA && w.mat[w.index(x, 14)] === M.AGUA && w.mat[w.index(x - 1, 15)] !== M.AGUA && w.mat[w.index(x + 1, 15)] !== M.AGUA), `fio em x=${x}`);
-  assert.equal(balance(w), 0);
-});
