@@ -665,7 +665,10 @@ minhoca) e pediu para testar no motor.
   vaza menos para o branco.
 - **Fundo**: a pintura serve para colorir os pixels, não para ser o fundo (repetida e nítida,
   atrapalha). O fundo passa a ser uma imagem do Marco em `assets/fundos/` (png ou jpg, qualquer
-  tamanho, escalada para cobrir a cena), escolhida por `?fundo=<nome>`. Sem ela, fica o anterior.
+  tamanho, escalada para cobrir a cena), escolhida por `?fundo=<nome>` ou pelo seletor **Imagem** na barra (troca na hora, sem reiniciar).
+  São as cinco de `deep-roots-arteackgrounds` copiadas como `escuro1` a `escuro5`
+  (`escuro1`, a mais escura, é o padrão, pela opinião dele); `?fundo=pintura` volta ao fundo
+  derivado antigo.
 
 ## Em aberto
 
