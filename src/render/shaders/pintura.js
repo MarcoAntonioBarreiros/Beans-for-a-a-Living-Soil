@@ -78,7 +78,8 @@ void main(){
       bool rim=material(p+ivec2(1,0))==${M.AGUA}||material(p-ivec2(1,0))==${M.AGUA}||material(p+ivec2(0,1))==${M.AGUA}||material(p-ivec2(0,1))==${M.AGUA};
       vec3 c=mix(vec3(.30,.56,.60),vec3(.80,.93,.92),.45);
       if(rim)c=mix(c,vec3(.93,.99,.98),.55);
-      color=vec4(c,1.);emission=vec4(.03,.05,.05,1.);return;
+      float gl=texelFetch(uExtra,p,0).r;
+      color=vec4(c+gl*.3,1.);emission=vec4(vec3(.03,.05,.05)+gl*.9,1.);return;
     }
     color=vec4(withGas(mix(behind(p,world),vec3(.62,.74,.76),.22),world),1.);return;
   }
@@ -108,8 +109,21 @@ void main(){
         if(material(p+ivec2(dx,dy))==${M.AGUA})depth=max(depth,texelFetch(uTint,p+ivec2(dx,dy),0).a*255.);
       float t=clamp(depth/40.,0.,1.);
       vec3 c=mix(behind(p,world),mix(vec3(.30,.56,.60),vec3(.07,.21,.33),t),mix(.55,.88,t));
+      // Soluto (M4): ácido lilás, ferro cor de ferrugem, P laranja-claro com brilho fraco (convenção
+      // de cores do plano v2, seção 8). Mistura pela quantidade dissolvida.
+      vec4 ex=texelFetch(uExtra,p,0);
+      int sk=int(ex.g*255.+.5);
+      if(m!=${M.AGUA})for(int dy=-1;dy<=1&&sk==0;dy++)for(int dx=-1;dx<=1&&sk==0;dx++){vec4 e=texelFetch(uExtra,p+ivec2(dx,dy),0);if(e.g>0.){ex=e;sk=int(e.g*255.+.5);}}
+      if(sk>0){
+        vec3 sc=sk==1?vec3(.80,.70,.94):sk==2?vec3(.52,.20,.07):vec3(1.,.80,.46);
+        float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
+        c=mix(c,sc,a);
+        if(sk==3)emission=vec4(sc*a*.22,1.);
+      }
       // Linha clara só na superfície livre (ar ou gás logo acima).
-      if(m==${M.AGUA}&&open(material(p-ivec2(0,1)))){c=mix(c,vec3(.74,.88,.86),.4);emission=vec4(.04,.06,.06,1.);}
+      if(m==${M.AGUA}&&open(material(p-ivec2(0,1)))){c=mix(c,vec3(.74,.88,.86),.4);emission=max(emission,vec4(.04,.06,.06,1.));}
+      float gl=texelFetch(uExtra,p,0).r;
+      if(gl>0.){c+=vec3(.9,.95,.8)*gl*.35;emission=max(emission,vec4(vec3(.9,.95,.8)*gl*.8,1.));}
       color=vec4(c,1.);return;
     }
     if(open(m)){color=vec4(withGas(behind(p,world),world),1.);return;}
@@ -151,5 +165,8 @@ void main(){
       if((open(up)||up==${M.AGUA}) && !open(l) && !open(r))base+=vec3(.07,.085,.085)*clamp(wet*4.,0.,1.);
     }
   }
+  // Brilho de reação no sólido (calcário que efervesce, por exemplo).
+  float gl=texelFetch(uExtra,p,0).r;
+  if(gl>0.){base+=gl*.3;emission=vec4(base*gl*.6,1.);}
   color=vec4(base,1.);
 }`;

@@ -511,6 +511,62 @@ minhoca) e pediu para testar no motor.
 - Testes novos (`tests/particulas.test.js`): conservação de grãos e do livro-caixa com explosões,
   cápsulas e chuva; assentamento em tempo limitado; determinismo com o lançador; nada atravessa
   parede de uma célula; microcolônia.
+- Custo medido em Node (cena de 640 × 384): voo puro de 5 mil partículas 0,7 ms por tique (máx.
+  1,7); de 20 mil, 1,9 ms (máx. 4,8). Com 5 mil e 20 mil partículas de gás pousando e passando
+  para o ar simulado, 3,8 ms e 6,0 ms. A medição no navegador (Intel Arc e RTX 4070) é do M6.
+
+## 2026-12-06 — M3 aprovado por antecipação; segue o M4
+
+- No pedido desta sessão, o Marco deixou o M3 **aprovado de antemão** ("se estiver ok siga para o
+  M4"), sem a parada prevista no `docs/cena-teste-m3.md`. Conferido por capturas e vídeos (cápsula
+  d'água, explosão, chuva) e pelos testes, o M4 foi feito na mesma sessão, com o escopo em
+  `docs/cena-teste-m4.md`. Ele testa os dois marcos juntos.
+
+## 2026-12-06 — M4: reações
+
+- **Tabela de reações** em `src/sim/reacoes.js` (`REACOES`): cada entrada diz o material que se
+  transforma (B, com `mats` e a condição), o vizinho que causa (A), a taxa (chance 1/N por tique e
+  par, por hash), o que sai e a energia liberada. O motor só percorre a tabela, nos blocos
+  acordados; enquanto a causa está presente, o bloco não dorme. Impactos de partículas passam pela
+  mesma tabela (`impacto`). Taxas e quantidades em `params.js`.
+- **Solutos** (camadas novas `sol` e `solk`, que viajam com a célula como a cor): na água, o que
+  está dissolvido (ácido, ferro, fósforo) e quanto; no óxido e no superfosfato, o estoque que falta
+  dissolver; no gás, a pressão. Uma célula leva um soluto só. O soluto se difunde na água (só para
+  vizinho com o mesmo soluto ou nenhum) e acompanha a água que infiltra no solo; o que não couber
+  fica onde estava. Ferro e fósforo se conservam; o **ácido é reagente e se gasta**.
+- **Ácido** é água com soluto ácido (não é material novo): usa toda a máquina de fluidos.
+- **Material novo: óxido de ferro** (`M.OXIDO`, id 15). Cores de paleta padrão para calcário, óxido
+  e superfosfato (a pintura não os tem).
+- **Livro-caixa do gás** (`gasLedger`): o gás criado por reação (ar preso da desagregação, CO₂) e o
+  que passa para o ar simulado. Gás na grade + gás nas partículas + escapado − criado é constante.
+- As seis reações:
+  - **desagregação**: agregado seco (menos de 1/4 da capacidade) e sem EPS, tocado por água que
+    chega em movimento ou por gota rápida, estoura num raio de 2 em grãos lançados para longe da
+    água, com uma bolha de ar a cada 3 grãos. Com EPS, aguenta;
+  - **selamento**: gota que cai rápido sobre solo mineral exposto o torna crosta (compactado, mais
+    escuro, ancorado), que quase não infiltra: a água empoça. Palhada (matéria orgânica) cobre;
+  - **ácido + calcário** (reação de teste): o calcário vira bolha de CO₂, gasta ácido e brilha no
+    ponto de contato;
+  - **ácido + óxido de ferro**: o ácido da célula vira ferro dissolvido tirado do estoque do óxido
+    (até 60 por reação); o óxido some quando o estoque acaba. A água fica cor de ferrugem;
+  - **água + superfosfato**: o grânulo passa P para a água vizinha (24 por reação) até acabar,
+    célula a célula: pluma laranja-clara com brilho fraco;
+  - **gás sob pressão + abertura**: o bolsão inteiro descomprime; as células viram partículas de
+    gás lançadas pela abertura (jato); com 300 células ou mais, explosão física na abertura.
+- **Emissão**: camada `glow` (fica no lugar da reação, apaga em `GLOW_TICKS`) e partículas
+  emissivas, pelo bloom que já existe. A luz que ilumina as paredes é o M5.
+- **Cores** pela convenção do plano v2 (seção 8): ferro ferrugem escura, P laranja-claro. O ácido
+  não tem cor no plano: ficou **lilás claro**, provisório (o azul é da água; verde-limão é do N).
+- **Lançador**: cargas novas de ácido (leque de gotas ácidas) e faísca química (partículas
+  emissivas de vida curta, que quicam e somem; não são matéria).
+- **Bancadas novas** em `ensaios.js` (6 a 10), cada uma com a causa separada do efeito:
+  reservatórios sobre dois torrões secos (sem e com EPS); copos de calcário e de óxido; grânulo
+  de superfosfato sob reservatório; dois bolsões de gás comprimido (pequeno e grande) sob câmara
+  de ar; dois canteiros a céu aberto (descoberto e com palhada).
+- O teste de conservação do M3 passou a contar a crosta (compactado) como grão de solo: o
+  selamento transforma o agregado, não some com ele.
+- Testes novos (`tests/reacoes.test.js`): nada reage em repouso; cada reação acontece com a causa
+  e não sem ela; ferro, fósforo e gás conservados; faísca não deixa matéria.
 
 ## Em aberto
 

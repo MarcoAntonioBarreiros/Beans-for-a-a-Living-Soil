@@ -63,8 +63,12 @@ export function paintedScene(width, height, material, cor, legend) {
   // Materiais que a pintura pode não ter, mas as ferramentas e as bancadas de ensaio criam.
   palette[M.ARGILA] ??= Uint8Array.of(150, 108, 76, 138, 98, 70, 162, 120, 86, 126, 90, 66);
   palette[M.GAS] ??= Uint8Array.of(176, 206, 210, 160, 192, 198, 190, 216, 218);
+  palette[M.CALCARIO] ??= Uint8Array.of(214, 208, 192, 198, 192, 178, 226, 222, 208, 188, 184, 170);
+  palette[M.OXIDO] ??= Uint8Array.of(150, 52, 26, 132, 44, 22, 168, 66, 32, 118, 40, 20);
+  palette[M.SUPERFOSFATO] ??= Uint8Array.of(196, 184, 176, 182, 170, 164, 208, 198, 188);
   palette[M.MUCILAGEM] ??= Uint8Array.of(196, 200, 120, 180, 190, 110, 210, 214, 140, 188, 196, 128);
-  return { width, height, mat, wat, rgb, anchor, palette };
+  // EPS e solutos (M4): a pintura não os tem; as bancadas de ensaio os gravam.
+  return { width, height, mat, wat, rgb, anchor, palette, eps: new Uint8Array(size), sol: new Uint8Array(size), solk: new Uint8Array(size) };
 }
 
 // Opções do mundo para a cena: uma página só, do tamanho da pintura (múltiplo de 32).
@@ -79,6 +83,7 @@ export function paintedOptions(scene) {
         if (world) {
           world.cr[offset] = scene.rgb[i * 3]; world.cg[offset] = scene.rgb[i * 3 + 1]; world.cb[offset] = scene.rgb[i * 3 + 2];
           world.anchor[offset] = scene.anchor[i];
+          if (scene.sol) { world.sol[offset] = scene.sol[i]; world.solk[offset] = scene.solk[i]; world.bio.definirEps(offset, scene.eps[i]); }
         }
       }
       return total;

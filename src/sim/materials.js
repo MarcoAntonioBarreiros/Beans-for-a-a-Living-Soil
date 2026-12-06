@@ -45,6 +45,8 @@ export class Physics {
     t = w.anchor[i]; w.anchor[i] = w.anchor[j]; w.anchor[j] = t;
     t = w.vx[i]; w.vx[i] = w.vx[j]; w.vx[j] = t;
     t = w.vy[i]; w.vy[i] = w.vy[j]; w.vy[j] = t;
+    t = w.sol[i]; w.sol[i] = w.sol[j]; w.sol[j] = t;
+    t = w.solk[i]; w.solk[i] = w.solk[j]; w.solk[j] = t;
     // Grão que se mexe perturba os vizinhos pintados: o desabamento se propaga. A água que escorre
     // só solta a água vizinha (o filme drena), sem desestabilizar o solo.
     if (w.palette) { const only = fluid(m); release(w, x, y, 1, only); release(w, nx, ny, 1, only); }

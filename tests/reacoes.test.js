@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { World } from '../src/sim/world.js';
+import { Simulation } from '../src/sim/step.js';
+import { M, P, SOL } from '../src/sim/params.js';
+import { balance } from '../src/sim/water.js';
+import { readLegend, paintedScene, paintedOptions } from '../src/sim/pintura.js';
+import { stampTrials, BANCADAS } from '../src/sim/ensaios.js';
+import { CARGA } from '../src/sim/particles.js';
+
+// Cena pintada sintética (só agregado) com as bancadas, como nos testes do M2.
+function trials() {
+  const legend = readLegend(JSON.parse(readFileSync(new URL('../assets/cenas/legenda.json', import.meta.url), 'utf8')));
+  const W = 640, H = 384, agg = legend.find(e => e.key === 'AGREGADO').rgb;
+  const material = new Uint8ClampedArray(W * H * 4), cor = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) { material.set([...agg, 255], i * 4); cor.set([120, 80, 50, 255], i * 4); }
+  const w = new World(1, paintedOptions(stampTrials(paintedScene(W, H, material, cor, legend))));
+  return { w, sim: new Simulation(w, false) };
+}
+const run = (sim, n, check) => { for (let t = 0; t < n; t++) { sim.step(); check?.(); } };
+const dig = (sim, x, y, raio) => sim.actions.enqueue({ tique: sim.world.tick + 1, ferramenta: 'CAVAR', x, y, raio });
+const shoot = (sim, x, y, vx, vy, carga) => sim.actions.enqueue({ tique: sim.world.tick + 1, ferramenta: 'LANCAR', x, y, raio: 0, vx, vy, carga });
+const area = (w, x0, x1, y0, y1, test) => { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) n += test(w.index(x, y)); return n; };
+// Soluto de um tipo: dissolvido na água (e o resíduo em qualquer célula), mais o das partículas.
+function dissolved(w, kind) {
+  let n = 0;
+  for (let i = 0; i < w.mat.length; i++) if (w.solk[i] === kind) n += w.sol[i];
+  for (let k = 0; k < w.parts.n; k++) if (w.parts.solk[k] === kind) n += w.parts.sol[k];
+  return n;
+}
+const stock = (w, m) => { let n = 0; for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === m) n += w.sol[i]; return n; };
+const gasNow = w => { let n = 0; for (const m of w.mat) n += m === M.GAS; for (let k = 0; k < w.parts.n; k++) n += w.parts.mat[k] === M.GAS; return n; };
+
+test('M4 — em repouso, nenhuma reação acontece', () => {
+  const { w, sim } = trials();
+  run(sim, 200);
+  for (const [nome, n] of Object.entries(sim.reactions.counts)) assert.equal(n, 0, nome);
+});
+
+test('M4 — desagregação: a água que cai estoura o torrão seco sem EPS; o com EPS aguenta', () => {
+  const { w, sim } = trials(), d = BANCADAS.desagregacao;
+  const [[l0, l1], [r0, r1]] = d.celulas, clod = i => w.mat[i] === M.AGREGADO;
+  const left = area(w, l0, l1, d.tampao + 1, d.y1, clod), right = area(w, r0, r1, d.tampao + 1, d.y1, clod);
+  dig(sim, (l0 + l1) >> 1, d.tampao, 3); dig(sim, (r0 + r1) >> 1, d.tampao, 3);
+  const g0 = gasNow(w);
+  run(sim, 150, () => assert.equal(balance(w), 0));
+  const leftAfter = area(w, l0, l1, d.tampao + 1, d.y1, clod), rightAfter = area(w, r0, r1, d.tampao + 1, d.y1, clod);
+  assert.ok(sim.reactions.counts.desagregacao > 0, 'houve desagregação');
+  assert.ok(leftAfter < left * 0.8, `torrão sem EPS: ${left} → ${leftAfter}`);
+  assert.equal(rightAfter, right, 'torrão com EPS intacto');
+  // O ar preso saiu em bolhas, registradas no livro-caixa do gás.
+  assert.ok(w.gasLedger.criado > 0);
+  assert.equal(gasNow(w) + w.gasLedger.escapou - w.gasLedger.criado, g0, 'gás conservado');
+});
+
+test('M4 — selamento: a chuva forma crosta no canteiro descoberto, não no coberto', () => {
+  const { w, sim } = trials(), s = BANCADAS.selamento;
+  const crust = (x0, x1) => area(w, x0, x1, s.borda, s.solo[1], i => w.mat[i] === M.COMPACTADO);
+  run(sim, 60);
+  assert.equal(crust(s.x0, s.x1), 0, 'sem chuva, sem crosta');
+  sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'CHUVA', x: 0, y: 0, raio: P.RAIN_MAX });
+  run(sim, 400, () => assert.equal(balance(w), 0));
+  assert.ok(crust(s.x0, s.meio - 2) > 25, `crosta no descoberto: ${crust(s.x0, s.meio - 2)}`);
+  assert.equal(crust(s.meio + 2, s.x1), 0, 'a palhada protege');
+});
+
+test('M4 — ácido + calcário: efervescência; água comum não reage', () => {
+  for (const carga of [CARGA.AGUA, CARGA.ACIDO]) {
+    const { w, sim } = trials(), a = BANCADAS.acido, [x0, x1] = a.calcario;
+    const calc = () => area(w, x0, x1, a.y0, a.y1, i => w.mat[i] === M.CALCARIO);
+    const before = calc(), g0 = gasNow(w);
+    shoot(sim, (x0 + x1) >> 1, a.y0 + 6, 0, 600, carga);
+    run(sim, 300);
+    if (carga === CARGA.AGUA) { assert.equal(calc(), before); assert.equal(sim.reactions.counts.efervescencia, 0); continue; }
+    assert.ok(calc() < before - 10, `calcário: ${before} → ${calc()}`);
+    assert.equal(gasNow(w) + w.gasLedger.escapou - w.gasLedger.criado, g0, 'CO₂ é matéria contada');
+  }
+});
+
+test('M4 — ácido + óxido de ferro: o ferro passa para a água e se conserva; água comum não', () => {
+  for (const carga of [CARGA.AGUA, CARGA.ACIDO]) {
+    const { w, sim } = trials(), a = BANCADAS.acido, [x0, x1] = a.oxido;
+    const total = stock(w, M.OXIDO) + dissolved(w, SOL.FERRO);
+    shoot(sim, (x0 + x1) >> 1, a.y0 + 6, 0, 600, carga);
+    run(sim, 300, () => assert.equal(stock(w, M.OXIDO) + dissolved(w, SOL.FERRO), total, 'ferro conservado'));
+    if (carga === CARGA.AGUA) assert.equal(dissolved(w, SOL.FERRO), 0);
+    else assert.ok(dissolved(w, SOL.FERRO) > 500, `ferro dissolvido: ${dissolved(w, SOL.FERRO)}`);
+  }
+});
+
+test('M4 — superfosfato: só dissolve quando a água chega, e o P se conserva', () => {
+  const { w, sim } = trials(), f = BANCADAS.fosfato;
+  const total = () => stock(w, M.SUPERFOSFATO) + dissolved(w, SOL.FOSFATO), t0 = total();
+  run(sim, 100);
+  assert.equal(dissolved(w, SOL.FOSFATO), 0, 'seco, não dissolve');
+  dig(sim, (f.x0 + f.x1) >> 1, f.tampao, 3);
+  run(sim, 400, () => assert.equal(total(), t0, 'P conservado'));
+  assert.ok(dissolved(w, SOL.FOSFATO) > 1000, `P dissolvido: ${dissolved(w, SOL.FOSFATO)}`);
+  // A pluma se espalha: várias células d'água com P.
+  let cells = 0;
+  for (let i = 0; i < w.mat.length; i++) cells += w.mat[i] === M.AGUA && w.solk[i] === SOL.FOSFATO;
+  assert.ok(cells > 30, `células com P: ${cells}`);
+});
+
+test('M4 — gás sob pressão: abrir o bolsão pequeno dá jato; o grande, explosão', () => {
+  const { w, sim } = trials(), g = BANCADAS.gas;
+  run(sim, 30);
+  assert.equal(w.parts.n, 0, 'fechado, nada sai');
+  const g0 = gasNow(w);
+  const [sx0, sx1, sy0] = g.pequeno;
+  dig(sim, (sx0 + sx1) >> 1, sy0 - 3, 2);
+  sim.step();
+  let fast = 0;
+  for (let k = 0; k < w.parts.n; k++) fast += w.parts.mat[k] === M.GAS && Math.abs(w.parts.vy[k]) + Math.abs(w.parts.vx[k]) > 1500;
+  assert.ok(fast > 30, `gás em jato: ${fast}`);
+  const [bx0, bx1, by0] = g.grande;
+  dig(sim, (bx0 + bx1) >> 1, by0 - 3, 2);
+  sim.step(); sim.step();
+  let clay = 0;
+  for (let k = 0; k < w.parts.n; k++) clay += w.parts.mat[k] === M.ARGILA;
+  assert.ok(clay > 20, `argila lançada pela explosão: ${clay}`);
+  run(sim, 300);
+  assert.equal(gasNow(w) + w.gasLedger.escapou - w.gasLedger.criado, g0, 'gás conservado');
+});
+
+test('M4 — faísca química: partículas emissivas que somem sem deixar matéria', () => {
+  const { w, sim } = trials(), c = BANCADAS.camara;
+  const before = w.mat.slice();
+  shoot(sim, (c.x0 + c.x1) >> 1, c.y0 + 10, 0, 800, CARGA.FAISCA);
+  run(sim, 24);
+  let sparks = 0;
+  for (let k = 0; k < w.parts.n; k++) sparks += w.parts.kind[k] === 2 && w.parts.glow[k] > 0;
+  assert.ok(sparks > 20);
+  run(sim, 120);
+  assert.equal(w.parts.n, 0);
+  assert.deepEqual(w.mat, before);
+});

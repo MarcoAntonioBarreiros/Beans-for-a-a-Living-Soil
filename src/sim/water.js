@@ -32,7 +32,7 @@ export function paint(w,tool,x,y) {
   w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : 0;
   w.vx[i]=w.vy[i]=0;
   w.ledger.adicionada+=w.wat[i];
-  w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0;
+  w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0; w.sol[i]=w.solk[i]=0;
   transform(w,x,y,m);
   // Mexer no solo pintado perturba o que está em volta.
   if (w.palette) release(w,x,y,P.PINTURA_PERTURBA);
@@ -50,7 +50,15 @@ function freeWater(w,x,y,i,nx,ny) {
   if (amount<=0) return;
   w.wat[i]-=amount; w.wat[j]+=amount;
   w.touch(x,y); w.touch(nx,ny);
-  if (!w.wat[i]) transform(w,x,y,M.AR);
+  if (!w.wat[i]) {
+    // A água que some no solo leva o soluto junto (o que não couber fica onde estava: conserva).
+    if (w.sol[i] && (!w.solk[j] || w.solk[j]===w.solk[i])) {
+      const t=Math.min(w.sol[i],255-w.sol[j]);
+      w.sol[j]+=t; w.sol[i]-=t; if(t) w.solk[j]=w.solk[i];
+      if(!w.sol[i]) w.solk[i]=0;
+    }
+    transform(w,x,y,M.AR);
+  }
 }
 
 function diffuse(w,x,y,i,j,vertical) {

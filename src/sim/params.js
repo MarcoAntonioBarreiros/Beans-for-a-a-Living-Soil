@@ -86,18 +86,37 @@ export const P = Object.freeze({
   SPARK_COUNT: 48, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
   // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
   RAIN_V: 1400, RAIN_DRIFT: 90,
+  // Reações (M4, reacoes.js). Taxa: chance 1/N por tique e par em contato. Desagregação: agregado
+  // seco é o que tem menos de SLAKE_DRY/256 da capacidade; estoura num raio de SLAKE_RADIUS, com
+  // SLAKE_KICK de impulso, e uma bolha de ar a cada SLAKE_AIR grãos. Selamento: gota a pelo menos
+  // SEAL_V. Solutos (camadas sol e solk): acidez da gota de ácido e quanto cada CO₂ gasta; estoque
+  // de ferro do óxido e de P do superfosfato por célula e quanto passa por reação; difusão do
+  // soluto na água (1/2^SOL_SPREAD da diferença por tique). Gás sob pressão: pressão do bolsão,
+  // tamanho a partir do qual explode, velocidade do jato e energia da explosão. Brilho das reações.
+  REA_SLAKE: 2, SLAKE_DRY: 64, SLAKE_RADIUS: 2, SLAKE_KICK: 700, SLAKE_AIR: 3,
+  REA_SEAL: 1, SEAL_V: 1500,
+  ACID_DOSE: 200, REA_ACID_CA: 6, ACID_COST_CA: 40,
+  REA_ACID_FE: 8, FE_STOCK: 240, FE_STEP: 60,
+  REA_P: 6, P_STOCK: 240, P_STEP: 24,
+  SOL_SPREAD: 2,
+  GAS_PRESSURE: 200, GAS_BLAST_MIN: 300, GAS_JET_V: 2600, GAS_BLAST_ENERGY: 170,
+  GLOW_TICKS: 18,
 });
+
+// Solutos na água (camada solk): 0 = nenhum. No óxido e no superfosfato, `sol` é o estoque que
+// falta dissolver; no gás, a pressão.
+export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3 });
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
 export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90);
 
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
-  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0);
+  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0);

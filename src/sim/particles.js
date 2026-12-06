@@ -319,7 +319,6 @@ export class Particles {
     }
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);
-    this.reactions?.blast?.(w, x0, y0, radius);
   }
   // Um leque de partículas a partir de (cx, cy), em torno da normal (nx, ny) da superfície
   // atingida. `make(k, h)` completa cada uma. Só inteiros: direção = normal + tangente × t.
@@ -400,7 +399,7 @@ export class Particles {
   }
   // Para o desenho: cor de cada partícula (a gota no ar é clara, como no shader).
   color(k) {
-    if (this.mat[k] === M.AGUA && !this.solk[k]) return DROP;
+    if (this.mat[k] === M.AGUA && this.solk[k] !== 1) return DROP;
     return [this.cr[k], this.cg[k], this.cb[k]];
   }
 }

@@ -17,11 +17,13 @@ function tank(W = 128, H = 128) {
 const put = (w, x, y, m) => { const i = w.index(x, y); w.mat[i] = m; w.wat[i] = m === M.AGUA ? P.W_AGUA : m === M.AGREGADO ? 60 : 0; w.touch(x, y); };
 const fill = (w, x0, y0, x1, y1, m) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(w, x, y, m); };
 const start = w => { w.ledger.gerada = w.totalWater(); return new Simulation(w, false); };
-// Grãos de solo (agregado e areia são o mesmo grão, colado ou solto), na grade e no ar.
+// Grãos de solo (agregado e areia são o mesmo grão, colado ou solto; a crosta do selamento, M4,
+// é o mesmo grão compactado), na grade e no ar.
+const soil = m => m === M.AREIA || m === M.AGREGADO || m === M.COMPACTADO;
 function grains(w) {
   let n = 0;
-  for (const m of w.mat) n += m === M.AREIA || m === M.AGREGADO;
-  for (let k = 0; k < w.parts.n; k++) n += w.parts.mat[k] === M.AREIA || w.parts.mat[k] === M.AGREGADO;
+  for (const m of w.mat) n += soil(m);
+  for (let k = 0; k < w.parts.n; k++) n += soil(w.parts.mat[k]);
   return n;
 }
 const count = (w, m) => { let n = 0; for (const v of w.mat) n += v === m; for (let k = 0; k < w.parts.n; k++) n += w.parts.mat[k] === m; return n; };

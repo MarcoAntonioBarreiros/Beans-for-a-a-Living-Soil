@@ -141,6 +141,11 @@ export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202});
 // curto de 1 a 2 pixels para trás, só sobre o ar. `extra` (RGBA por célula): R = emissão
 // (faíscas, reações); G e B ficam para os solutos (M4). Só leitura.
 export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
+  // Camada extra das células: brilho das reações, soluto e quanto.
+  if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
+    let i=w.index(x0,y);
+    for(let x=x0;x<x0+width;x++,i++,p+=4){extra[p]=w.glow[i];extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;}
+  }
   const parts=w.parts;
   if(!parts) return;
   const put=(x,y,code,c,glow,fade)=>{
@@ -151,7 +156,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     if(code===DRAW.TRAIL && m===DRAW.PART) return;
     data[p]=code;
     tints[p]=(c[0]*fade)>>8;tints[p+1]=(c[1]*fade)>>8;tints[p+2]=(c[2]*fade)>>8;
-    if(extra) extra[p]=Math.max(extra[p],(glow*fade)>>8);
+    if(extra){extra[p]=Math.max(extra[p],(glow*fade)>>8);extra[p+1]=extra[p+2]=0;}
   };
   for(let k=0;k<parts.n;k++){
     const x=parts.x[k]>>8, y=parts.y[k]>>8, c=parts.color(k), glow=parts.glow[k];

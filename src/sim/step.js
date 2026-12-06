@@ -9,6 +9,7 @@ import { Worms } from './worm.js';
 import { Fungus } from './fungus.js';
 import { Fluids } from './fluid.js';
 import { Particles } from './particles.js';
+import { Reactions } from './reacoes.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -25,6 +26,8 @@ export class Simulation {
     this.fluids = world.fluid ? new Fluids(world) : null;
     // Partículas livres (M3), também só com os fluidos: respingo, explosão, chuva em gotas, lançador.
     this.particles = world.fluid ? (world.parts = new Particles(world)) : null;
+    // Reações (M4), pela tabela de reacoes.js.
+    this.reactions = this.particles ? new Reactions(world, this.particles) : null;
     // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
     // CHUVA chega uma vez por ação, com a intensidade no raio.
     this.paint = (w,tool,x,y,raio,action) => tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
@@ -40,6 +43,7 @@ export class Simulation {
     this.physics.run(w);
     this.fluids?.run(w);
     this.particles?.run(w);
+    this.reactions?.run(w);
     this.water.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);

@@ -44,6 +44,14 @@ export class World {
     // Velocidade do fluido, em 1/8 de célula por subpasso (y positivo para baixo). Viaja com a célula.
     this.vx = new Int8Array(size);
     this.vy = new Int8Array(size);
+    // Solutos (M4): na água, o que está dissolvido (solk) e quanto (sol); no óxido e no
+    // superfosfato, o estoque; no gás, a pressão. Viajam com a célula.
+    this.sol = new Uint8Array(size);
+    this.solk = new Uint8Array(size);
+    // Brilho das reações (emissão por alguns tiques, no lugar da reação). Só o render lê.
+    this.glow = new Uint8Array(size);
+    // Livro-caixa do gás: criado por reações e o que passou para o ar simulado.
+    this.gasLedger = { criado: 0, escapou: 0 };
     // Cores de cada material tiradas da pintura, para as células criadas depois (ver pintura.js).
     this.palette = options.palette ?? null;
     this.bio = new Biology(size);
@@ -75,12 +83,12 @@ export class World {
     const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
     this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
       wat, bio, cr: this.cr.slice(offset, end), cg: this.cg.slice(offset, end), cb: this.cb.slice(offset, end), anchor: this.anchor.slice(offset, end),
-      vx: this.vx.slice(offset, end), vy: this.vy.slice(offset, end),
+      vx: this.vx.slice(offset, end), vy: this.vy.slice(offset, end), sol: this.sol.slice(offset, end), solk: this.solk.slice(offset, end),
       tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
   }
   descongelar(page, offset) {
     const data = this.cold.get(page);
-    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor', 'vx', 'vy']) this[key].set(data[key], offset);
+    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor', 'vx', 'vy', 'sol', 'solk']) this[key].set(data[key], offset);
     this.bio.restore(offset, data.bio);
     this.cold.delete(page);
   }
@@ -102,7 +110,7 @@ export class World {
     else this.dormantWater += sum(this.wat.subarray(outgoing, outgoing + n));
     const target = down ? 0 : n, start = down ? n : 0, end = down ? size : size - n;
     const blank = down ? size - n : 0;
-    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor, this.vx, this.vy]) {
+    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor, this.vx, this.vy, this.sol, this.solk, this.glow]) {
       layer.copyWithin(target, start, end);
       layer.fill(0, blank, blank + n);
     }

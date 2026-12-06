@@ -6,7 +6,7 @@ export function teste(renderer,seed,sim,charge) {
   if(charge){
     const label=document.createElement('label'), select=document.createElement('select');
     label.textContent='Carga ';
-    for(const [value,text] of [[1,"Cápsula d'água"],[2,'Ar comprimido']]){
+    for(const [value,text] of [[1,"Cápsula d'água"],[2,'Ar comprimido'],[3,'Ácido'],[4,'Faísca química']]){
       const o=document.createElement('option');o.value=value;o.textContent=text;select.append(o);
     }
     select.onchange=()=>{charge.value=Number(select.value);};

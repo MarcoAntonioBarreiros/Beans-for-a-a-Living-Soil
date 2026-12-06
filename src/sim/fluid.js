@@ -81,7 +81,7 @@ export class Fluids {
   swap(w, i, j) {
     let t = w.mat[i]; w.mat[i] = w.mat[j]; w.mat[j] = t;
     if (w.mat[i] === M.AR || w.mat[j] === M.AR) w.poreVersion++;
-    for (const layer of [w.wat, w.cr, w.cg, w.cb, w.anchor, w.vx, w.vy, w.flags]) { t = layer[i]; layer[i] = layer[j]; layer[j] = t; }
+    for (const layer of [w.wat, w.cr, w.cg, w.cb, w.anchor, w.vx, w.vy, w.flags, w.sol, w.solk]) { t = layer[i]; layer[i] = layer[j]; layer[j] = t; }
     w.bio.swap(i, j);
     this.stamp[i] = this.stamp[j] = this.counter;
     const xi = i % w.width, yi = w.top + Math.floor(i / w.width), xj = j % w.width, yj = w.top + Math.floor(j / w.width);
@@ -282,8 +282,9 @@ export class Fluids {
     w.quiet[w.chunkAt(x, y)] = 0;
     const period = !wet ? P.GAS_RELEASE : up ? P.GAS_ESCAPE : P.GAS_ESCAPE * 4;
     if (hash(w.seed, this.sub, (y - w.top) * width + x, 53) % period) return false;
-    w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = 0;
     this.air.deposit(w, x, y);
+    w.gasLedger.escapou++;
     w.poreVersion++; w.touch(x, y);
     return true;
   }
