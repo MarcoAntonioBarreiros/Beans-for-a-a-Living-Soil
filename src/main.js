@@ -10,15 +10,54 @@ import { showcase } from './render/showcase.js';
 import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
+import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
+import { teste } from './ui/teste.js';
 
-function start() {
+// Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
+async function pixels(url) {
+  const response=await fetch(url);
+  if(!response.ok) throw Error('Não encontrei '+url);
+  const bitmap=await createImageBitmap(await response.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const canvas=new OffscreenCanvas(bitmap.width,bitmap.height), ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(bitmap,0,0);
+  return {width:bitmap.width,height:bitmap.height,data:ctx.getImageData(0,0,bitmap.width,bitmap.height).data};
+}
+// Recorta para W × H a partir do canto de cima à esquerda.
+function crop(image,W,H) {
+  if(image.width===W && image.height===H) return image.data;
+  const out=new Uint8ClampedArray(W*H*4);
+  for(let y=0;y<H;y++) out.set(image.data.subarray(y*image.width*4,(y*image.width+W)*4),y*W*4);
+  return out;
+}
+// ?cena=teste&pintura=<nome>: assets/cenas/<nome>/cor.png, material.png e fundo.png (opcional).
+async function loadPainting(name) {
+  if(!/^[\w-]+$/.test(name)) throw Error('Nome de pintura inválido: '+name);
+  const base='./assets/cenas/'+name+'/';
+  const [cor,material,legend]=await Promise.all([pixels(base+'cor.png'),pixels(base+'material.png'),fetch('./assets/cenas/legenda.json').then(r=>r.json())]);
+  if(cor.width!==material.width || cor.height!==material.height) throw Error('cor.png e material.png precisam ter o mesmo tamanho.');
+  const W=Math.floor(cor.width/32)*32, H=Math.floor(cor.height/32)*32;
+  const corData=crop(cor,W,H), matData=crop(material,W,H);
+  let fundo;
+  try { fundo=crop(await pixels(base+'fundo.png'),W,H); }
+  catch { const core=await import('../ferramentas/pintura-core.js'); fundo=core.deriveBackground(corData,W,H); }
+  return {scene:paintedScene(W,H,matData,corData,readLegend(legend)),cor:corData,fundo};
+}
+
+async function start() {
   const query=new URLSearchParams(location.search);
   const canvas=document.querySelector('#solo');
-  const w=new World(Number(query.get('seed')??1));
-  const renderer=new Renderer(canvas,w), view=new View(canvas,w,renderer.limit);
+  // ?cena=teste: a cena pintada (cor, material e fundo), uma tela só.
+  const testScene=query.get('cena')==='teste';
+  const seed=Number(query.get('seed')??1)|0;
+  const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2') : null;
+  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : new World(seed);
+  const renderer=new Renderer(canvas,w,testScene?{scene:{cor:painting.cor,fundo:painting.fundo}}:{}), view=new View(canvas,w,renderer.limit);
+  // ?zoom=N aproxima a câmera da cena de teste N vezes (arraste com o botão direito para mover).
+  const zoom=Math.max(1,Number(query.get('zoom')??1)|0);
+  if(testScene){view.tints=new Uint8Array(w.aw*w.ah*4);view.rows=zoom>1?Math.floor(w.ah/zoom):0;view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
   // A prova de arte não tem raiz: nada ali é simulado.
-  const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte');
+  const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte' && !testScene);
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(query.get('cena')==='eps') {
@@ -53,7 +92,9 @@ function start() {
     if(!panel){sim.step();return;}
     const start=performance.now();sim.step();panel.step(performance.now()-start);
   });
-  const input=controls(view,sim,clock,P);
+  const input=testScene ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia'},follow:false})
+    : controls(view,sim,clock,P);
+  const scale=testScene ? teste(renderer,seed) : null;
   if(bench || query.get('painel')==='1') panel=new Panel(sim,clock,view,renderer,input,bench);
   const bloom=document.querySelector('#bloom');
   bloom.onchange=()=>{renderer.bloom=bloom.checked;};
@@ -79,6 +120,7 @@ function start() {
     drawFungus(sprites,view,sim.fungus);
     for(const worm of sim.worms.list)drawWorm(sprites,view,worm,w.tick);
     if(arte)showcase(sprites,view,w.tick);
+    if(scale?.on){sprites.add('colembolo',0,w.width-110-view.x,6-view.y);sprites.add('nematoideJ2',0,w.width-70-view.x,10-view.y);}
     const prepared=panel?performance.now():0;
     renderer.draw(view);
     if(panel)panel.update(now,prepared-start,performance.now()-prepared);
@@ -86,5 +128,4 @@ function start() {
   }
   requestAnimationFrame(frame);
 }
-try { start(); }
-catch(error) { document.querySelector('#diagnostico').textContent=error.message; }
+start().catch(error=>{document.querySelector('#diagnostico').textContent=error.message;});

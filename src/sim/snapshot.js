@@ -4,8 +4,13 @@ import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
 
 // O destino pertence à vista. Nenhuma camada da simulação é escrita aqui.
-export function snapshot(w,root,x0,y0,width,height,data) {
+// `tints` (opcional): cor RGB de cada grão (a que viaja com ele) e, no alfa, a ancoragem.
+export function snapshot(w,root,x0,y0,width,height,data,tints=null) {
   let p=0;
+  if(tints) for(let y=y0,k=0;y<y0+height;y++){
+    let i=w.index(x0,y);
+    for(let x=x0;x<x0+width;x++,i++){tints[k++]=w.cr[i];tints[k++]=w.cg[i];tints[k++]=w.cb[i];tints[k++]=w.anchor[i]*255;}
+  }
   for(let y=y0;y<y0+height;y++){
     let i=w.index(x0,y);
     for(let x=x0;x<x0+width;x++,i++){

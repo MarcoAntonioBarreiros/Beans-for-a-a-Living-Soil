@@ -11,7 +11,7 @@ function digest(sim) {
   const w=sim.world, hash=createHash('sha256');
   for(let y=w.ay;y<w.ay+w.ah;y++) {
     const i=w.index(w.ax,y);
-    for(const layer of [w.mat,w.flags,w.wat]) hash.update(layer.subarray(i,i+w.aw));
+    for(const layer of [w.mat,w.flags,w.wat,w.cr,w.cg,w.cb,w.anchor]) hash.update(layer.subarray(i,i+w.aw));
     const bio=w.bio.freeze(i,i+w.aw);hash.update(bio.org);hash.update(bio.intensity);hash.update(bio.eps);
   }
   const root=sim.root;

@@ -1,10 +1,22 @@
 import { P, M, CAP, INTAKE, CONDUCT } from './params.js';
 import { hash } from './rng.js';
+import { release } from './materials.js';
 
 // Transformações biológicas e estruturais conservam toda a água local.
+// Quando o material muda de natureza, a célula ganha uma cor sorteada entre as que a pintura
+// usou para esse material; areia e agregado são o mesmo grão, colado ou solto, e guardam a cor.
 export function transform(w,x,y,m) {
-  const i=w.index(x,y);
-  if ((w.mat[i] === M.AR) !== (m === M.AR)) w.poreVersion++;
+  const i=w.index(x,y), old=w.mat[i];
+  if ((old === M.AR) !== (m === M.AR)) w.poreVersion++;
+  const same=(old===M.AREIA || old===M.AGREGADO) && (m===M.AREIA || m===M.AGREGADO);
+  if (!same) {
+    const colors=w.palette?.[m];
+    if (colors?.length) {
+      const k=3*(hash(w.seed,w.tick,(y-w.top)*w.width+x,40)%(colors.length/3));
+      w.cr[i]=colors[k]; w.cg[i]=colors[k+1]; w.cb[i]=colors[k+2];
+    } else w.cr[i]=w.cg[i]=w.cb[i]=0;
+    w.anchor[i]=0;
+  }
   w.mat[i]=m;
   w.touch(x,y);
 }
@@ -20,6 +32,8 @@ export function paint(w,tool,x,y) {
   w.ledger.adicionada+=w.wat[i];
   w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0;
   transform(w,x,y,m);
+  // Mexer no solo pintado perturba o que está em volta.
+  if (w.palette) release(w,x,y,P.PINTURA_PERTURBA);
 }
 
 export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adicionada
@@ -82,6 +96,8 @@ export class Water {
         let i=w.index(cx,y);
         for(let x=cx;x<cx+w.chunk;x++,i++) {
           if(w.mat[i]===M.AGUA) {
+            // Água pintada (filme, gota presa) fica parada até ser perturbada.
+            if(w.anchor[i]) continue;
             freeWater(w,x,y,i,x,y+1);
             freeWater(w,x,y,i,x-1,y);
             freeWater(w,x,y,i,x+1,y);
@@ -92,7 +108,7 @@ export class Water {
         }
       }
     }
-    if (w.ay>lastEvap) return;
+    if (w.ay>lastEvap || !w.evaporate) return;
     this.markAir(w);
     for(let y=w.ay;y<=Math.min(lastEvap,bottom-1);y++)
       for(let x=w.ax;x<right;x++) {

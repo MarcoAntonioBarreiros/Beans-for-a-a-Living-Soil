@@ -14,7 +14,7 @@ const vec3 horizonA[10]=vec3[10](
 const vec3 horizonB[10]=vec3[10](
  vec3(.32,.175,.12),vec3(.76,.51,.30),vec3(.68,.31,.185),vec3(.35,.245,.16),
  vec3(.19,.46,.55),vec3(.49,.405,.35),vec3(.56,.32,.22),vec3(.90,.75,.50),vec3(.58,.39,.25),vec3(.43,.27,.16));
-const float cap[10]=float[10](${Array.from(CAP,(v,i)=>(i===4?P.W_AGUA:Math.max(1,v))+'.0').join(',')});
+const float cap[10]=float[10](${Array.from(CAP.subarray(0,10),(v,i)=>(i===4?P.W_AGUA:Math.max(1,v))+'.0').join(',')});
 bool enabled(int bit){return (uEffects & bit)!=0;}
 float grain(ivec2 p){
   uint h=uint(p.x)*0x9e3779b1u ^ uint(p.y)*0x85ebca77u;

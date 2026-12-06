@@ -324,6 +324,47 @@ minhoca) e pediu para testar no motor.
   reações e luz. A cena testa os sete pilares antes de qualquer conteúdo de jogo; as ferramentas
   dela são de teste, não mecânica. Marcos M1 a M6 com paradas para o Marco ver.
 
+## 2026-12-06 — M1 revisto: cena pintada em três imagens
+
+- **O M1 por gerador de formas não foi aprovado** pelo Marco. A revisão
+  (`docs/cena-teste-m1-revisao.md`) substitui a seção 3.2 de `docs/cena-teste.md`: a cena de teste
+  passa a ser **pintada**, como as "pixel scenes" do Noita, em `assets/cenas/<nome>/`:
+  `cor.png` (a pintura, 1 pixel = 1 célula), `material.png` (cores chapadas de
+  `assets/cenas/legenda.json`) e `fundo.png` (opcional; sem ele, o fundo é derivado da pintura).
+  O gerador procedural saiu do código (`src/sim/cena.js`, `src/render/paleta.js`,
+  `src/render/fundo.js` e as texturas apagados). A primeira cena é a inspiração 2:
+  `?cena=teste&pintura=inspiracao2`.
+- **Cor por grão em RGB** (camadas `cr`, `cg`, `cb`), trocada junto com o grão em `move`. A célula
+  criada depois (água, areia da ferramenta) sorteia uma cor da paleta daquele material, extraída
+  da própria pintura (até 64 cores). Agregado que vira areia e areia que vira agregado mantêm a cor.
+- **Ancoragem** (camada `anchor`): o que foi pintado fica parado até ser perturbado. Soltam a
+  âncora: a ferramenta (raio `PINTURA_PERTURBA`), um grão que se mexe (raio 1, em cascata) e um
+  vizinho que pede apoio lateral (a falta de apoio corre pela face de baixo do torrão até onde ele
+  se segura). A água que escorre só solta a água vizinha, para não derrubar o solo.
+- **A água pintada também é ancorada** (filmes e gotas presos por capilaridade). Sem isso ela
+  escorria nos primeiros segundos, e o critério "nada se move em repouso" falhava. Ao ser
+  perturbada, escoa normalmente.
+- **Na cena pintada o torrão sem apoio se desfaz em areia solta** (`crumble`), com vão
+  `PINTURA_SPAN` = 8 (a regra de apoio continua valendo). Matéria orgânica pintada como coesa é
+  tratada como agregado (código `ORGANICA` da legenda, material `AGREGADO`).
+- **Umidade inicial uniforme**, em 75 % da capacidade de cada material (`PINTURA_UMIDO`): a
+  pintura é o solo úmido de referência. No desenho, mais seco clareia e perde cor; mais úmido
+  escurece e ganha um brilho leve na face de cima exposta. Sem pontos azuis.
+  A evaporação fica desligada na cena pintada (`evaporate: false`): é um volume fechado, sem
+  superfície com a atmosfera.
+- **Água livre desenhada como líquido**: cor contínua pela profundidade a partir da superfície,
+  linha clara na superfície e transparência sobre o fundo, sem ruído por célula. A simulação ainda
+  espalha a água alternando água e ar (é a física antiga, assunto do M2); o desenho junta as duas
+  pela fração de água na vizinhança 3 × 3, e a água misturada aos grãos aparece como grão molhado.
+  A água pintada parada é desenhada com a cor da pintura.
+- **Materiais novos, por enquanto estáticos**: `QUARTZO`, `GAS`, `CALCARIO`, `SUPERFOSFATO`.
+- **Ferramenta `ferramentas/pintura-para-mundo.html`** (núcleo em `ferramentas/pintura-core.js`):
+  reduz a imagem ao tamanho nativo, quantiza (16 a 48 cores), sugere o material por luminância e
+  matiz e exporta as três imagens. Água que encosta na borda de cima vira ar (na inspiração 2, o
+  céu azul-petróleo virava um lago suspenso).
+- `?zoom=N` aproxima a câmera da cena; sprites de escala (colêmbolo e nematoide J2 dos oficiais
+  da A2) copiados para `assets/sprites/escala/`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

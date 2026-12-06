@@ -1,6 +1,7 @@
 const tools = {CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',ORGANICA:'Orgânica',INOCULAR:'Inocular',FUNGO:'Fungo',MINHOCA:'Minhoca'};
 
-export function controls(view,sim,clock,params) {
+// options.tools: os pincéis mostrados (padrão: todos); options.follow: false esconde "Seguir raiz".
+export function controls(view,sim,clock,params,options={}) {
   const bar=document.querySelector('#ferramentas'), canvas=view.canvas;
   let tool='CAVAR', radius=params.BRUSH_RADIUS;
   function button(text, action, parent=bar) {
@@ -13,13 +14,13 @@ export function controls(view,sim,clock,params) {
     tool=id;
     for(const b of brushes.children) b.setAttribute('aria-pressed',String(b.dataset.tool===id));
   };
-  for(const [id,label] of Object.entries(tools)) {
+  for(const [id,label] of Object.entries(options.tools ?? tools)) {
     const b=button(label,()=>select(id),brushes);
     b.dataset.tool=id;
   }
   const camera=button('Câmera',()=>select('CAMERA'),brushes);
   camera.dataset.tool='CAMERA'; select(tool);
-  button('Seguir raiz',()=>{view.follow=true;view.position();select('CAVAR');});
+  if(options.follow!==false) button('Seguir raiz',()=>{view.follow=true;view.position();select('CAVAR');});
   const size=document.createElement('label');
   size.textContent='Raio ';
   const slider=document.createElement('input'), output=document.createElement('output');

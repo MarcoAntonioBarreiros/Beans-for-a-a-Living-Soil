@@ -54,7 +54,8 @@ export class Panel {
     let awake=0;
     for(let cy=w.ay;cy<w.ay+w.ah;cy+=w.chunk)
       for(let cx=w.ax;cx<w.ax+w.aw;cx+=w.chunk) awake+=Number(w.awake(w.chunkAt(cx,cy)));
-    const mb=(w.mat.length+w.cold.size*w.width*w.pageH)*5/1048576;
+    // Por célula: material, sinais, água, três da biologia e três da cor do grão.
+    const mb=(w.mat.length+w.cold.size*w.width*w.pageH)*9/1048576;
     this.summary.textContent=[
       fmt(m.frames*1000/m.time)+' fps   '+fmt(m.ticks*1000/m.time)+' Hz',
       'Sim. média / máx.  '+fmt(m.sim/(m.ticks||1))+' / '+fmt(m.max)+' ms',

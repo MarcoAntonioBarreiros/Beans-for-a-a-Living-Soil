@@ -16,6 +16,11 @@ export class World {
     this.chunk = options.chunk ?? P.CHUNK;
     this.generator = options.generator ?? generate;
     this.sleep = options.sleep ?? true;
+    // Regra de apoio do agregado: distância máxima, em células, até o apoio (cabe em 6 bits).
+    this.span = options.span ?? P.SUPPORT_SPAN;
+    // Na cena de teste o agregado que perde o apoio se solta como grão (AREIA) em vez de cair inteiro.
+    this.crumble = options.crumble ?? false;
+    this.evaporate = options.evaporate ?? true;
     this.tick = this.top = this.ax = this.ay = 0;
     this.fx = this.width >> 1;
     this.fy = P.SURFACE;
@@ -23,6 +28,14 @@ export class World {
     this.mat = new Uint8Array(size);
     this.flags = new Uint8Array(size);
     this.wat = new Uint8Array(size);
+    // Cor do grão (RGB), herdada da pintura e levada junto quando ele se move. Só o render lê.
+    this.cr = new Uint8Array(size);
+    this.cg = new Uint8Array(size);
+    this.cb = new Uint8Array(size);
+    // 1 = sólido pintado, parado até ser perturbado (não passa pela regra de apoio).
+    this.anchor = new Uint8Array(size);
+    // Cores de cada material tiradas da pintura, para as células criadas depois (ver pintura.js).
+    this.palette = options.palette ?? null;
     this.bio = new Biology(size);
     this.cols = this.width / this.chunk;
     this.quiet = new Uint8Array(this.cols * this.height / this.chunk);
@@ -51,17 +64,20 @@ export class World {
     const end = offset + this.pageH * this.width;
     const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
     this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
-      wat, bio, tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
+      wat, bio, cr: this.cr.slice(offset, end), cg: this.cg.slice(offset, end), cb: this.cb.slice(offset, end), anchor: this.anchor.slice(offset, end),
+      tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
   }
   descongelar(page, offset) {
     const data = this.cold.get(page);
-    for (const key of ['mat', 'wat', 'flags']) this[key].set(data[key], offset);
+    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor']) this[key].set(data[key], offset);
     this.bio.restore(offset, data.bio);
     this.cold.delete(page);
   }
   loadPage(page, offset) {
     if (this.cold.has(page)) return this.descongelar(page, offset);
-    const total = this.generator(this.seed, this.width, page * this.pageH, this.pageH, this.mat, this.wat, offset);
+    // O gerador pode escrever também a cor e a ancoragem (recebe o mundo como último argumento).
+    const y0 = page * this.pageH;
+    const total = this.generator(this.seed, this.width, y0, this.pageH, this.mat, this.wat, offset, this);
     if (page > this.lastGenerated) {
       this.ledger.gerada += total;
       this.lastGenerated = page;
@@ -75,7 +91,7 @@ export class World {
     else this.dormantWater += sum(this.wat.subarray(outgoing, outgoing + n));
     const target = down ? 0 : n, start = down ? n : 0, end = down ? size : size - n;
     const blank = down ? size - n : 0;
-    for (const layer of [this.mat, this.flags, this.wat]) {
+    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor]) {
       layer.copyWithin(target, start, end);
       layer.fill(0, blank, blank + n);
     }

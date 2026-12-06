@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pintura para mundo — Deep Roots</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:14px system-ui,sans-serif;color:#f0e9d7;background:#231d18}
+body{margin:0;padding:16px 20px 40px}
+h1{font-size:18px;margin:0 0 4px}
+p.ajuda{margin:0 0 14px;color:#c9bfa8;max-width:70em}
+.linha{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+label{display:flex;gap:6px;align-items:center}
+input[type=number]{width:5.5em}
+input,select,button{font:inherit;color:inherit;background:#1b1b17;border:1px solid #67604c;border-radius:5px;padding:4px 6px}
+button{cursor:pointer;background:#3a3a30;font-weight:600}
+button:hover{background:#49493e}
+button:disabled{opacity:.5;cursor:default}
+.mapas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.mapas figure{margin:0}
+.mapas figcaption{font-size:12px;color:#c9bfa8;margin-bottom:3px}
+canvas{width:100%;image-rendering:pixelated;background:#000;display:block}
+#paleta{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px}
+.cor{display:flex;align-items:center;gap:8px;padding:3px 0}
+.amostra{width:30px;height:22px;border-radius:3px;border:1px solid #0008;flex:none}
+.legenda{width:14px;height:14px;border-radius:2px;flex:none;border:1px solid #fff4}
+.cont{font:11px ui-monospace,Consolas,monospace;color:#a9a08b;width:5.5em;text-align:right}
+#estado{color:#e8c97a;min-height:1.3em}
+</style>
+</head>
+<body>
+<h1>Pintura para mundo</h1>
+<p class="ajuda">Carregue uma pintura. Ela é reduzida ao tamanho nativo (1 pixel = 1 célula) e quantizada.
+Escolha o material de cada cor (a primeira sugestão vem da luminância e do matiz) e exporte
+<b>cor.png</b>, <b>material.png</b> e <b>fundo.png</b> para <code>assets/cenas/&lt;nome&gt;/</code>.
+A cena abre em <code>?cena=teste&amp;pintura=&lt;nome&gt;</code>.</p>
+
+<div class="linha">
+  <label>Pintura <input type="file" id="arquivo" accept="image/*"></label>
+  <label>Fundo (opcional) <input type="file" id="arquivoFundo" accept="image/*"></label>
+</div>
+<div class="linha">
+  <label>Largura <input type="number" id="largura" value="640" min="64" step="32"></label>
+  <label>Altura <input type="number" id="altura" value="384" min="64" step="32"></label>
+  <label>Cores <input type="range" id="cores" min="16" max="48" value="32"> <span id="nCores">32</span></label>
+  <label><input type="checkbox" id="topo" checked> Água que encosta no topo vira ar (céu, névoa)</label>
+  <button id="processar" disabled>Processar</button>
+</div>
+<div id="estado"></div>
+
+<div class="mapas">
+  <figure><figcaption>Cor (cor.png)</figcaption><canvas id="telaCor"></canvas></figure>
+  <figure><figcaption>Material (material.png)</figcaption><canvas id="telaMaterial"></canvas></figure>
+</div>
+<div class="linha">
+  <button id="baixarCor" disabled>Baixar cor.png</button>
+  <button id="baixarMaterial" disabled>Baixar material.png</button>
+  <button id="baixarFundo" disabled>Baixar fundo.png</button>
+</div>
+<div id="paleta"></div>
+
+<script type="module">
+import { fitCover, quantize, suggest, render, deriveBackground, topWaterToAir } from './pintura-core.js';
+
+const $ = id => document.getElementById(id);
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const state = { source: null, back: null, q: null, assign: [], w: 0, h: 0, legend: [] };
+
+state.legend = (await (await fetch('../assets/cenas/legenda.json')).json()).materiais;
+const code = Object.fromEntries(state.legend.map(e => [e.chave, hex(e.cor)]));
+
+async function read(file) {
+  const bitmap = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  return { width: bitmap.width, height: bitmap.height, data: ctx.getImageData(0, 0, bitmap.width, bitmap.height).data };
+}
+const size = () => [Math.max(64, Math.round($('largura').value / 32) * 32), Math.max(64, Math.round($('altura').value / 32) * 32)];
+function paint(canvas, data, w, h) {
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0);
+}
+
+$('arquivo').onchange = async () => {
+  if (!$('arquivo').files[0]) return;
+  state.source = await read($('arquivo').files[0]);
+  $('processar').disabled = false;
+  $('estado').textContent = `Pintura de ${state.source.width} × ${state.source.height}. Clique em Processar.`;
+};
+$('arquivoFundo').onchange = async () => { state.back = $('arquivoFundo').files[0] ? await read($('arquivoFundo').files[0]) : null; };
+$('cores').oninput = () => { $('nCores').textContent = $('cores').value; };
+
+$('processar').onclick = () => {
+  const [w, h] = size();
+  $('largura').value = w; $('altura').value = h;
+  $('estado').textContent = 'Processando…';
+  setTimeout(() => {
+    const s = state.source;
+    state.w = w; state.h = h;
+    state.pic = fitCover(s.data, s.width, s.height, w, h);
+    state.q = quantize(state.pic, Number($('cores').value));
+    state.assign = state.q.palette.map(suggest);
+    state.cor = render(state.q.index, state.q.palette, w, h);
+    paint($('telaCor'), state.cor, w, h);
+    list(); update();
+    for (const b of ['baixarCor', 'baixarMaterial', 'baixarFundo']) $(b).disabled = false;
+    $('estado').textContent = `${w} × ${h} células, ${state.q.palette.length} cores.`;
+  }, 20);
+};
+
+// Uma linha por cor da paleta: amostra, número de pixels e o material.
+function list() {
+  const box = $('paleta'); box.replaceChildren();
+  state.q.palette.forEach((p, k) => {
+    const row = document.createElement('div'); row.className = 'cor';
+    const swatch = document.createElement('span'); swatch.className = 'amostra'; swatch.style.background = `rgb(${p})`;
+    const count = document.createElement('span'); count.className = 'cont'; count.textContent = state.q.count[k];
+    const mark = document.createElement('span'); mark.className = 'legenda';
+    const select = document.createElement('select');
+    for (const e of state.legend) select.add(new Option(e.nome, e.chave));
+    select.value = state.assign[k];
+    const show = () => { mark.style.background = `rgb(${code[select.value]})`; };
+    select.onchange = () => { state.assign[k] = select.value; show(); update(); };
+    show();
+    row.append(swatch, count, select, mark); box.append(row);
+  });
+}
+
+function update() {
+  let keys = Array.from(state.q.index, k => state.assign[k]);
+  if ($('topo').checked) keys = topWaterToAir(keys, state.w, state.h);
+  const out = new Uint8ClampedArray(state.w * state.h * 4);
+  keys.forEach((key, i) => { const c = code[key]; out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = 255; });
+  state.material = out;
+  paint($('telaMaterial'), out, state.w, state.h);
+}
+$('topo').onchange = () => { if (state.q) update(); };
+
+function download(data, name) {
+  const canvas = document.createElement('canvas');
+  paint(canvas, data, state.w, state.h);
+  canvas.toBlob(blob => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+}
+$('baixarCor').onclick = () => download(state.cor, 'cor.png');
+$('baixarMaterial').onclick = () => download(state.material, 'material.png');
+// Fundo: a segunda imagem, se houver; senão, a própria pintura mais escura, com menos contraste e desfocada.
+$('baixarFundo').onclick = () => {
+  const b = state.back;
+  download(b ? fitCover(b.data, b.width, b.height, state.w, state.h) : deriveBackground(state.pic, state.w, state.h), 'fundo.png');
+};
+</script>
+</body>
+</html>

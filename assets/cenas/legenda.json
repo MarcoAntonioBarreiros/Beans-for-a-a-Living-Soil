@@ -1,0 +1,16 @@
+{
+  "sobre": "Cores chapadas do material.png de cada cena. 'solta': o grão cai e escorrega; sem isso o sólido pintado fica parado até ser perturbado.",
+  "materiais": [
+    { "chave": "AR",          "nome": "poro / ar",        "cor": "#000000", "material": "AR" },
+    { "chave": "AGUA",        "nome": "água",             "cor": "#0000ff", "material": "AGUA" },
+    { "chave": "QUARTZO",     "nome": "quartzo",          "cor": "#ffffff", "material": "QUARTZO" },
+    { "chave": "AREIA_SOLTA", "nome": "areia solta",      "cor": "#ffff00", "material": "AREIA", "solta": true },
+    { "chave": "ARGILA",      "nome": "argila",           "cor": "#ff8000", "material": "ARGILA" },
+    { "chave": "AGREGADO",    "nome": "agregado",         "cor": "#800000", "material": "AGREGADO" },
+    { "chave": "ORGANICA",    "nome": "matéria orgânica", "cor": "#008000", "material": "AGREGADO" },
+    { "chave": "COPROLITO",   "nome": "coprólito",        "cor": "#804000", "material": "COPROLITO" },
+    { "chave": "RAIZ",        "nome": "raiz",             "cor": "#ff00ff", "material": "RAIZ" },
+    { "chave": "PEDRA",       "nome": "pedra",            "cor": "#808080", "material": "PEDRA" },
+    { "chave": "COMPACTADO",  "nome": "compactado",       "cor": "#008080", "material": "COMPACTADO" }
+  ]
+}

@@ -1,6 +1,7 @@
 import { vertex, compose } from './shaders/cells.js';
 import { surface,blur } from './shaders/light.js';
 import { Sprites } from './sprites.js';
+import { paintedSurface } from './shaders/pintura.js';
 
 function program(gl,fragment) {
   const id=gl.createProgram();
@@ -25,14 +26,17 @@ function texture(gl,width,height,filter=gl.NEAREST) {
 }
 
 export class Renderer {
-  constructor(canvas,w) {
+  // options.scene = {cor, fundo} (RGBA do tamanho da região ativa): com eles o render usa o shader
+  // da cena pintada.
+  constructor(canvas,w,options={}) {
     const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
     if(!gl) throw Error('Este navegador precisa de WebGL 2 para mostrar o solo. Confira a aceleração gráfica do navegador.');
     this.gl=gl;
     const dims=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
     this.limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dims[0],dims[1]);
     if(Math.max(w.aw,w.ah)>gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error('A textura da região ativa excede o limite desta GPU.');
-    this.cell=program(gl,surface); this.compose=program(gl,compose);
+    this.scene=!!options.scene;
+    this.cell=program(gl,this.scene?paintedSurface:surface); this.compose=program(gl,compose);
     this.blur=program(gl,blur);this.effects=127;this.bloom=true;this.specks=false;
     this.origin=gl.getUniformLocation(this.cell,'uOrigin');
     this.size=gl.getUniformLocation(this.cell,'uSize');
@@ -47,6 +51,7 @@ export class Renderer {
     this.uHeight=gl.getUniformLocation(this.compose,'uHeight');
     this.uScale=gl.getUniformLocation(this.compose,'uScale');
     this.state=texture(gl,w.aw,w.ah); this.color=texture(gl,w.aw,w.ah);
+    if(this.scene) this.setupScene(w,options.scene);
     this.emission=texture(gl,w.aw,w.ah);
     this.fbo=gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);
@@ -67,12 +72,34 @@ export class Renderer {
     this.vao=gl.createVertexArray();
     gl.bindVertexArray(this.vao);
   }
+  // Texturas da cena pintada: cor dos grãos (unidade 2), pintura original (3) e fundo (4).
+  setupScene(w,scene) {
+    const gl=this.gl, use=name=>gl.getUniformLocation(this.cell,name);
+    this.viaja=true;this.fundo=true;
+    this.tint=texture(gl,w.aw,w.ah);
+    this.paint=texture(gl,w.aw,w.ah);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.cor);
+    this.background=texture(gl,w.aw,w.ah);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.fundo);
+    gl.useProgram(this.cell);
+    gl.uniform1i(use('uTint'),2);gl.uniform1i(use('uPaint'),3);gl.uniform1i(use('uBg'),4);
+    gl.uniform2i(use('uBgSize'),w.aw,w.ah);
+    this.uViaja=use('uViaja');this.uFundo=use('uFundo');
+  }
   draw(v) {
     const gl=this.gl;
     gl.bindTexture(gl.TEXTURE_2D,this.state);
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,v.width,v.height,gl.RGBA,gl.UNSIGNED_BYTE,v.pixels);
+    if(this.scene){
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.tint);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,v.width,v.height,gl.RGBA,gl.UNSIGNED_BYTE,v.tints);
+      gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.paint);
+      gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);
     gl.viewport(0,0,v.width,v.height); gl.useProgram(this.cell);
+    if(this.scene){gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));}
     gl.uniform2i(this.origin,v.x,v.y);gl.uniform2i(this.size,v.width,v.height);
     gl.uniform1i(this.effectMask,this.effects);
     // Com os sprites carregados, as unidades substituem os pontos provisórios da colônia.

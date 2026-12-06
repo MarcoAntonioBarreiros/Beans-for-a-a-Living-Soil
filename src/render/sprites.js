@@ -13,6 +13,9 @@ const SHEETS = {
   miguelitoParado: ['miguelito/parado-sheet-16x32.png', 32, 16],
   miguelitoAndar: ['miguelito/andar-sheet-8x32.png', 32, 8],
   planta: ['cenario/planta-2-folhas-primarias.png', 26, 1],
+  // Escala da cena de teste (trilha A2): colêmbolo de ~1 mm e nematoide J2, parados.
+  colembolo: ['escala/colembolo-reto.png', 28, 1],
+  nematoideJ2: ['escala/nematoide-j2-reto.png', 56, 1],
 };
 const MAX = 16384, ATLAS = 512, STRIDE = 12;
 

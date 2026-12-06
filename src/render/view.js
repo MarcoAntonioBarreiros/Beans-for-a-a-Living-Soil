@@ -9,6 +9,9 @@ export class View {
     // enquanto a câmera não segue a raiz nem foi arrastada.
     this.center=null;
     this.pixels=new Uint8Array(w.aw*w.ah*4);
+    // Cor dos grãos (só na cena de teste) e quantas linhas a janela mostra no mínimo: 0 = a cena
+    // inteira cabe na tela, com a maior escala inteira que ainda a cobre.
+    this.tints=null;this.rows=190;
     // Unidades de população visíveis: 6 valores por unidade (ver `units`).
     this.units=new Int16Array(4096*6);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
     // Bastonetes do biofilme: 4 valores por bastonete (ver `glyphs`). `unitMode` liga as unidades.
@@ -26,11 +29,12 @@ export class View {
       canvas.height=Math.max(1,Math.min(limit,ph));
       canvas.style.width=canvas.width/dpr+'px';
       canvas.style.height=canvas.height/dpr+'px';
-      this.scale=Math.max(1,Math.floor(canvas.height/190),Math.ceil(canvas.width/w.aw),Math.ceil(canvas.height/w.ah));
+      this.scale=Math.max(1,this.rows?Math.floor(canvas.height/this.rows):1,Math.ceil(canvas.width/w.aw),Math.ceil(canvas.height/w.ah));
       this.width=Math.ceil(canvas.width/this.scale); this.height=Math.ceil(canvas.height/this.scale);
       this.position();
     };
     resize();
+    this.resize=resize;
     this.observer=new ResizeObserver(entries=>resize(entries[0]));
     try { this.observer.observe(host,{box:'device-pixel-content-box'}); }
     catch { this.observer.observe(host); }
@@ -50,7 +54,7 @@ export class View {
   }
   snapshot(root) {
     this.position();
-    snapshot(this.world,root,this.x,this.y,this.width,this.height,this.pixels);
+    snapshot(this.world,root,this.x,this.y,this.width,this.height,this.pixels,this.tints);
     if(this.unitMode) this.unitCount=units(this.world,root,this.x,this.y,this.width,this.height,this.units,this.unitW,this.unitH);
     else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);
   }
