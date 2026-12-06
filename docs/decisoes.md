@@ -1142,6 +1142,78 @@ Depois do teste do G3, o Marco aprovou o motor de crescimento e pediu esta revis
 - Pendente para o G4: escala das galerias (minhoca adulta ou enquitreídeos/minhocas jovens).
   Arte nova no Retro Diffusion, se precisar, em outra conversa.
 
+## 2026-12-06 — G3c: o recife vira jardim misturado
+
+O Marco achou o G3b "péssimo": repetitivo, sem variação, o amorfo rosa sem textura nem estrutura.
+Pediu uma florestinha, um jardinzinho denso. A falta era de imaginação e de estrutura, não de
+densidade. Depois acrescentou que a densidade também varia: há regiões de jardim e regiões mais
+desérticas.
+
+- **Estratos na escala do colêmbolo (~30 px)**: árvores de 25 a 45 células (sinêmio, Stemonitis,
+  Cladonia), no máximo ARVORES_TELA (3) por tela; arbustos de 10 a 20 (Aspergillus, pirâmide de
+  Trichoderma, musgo alto, actinomiceto, sinêmio e Stemonitis jovens); flores de 5 a 10 (taças de
+  líquen, esporângios, Pilobolus, levedura, tufos); os rasteiros são o chão. Tudo é proporcional e
+  legível, sem fio de 1 célula.
+- **Cada tipo sorteia uma arquitetura** (3 ou 4 por tipo, com curva, inclinação e tamanho
+  próprios); a forma fica no resumo da colônia:
+  - sinêmio: clava alongada, vassoura, bifurcado, em J;
+  - Stemonitis: feixe, leque, acenando;
+  - Cladonia: ramificada, com taças, coral;
+  - Aspergillus: dente-de-leão, colunar, buquê;
+  - Trichoderma: pirâmide, verticilos, ramado;
+  - musgo alto: touceira, leque, arqueado;
+  - actinomiceto: espinhos, couve-flor, espirais;
+  - levedura: cadeia, cacho de células, roseta de células;
+  - taças de líquen: taças, trombetas, escadinha;
+  - esporângios: bolinhas, peras, cilindros, acenando.
+- **O canteiro é o vão todo**, não uma colônia por ponto:
+  - No chão e no teto, o vão é o chão contínuo ao redor do ponto (degraus de até 2 células; pula o
+    pé da árvore). O rasteiro é o chão dele, e no jardim largo vão dois rasteiros, metade cada.
+  - Por cima, uma fileira de arbustos e flores de copas cruzadas (SOBRE). As flores preenchem os
+    vãos que sobram.
+  - Na parede, prateleiras do rasteiro a cada PRATELEIRA_PASSO linhas, com fileira em cima e
+    pendentes embaixo. Outro rasteiro cobre a parede entre elas. Na parede alta, uma árvore em J.
+- **Densidade em manchas**: um ruído de baixa frequência (DENSO_*), com contraste e o viés do
+  microambiente, dá de 0 (deserto) a 255 (jardim cheio). O solo tem pontos quentes, como a rizosfera
+  e a detritosfera.
+  - No deserto (abaixo de DENSO_DESERTO), o canteiro é só a crosta e, às vezes, uma flor solitária.
+  - No jardim (a partir de DENSO_JARDIM), há dois rasteiros, fileira e preenchimento.
+  - Árvore só na mancha de jardim (DENSO_ARVORE).
+  - O candidato a canteiro fica com chance densidade/256.
+  - Nas sementes 1 a 4, o canteiro de jardim tem em média de 3,2 a 4,5 colônias, e o de deserto, 1.
+- **Mistura e variedade**:
+  - O tipo que já está no canteiro pesa REPETE vezes menos.
+  - O que já é comum perto pesa PERTO/(PERTO + n); o comum na fase, EQUILIBRIO/(EQUILIBRIO + n).
+  - **Paleta da mancha**: cada família de cor tem o seu ruído de abundância (manchas de
+    ~COMUNIDADE_PASSO). Num lugar, as COMUNIDADE_K (5) mais abundantes formam a paleta: pesam
+    COMUNIDADE vezes mais e **só elas abrem família nova numa tela**. Se nada da paleta serve, vale
+    qualquer família que caiba.
+  - Motivo da paleta: com 15 famílias e 7 por tela, quem chegava primeiro (o líquen e o musgo da
+    luz, as árvores da primeira passada) tomava as 7 vagas em quase toda janela. O Fusarium era
+    barrado em 100% das vezes e o Aspergillus em ~90%.
+  - Agora cada família tem os seus trechos, e o elenco muda de tela em tela e de semente em semente.
+- **Cores**: continuam no máximo 7 famílias por tela.
+  - Os esporângios passaram à família da rede: são mixomicetos amarelos (Trichia, Hemitrichia).
+    O rosa ficou só para a levedura.
+  - A levedura virou células, cada uma com a sua parede mais escura (LEVEDURA_PAREDE): é a resposta
+    ao "amorfo rosa" sem estrutura.
+  - O Fusarium entrou também na palha (é colonizador de resíduo), com mais peso na matéria orgânica.
+- **Planta é material**:
+  - Ao fechar a colônia, fica só o maior pedaço ligado que se apoia no substrato ou num rasteiro.
+    Nada nasce solto.
+  - Na partida, a árvore cujo pé é cortado cai como detrito. Teste: copia a primeira árvore de
+    chão, corta duas linhas acima do pé e confere que nada vivo fica acima do corte.
+- **Ficam livres** o caminho com a folga dele e os abrigos.
+- **Observação (não corrigida)**: numa cena de teste cujo lado não é múltiplo de P.CHUNK (32), as
+  células da faixa que sobra não recebem passo (o mundo e a física andam por blocos inteiros). O
+  teste usa cena múltipla de 32. Vale conferir se isso pode acontecer na fase.
+- **Limites conhecidos**:
+  - O limite de 7 famílias por tela é o maior freio à variedade dentro de uma tela; subir para 8
+    ou 9 é decisão do Marco.
+  - As câmaras grandes do caminho ficam nuas, porque a folga do caminho é vetada.
+  - Os canais finos de raiz recebem pouco: não cabe planta.
+- Sem arte do Retro Diffusion: tudo procedural.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

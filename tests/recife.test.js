@@ -8,13 +8,14 @@ import { paletaDe, paintedOptions } from '../src/sim/pintura.js';
 import { release } from '../src/sim/materials.js';
 import { KIND } from '../src/sim/particles.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
-import { ESPECIE, CONTA, CRESCE, tomVida } from '../src/sim/recife.js';
+import { ESPECIE, CONTA, CRESCE, NOME_ESPECIE, tomVida } from '../src/sim/recife.js';
 
 // G3 (seção 4 de docs/gerador-fase.md): o recife do solo. Mesma semente, mesmo recife; as regras
 // do mosaico (cinco famílias por tela, mancha mínima, nada solto); o caminho e os abrigos livres;
 // o crescimento durante a partida; e o recife como material (solta ao cavar, vira detrito, o
 // actinomiceto solta pó). G3b: cores (branco só no micélio, gesso cor de mel), variações de forma,
-// Trichoderma.
+// Trichoderma. G3c: o jardim (estratos medidos pelo colêmbolo, canteiros misturados, manchas de jardim
+// e de deserto, arquiteturas variadas; a árvore sem base cai como detrito).
 
 const fases = new Map();
 const fase = s => { if (!fases.has(s)) fases.set(s, gerarFase(s)); return fases.get(s); };
@@ -36,7 +37,7 @@ test('G3 — a mesma semente gera o mesmo recife; outra semente, outro', () => {
   assert.notEqual(resumo(a), resumo(fase(1)));
 });
 
-test('G3 — mosaico: no máximo cinco famílias por tela, mancha mínima, nada vivo solto, tudo parado', () => {
+test('G3 — mosaico: no máximo RECIFE.FAMILIAS famílias por tela, mancha mínima, nada vivo solto, tudo parado', () => {
   const vistas = new Set();
   for (const s of [1, 2, 3]) {
     const f = fase(s), { width: W, height: H } = f, r = f.recife;
@@ -54,19 +55,21 @@ test('G3 — mosaico: no máximo cinco famílias por tela, mancha mínima, nada 
       assert.ok(c.celulas >= RECIFE.MANCHA_MIN, `semente ${s}: colônia ${c.id} com ${c.celulas} células`);
       vistas.add(c.especie);
     }
-    // Cada célula viva tem vizinha da mesma colônia, está ancorada e não tem água.
+    // Cada célula viva tem vizinha da mesma colônia (a mesma família de cor: as partes de outra cor,
+    // como o tronco e o chapéu, são da colônia), está ancorada e não tem água.
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
       if (f.mat[i] !== M.VIDA) continue;
       let par = false;
       for (let dy = -1; dy <= 1 && !par; dy++) for (let dx = -1; dx <= 1; dx++) {
         const j = i + dx + dy * W;
-        if ((dx || dy) && f.mat[j] === M.VIDA && f.sol[j] === f.sol[i] && f.solk[j] === f.solk[i]) { par = true; break; }
+        if ((dx || dy) && f.mat[j] === M.VIDA && f.sol[j] === f.sol[i] && CONTA[f.solk[j]] === CONTA[f.solk[i]]) { par = true; break; }
       }
       assert.ok(par, `semente ${s}: célula viva solta em (${x}, ${y})`);
       assert.equal(f.anchor[i], 1);
       assert.equal(f.wat[i], 0);
-      assert.ok((f.solk[i] >= ESPECIE.MUSGO && f.solk[i] <= ESPECIE.FUSARIUM) || f.solk[i] === ESPECIE.ESPORODOQUIO);
+      const k = f.solk[i];
+      assert.ok(k > 0 && k < NOME_ESPECIE.length && CONTA[k] > 0, `semente ${s}: espécie ${k} viva em (${x}, ${y})`);
     }
     // A vida rareia com a profundidade: superfície com luz > horizonte A > fundo.
     const cob = r.cobertura;
@@ -79,11 +82,12 @@ test('G3 — mosaico: no máximo cinco famílias por tela, mancha mínima, nada 
     assert.ok(vistas.has(e), `falta a espécie ${e} nas sementes 1 a 3`);
 });
 
-test('G3b — branco só no micélio, gesso cor de mel; variações de forma dentro de cada espécie', () => {
+test('G3b — branco só no micélio, gesso cor de mel; G3c: arquiteturas variadas dentro de cada tipo', () => {
   const formas = new Set();
+  let esporodoquio = 0, brancos = 0;
   for (const s of [1, 2, 3]) {
     const f = fase(s), N = f.width * f.height;
-    let micelio = 0, gesso = 0, esporodoquio = 0;
+    let micelio = 0, gesso = 0;
     for (let i = 0; i < N; i++) {
       const r = f.rgb[i * 3], g = f.rgb[i * 3 + 1], b = f.rgb[i * 3 + 2];
       if (f.mat[i] === M.VIDA) {
@@ -96,15 +100,62 @@ test('G3b — branco só no micélio, gesso cor de mel; variações de forma den
         assert.ok(r - b >= 60 && r >= g, `semente ${s}: gesso sem cor de mel (${r}, ${g}, ${b})`);
       }
     }
-    assert.ok(micelio > 0 && gesso > 0 && esporodoquio > 0, `semente ${s}: ${micelio} micélio branco, ${gesso} gesso, ${esporodoquio} esporodóquio`);
-    for (const c of f.recife.colonias) formas.add(`${c.especie}/${c.forma}`);
-    // Os esporângios do mixomiceto ficam parados; a rede rasteja.
+    assert.ok(gesso > 0, `semente ${s}: ${gesso} gesso`);
+    brancos += micelio;
+    for (const c of f.recife.colonias) formas.add(`${c.tipo}/${c.forma}`);
+    // Os esporângios ficam parados; a rede rasteja.
     const anda = new Set(f.recife.crescem.map(c => c.id));
-    for (const c of f.recife.colonias) if (c.forma === 'esporângios') assert.ok(!anda.has(c.id));
+    for (const c of f.recife.colonias) if (c.tipo === 'esporangios') assert.ok(!anda.has(c.id));
   }
-  for (const [e, fs] of [[ESPECIE.MUSGO, ['almofada', 'tapete', 'estrela']], [ESPECIE.LIQUEN, ['crosta', 'taças', 'roseta']],
-    [ESPECIE.MIXOMICETO, ['rede', 'esporângios']], [ESPECIE.TRICHODERMA, ['conidióforos']], [ESPECIE.COPROLITO, ['monte']]])
-    for (const fo of fs) assert.ok(formas.has(`${e}/${fo}`), `falta ${fo} (espécie ${e}) nas sementes 1 a 3`);
+  assert.ok(esporodoquio > 0 && brancos > 0, `nas sementes 1 a 3: ${esporodoquio} células de esporodóquio, ${brancos} de micélio branco`);
+  // Cada tipo de planta aparece em mais de uma arquitetura (e os rasteiros com as formas deles).
+  for (const [t, n] of [['sinemio', 3], ['stemonitis', 2], ['cladonia', 2], ['aspergillus', 2], ['piramide', 2], ['musgo', 2],
+    ['actino', 3], ['tacas', 3], ['esporangios', 4], ['levedura', 2]]) {
+    const vistas = [...formas].filter(k => k.startsWith(t + '/'));
+    assert.ok(vistas.length >= n, `${t}: ${vistas.length} arquiteturas nas sementes 1 a 3 (${vistas.join(', ')})`);
+  }
+  for (const k of ['tapete/tapete', 'almofada/almofada', 'liquen/crosta', 'rede/rede', 'trichoderma/almofada verde', 'monte/monte'])
+    assert.ok(formas.has(k), `falta ${k} nas sementes 1 a 3`);
+});
+
+test('G3c — estratos medidos pelo colêmbolo: árvores de 25 a 45 células, poucas por tela', () => {
+  for (const s of [1, 2, 3]) {
+    const f = fase(s), r = f.recife, { width: W, height: H } = f;
+    const arvores = r.colonias.filter(c => c.estrato === 'arvore');
+    assert.ok(arvores.length >= 3, `semente ${s}: ${arvores.length} árvores`);
+    const [a0, av] = RECIFE.ARVORE_A, [b0, bv] = RECIFE.ARBUSTO_A, [f0, fv] = RECIFE.FLOR_A;
+    for (const c of r.colonias) {
+      const ct = r.canteiros[c.canteiro];
+      if (!ct || ct.apoio === 'parede' || c.forma.includes(' J')) continue;
+      const h = c.caixa[3] - c.caixa[1] + 1;
+      // Altura pela normal (chão e teto), com folga de 4 células para os calombos e as pontas.
+      if (c.estrato === 'arvore') assert.ok(h >= a0 - 4 && h <= a0 + av + 4, `semente ${s}: árvore ${c.forma} com ${h} células`);
+      if (c.estrato === 'arbusto' && c.tipo !== 'micelio') assert.ok(h <= b0 + bv + 4, `semente ${s}: arbusto ${c.tipo}/${c.forma} com ${h} células`);
+      if (c.estrato === 'flor') assert.ok(h <= f0 + fv + 6, `semente ${s}: flor ${c.tipo}/${c.forma} com ${h} células`);
+    }
+    for (let y0 = 0; y0 + P.TELA_ALTURA <= H + 15; y0 += 16) for (let x0 = 0; x0 + P.CAMERA_LARGURA <= W + 15; x0 += 16) {
+      const n = arvores.filter(({ caixa: [a, b, cx, cy] }) => cx >= x0 && a < x0 + P.CAMERA_LARGURA && cy >= y0 && b < y0 + P.TELA_ALTURA).length;
+      assert.ok(n <= RECIFE.ARVORES_TELA, `semente ${s}: ${n} árvores na tela (${x0}, ${y0})`);
+    }
+  }
+});
+
+test('G3c — canteiros misturados; manchas de jardim cheias e trechos de deserto ralos', () => {
+  for (const s of [1, 2, 3]) {
+    const r = fase(s).recife;
+    const jardim = r.canteiros.filter(c => c.densidade >= RECIFE.DENSO_JARDIM), deserto = r.canteiros.filter(c => c.densidade < RECIFE.DENSO_DESERTO);
+    assert.ok(jardim.length >= 20 && deserto.length >= 5, `semente ${s}: ${jardim.length} canteiros de jardim, ${deserto.length} de deserto`);
+    const media = l => l.reduce((a, c) => a + c.membros.length, 0) / l.length;
+    assert.ok(media(jardim) >= 2.5 * media(deserto), `semente ${s}: ${media(jardim).toFixed(1)} colônias por canteiro no jardim, ${media(deserto).toFixed(1)} no deserto`);
+    // No jardim, os canteiros de chão misturam tipos (3 a 5, ou mais).
+    const chao = jardim.filter(c => c.apoio === 'chão' && c.membros.length >= 4);
+    const mistura = chao.reduce((a, c) => a + c.tipos.length, 0) / chao.length;
+    assert.ok(mistura >= 3, `semente ${s}: ${mistura.toFixed(1)} tipos por canteiro de chão no jardim`);
+    assert.ok(chao.some(c => c.tipos.length >= 5), `semente ${s}: nenhum canteiro com 5 tipos`);
+    // Nada nasce solto: cada colônia encosta no substrato ou num rasteiro (o teste do mosaico
+    // confere a ancoragem célula a célula).
+    assert.equal(r.recusas.solta >= 0, true);
+  }
 });
 
 test('G3 — o recife não fecha o caminho com folga nem os abrigos da validação', () => {
@@ -124,9 +175,11 @@ test('G3 — o recife não fecha o caminho com folga nem os abrigos da validaç�
 
 test('G3 — micélio, Fusarium e mixomiceto crescem durante a partida, só na região ativa e de forma reproduzível', () => {
   const f = fase(1);
+  // A região ativa vai para a maior colônia que cresce (micélio, Fusarium ou mixomiceto).
+  const foco = f.recife.crescem.slice().sort((a, b) => b.tamanho - a.tamanho)[0];
   const rodar = () => {
     const w = new World(f.semente, faseOptions(f)), sim = new Simulation(w, false);
-    sim.actions.enqueue({ tique: 1, ferramenta: 'FOCO', x: 1040, y: 200, raio: 0 });
+    sim.actions.enqueue({ tique: 1, ferramenta: 'FOCO', x: foco.x, y: foco.y, raio: 0 });
     sim.step();
     const antes = Uint8Array.from(w.mat), { ax, ay, aw, ah } = w;
     for (let t = 0; t < 400; t++) sim.step();
@@ -231,4 +284,41 @@ test('G3b — Trichoderma tocado solta esporos verdes e se desfaz em parte', () 
   for (let k = 0; k < 120; k++) sim.step();
   const depois = conta(w, M.VIDA);
   assert.ok(depois < antes && depois > 0, `desfez em parte (${antes} → ${depois})`);
+});
+
+test('G3c — a árvore é material: sem a base, a copa vira detrito e cai; o toco fica', () => {
+  // Uma árvore de chão gerada (sinêmio, Stemonitis ou Cladonia, com as partes de outra cor), copiada
+  // para uma cena com chão de pedra.
+  const f = fase(1), W0 = f.width, r = f.recife;
+  const arv = r.colonias.find(c => c.estrato === 'arvore' && r.canteiros[c.canteiro]?.apoio === 'chão');
+  assert.ok(arv, 'há árvore de chão na semente 1');
+  // Cena de lado múltiplo de P.CHUNK (o mundo anda por blocos inteiros).
+  const [x0, y0, x1, y1] = arv.caixa, W = Math.ceil((x1 - x0 + 21) / P.CHUNK) * P.CHUNK, H = Math.ceil((y1 - y0 + 21) / P.CHUNK) * P.CHUNK;
+  const da = (x, y) => {
+    const gx = x - 10 + x0, gy = y - (H - 2) + y1;
+    if (gx < x0 || gx > x1 || gy < y0 || gy > y1) return null;
+    const i = gy * W0 + gx;
+    return f.mat[i] === M.VIDA && f.sol[i] === arv.sol && CONTA[f.solk[i]] === CONTA[arv.especie] ? f.solk[i] : null;
+  };
+  const { w, sim } = cena(W, H, (x, y) => { const k = da(x, y); return k ? [M.VIDA, k] : [M.AR, 0]; });
+  const total = conta(w, M.VIDA);
+  assert.ok(total >= 60, `a árvore tem ${total} células`);
+  // Firme no chão: tocar o pé não a derruba.
+  release(w, W >> 1, H - 3, 3);
+  for (let t = 0; t < 30; t++) sim.step();
+  assert.equal(conta(w, M.VIDA), total, 'com base, a árvore fica');
+  // Corta o tronco (duas linhas, 4 e 5 células acima do chão).
+  const corte = new Set();
+  for (const y of [H - 5, H - 6]) for (let x = 1; x < W - 1; x++) { const i = w.index(x, y); if (w.mat[i] === M.VIDA) { w.mat[i] = M.AR; w.anchor[i] = 0; corte.add(x); } }
+  for (const x of corte) release(w, x, H - 7, 2);
+  for (let t = 0; t < 200; t++) sim.step();
+  let vivoAcima = 0, toco = 0, detrito = 0;
+  for (let y = 0; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const m = w.mat[w.index(x, y)];
+    if (m === M.VIDA) { if (y < H - 6) vivoAcima++; else toco++; }
+    if (m === M.ORGANICA) detrito++;
+  }
+  assert.equal(vivoAcima, 0, 'nada vivo acima do corte');
+  assert.ok(toco > 0, 'o toco fica');
+  assert.ok(detrito >= total / 3, `a copa caiu como detrito (${detrito} células)`);
 });

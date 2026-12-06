@@ -381,43 +381,96 @@ export const RECIFE = Object.freeze({
   // Mosaico. MANCHA_MIN: menor colônia que fica (a menor é desfeita). FAMILIAS: no máximo tantas
   // famílias de cor em qualquer tela (CAMERA_LARGURA × TELA_ALTURA), conferidas numa grade de cantos
   // de FAMILIA_PASSO células. As peças da cor da própria terra (coprólito, concreções) não contam.
-  MANCHA_MIN: 12, FAMILIAS: 5, FAMILIA_PASSO: 32,
-  // Sementes por 1000 células de superfície (ar encostado em sólido), por zona: luz (superfície sob o
-  // céu), camada de superfície, horizonte A, pé-de-grade, horizonte B, fundo. A vida rareia com a
-  // profundidade e o mineral toma conta.
-  SEMENTES: [85, 40, 26, 2, 12, 5],
-  // Dominância: em cada microambiente, a dominante sai em DOMINANTE/100 das sementes, as segundas
-  // em SEGUNDA/100 e as raras no resto. Bairro: faixa de BAIRRO colunas; os minerais do horizonte B
-  // e do fundo mudam de um bairro para outro, um bairro por fase é o do Fusarium, outro o do
-  // Trichoderma, e as colônias ocupam do meio de cada bairro para as bordas (recife.js).
-  DOMINANTE: 75, SEGUNDA: 20, BAIRRO: 700,
+  MANCHA_MIN: 12, FAMILIAS: 7, FAMILIA_PASSO: 32,
+  // Canteiros (G3c): cada trecho de chão, parede ou teto recebe um canteiro de 3 a 5 espécies
+  // juntas, por estrato (árvore, arbustos em volta, flores entre eles, rasteiro embaixo). CANTEIROS:
+  // canteiros por 1000 células de superfície (ar encostado em sólido), por zona: luz (superfície sob
+  // o céu), camada de superfície, horizonte A, pé-de-grade, horizonte B, fundo; a vida rareia com a
+  // profundidade e o mineral toma conta. CANTEIRO_ESPACO: distância mínima (em x e em y) entre os
+  // meios de dois canteiros.
+  CANTEIROS: [40, 40, 35, 4, 12, 5], CANTEIRO_ESPACO: 26,
+  // Estratos, medidos pelo colêmbolo (~30 células): altura ([mínimo, variação]) de árvore, arbusto e
+  // flor; no máximo ARVORES_TELA árvores em qualquer tela, a pelo menos ARVORE_ESPACO células uma da
+  // outra (em x e em y). Envelope da planta (o caminho com folga e os abrigos não contam como livres):
+  // o pé (3 colunas, até a metade da altura) com FOLGA_PE/100 de ar livre e a faixa da copa com
+  // FOLGA_COPA/100 (as copas vizinhas se cruzam); a árvore em J, o retângulo todo com FOLGA_PLANTA/100.
+  // Sem lugar, a altura cai ALTURA_PASSO por vez até o mínimo do estrato (as flores, em vez disso, têm
+  // menos hastes).
+  ARVORE_A: [25, 20], ARBUSTO_A: [10, 10], FLOR_A: [6, 4],
+  ARVORES_TELA: 3, ARVORE_ESPACO: 90, FOLGA_PE: 90, FOLGA_COPA: 60, FOLGA_PLANTA: 75, ALTURA_PASSO: 3,
+  // Densidade: manchas de jardim e trechos desérticos (pontos quentes de vida e solo pobre entre
+  // eles). Ruído de baixa frequência (manchas de ~DENSO_PASSO células), com contraste DENSO_CONTRASTE
+  // (/256, em volta de DENSO_MEIO), mais o viés do microambiente (DENSO_AMB); 0 = deserto, 255 = jardim.
+  // DENSO_MEIO é o meio da escala (abaixo de 128, mais deserto que jardim). Abaixo de DENSO_DESERTO, o canteiro é só a crosta (com uma flor solitária, com chance
+  // SOLITARIA/100); de DENSO_JARDIM para cima, o jardim cheio (dois rasteiros no vão largo, flores nos
+  // vãos, duas prateleiras); árvore só de DENSO_ARVORE para cima. O candidato a canteiro fica com
+  // chance densidade/256 (no mínimo DESERTO_MIN/256).
+  DENSO_PASSO: 220, DENSO_MEIO: 104, DENSO_CONTRASTE: 448, DENSO_DESERTO: 80, DENSO_JARDIM: 160, DENSO_ARVORE: 140, DESERTO_MIN: 40, SOLITARIA: 35,
+  DENSO_AMB: { luz: 20, palha: 30, mo: 40, umido: 0, seco: -30, galeria: 20, b: -40, gesso: -60, fundo: -80 },
+  // Canteiro de chão (e de teto, pendente): o vão (chão contínuo) vai até CANTEIRO_VAO[0] +
+  // CANTEIRO_VAO[1] × densidade/255 colunas para cada lado do meio, e é reservado numa faixa de VAO_FAIXA
+  // células acima do chão (o vão pula o pé da árvore do canteiro, até PULA_TRONCO colunas); com
+  // VAO_DUPLO colunas ou mais no jardim, dois rasteiros. A fileira: arbusto com chance ARBUSTO_P
+  // (ARBUSTO_P_TETO no teto, onde pendem mais os fungos) × densidade/255 (/100), senão flor; a copa da próxima cruza SOBRE colunas com
+  // a desta, mais um vão de até VAO_DESERTO colunas conforme falta densidade; a flor ocupa FLOR_MEIA
+  // colunas de cada lado da base; no jardim, flores a cada PREENCHE_PASSO colunas nos vãos que
+  // sobraram. A espécie que já está no canteiro tem o peso dividido por REPETE (mistura); a que já tem
+  // n plantas a até REPETE_RAIO células (em x; 0,6 disso em y), o peso vezes PERTO/(PERTO + n), e a
+  // que já tem n na fase toda, vezes EQUILIBRIO/(EQUILIBRIO + n) (variedade); o tipo de família da paleta da mancha (as COMUNIDADE_K famílias de cor mais abundantes ali, cada
+  // uma com o seu ruído de manchas de ~COMUNIDADE_PASSO células) pesa COMUNIDADE vezes mais. Parede: o vão da parede vai até PAREDE_VAO[0] +
+  // PAREDE_VAO[1] × densidade/255 linhas para cima e para baixo; nele, prateleiras (o rasteiro sai da
+  // parede como uma bancada, com a fileira em cima e, com chance PENDENTE/100, uma fileira de
+  // pendentes embaixo; comprimento, espessura junto à parede) a cada PRATELEIRA_PASSO linhas, e outro
+  // rasteiro cobre a parede entre elas. Na parede alta, uma árvore em J (sai da
+  // parede e sobe) com chance ARVORE_J/100 quando cabe.
+  CANTEIRO_VAO: [6, 40], VAO_FAIXA: 6, VAO_DUPLO: 36, PULA_TRONCO: 8, ARBUSTO_P: 50, ARBUSTO_P_TETO: 75, SOBRE: 3, VAO_DESERTO: 36, FLOR_MEIA: 3, PREENCHE_PASSO: 4,
+  REPETE: 4, REPETE_RAIO: 346, PERTO: 4, EQUILIBRIO: 4, COMUNIDADE: 3, COMUNIDADE_PASSO: 260, COMUNIDADE_K: 5,
+  PAREDE_VAO: [8, 50], PRATELEIRA_L: [10, 10], PRATELEIRA_ESP: [3, 2], PRATELEIRA_PASSO: [16, 8], PENDENTE: 50, ARVORE_J: 60,
+  // Elenco: peso de cada tipo de planta por microambiente e estrato. O microambiente só puxa o
+  // sorteio (mais fungo perto de matéria orgânica, líquen e musgo na luz, mineral no horizonte B),
+  // sem decidir quem domina. Tipos em recife.js (TIPO).
+  ELENCO: {
+    luz: { arvore: { cladonia: 6, stemonitis: 1, sinemio: 1 }, arbusto: { musgo: 6, actino: 1, aspergillus: 1, piramide: 1 },
+      flor: { tacas: 4, estrela: 3, esporangios: 1, pilobolus: 1 }, rasteiro: { tapete: 4, almofada: 2, liquen: 3, rede: 1 } },
+    palha: { arvore: { stemonitis: 4, cladonia: 2, sinemio: 2 }, arbusto: { musgo: 3, micelio: 2, piramide: 2, aspergillus: 2, stemonitis: 2 },
+      flor: { esporangios: 2, tacas: 2, pilobolus: 2, estrela: 1 }, rasteiro: { rede: 3, tapete: 2, liquen: 1, fusarium: 2 } },
+    mo: { arvore: { stemonitis: 4, sinemio: 4 }, arbusto: { piramide: 4, aspergillus: 4, micelio: 3, actino: 1, levedura: 1, stemonitis: 2, sinemio: 1 },
+      flor: { esporangios: 2, pilobolus: 2, levedura: 2, micelio: 1, aspergillus: 1 }, rasteiro: { trichoderma: 2, rede: 3, micelio: 2, fusarium: 3, serratia: 1 } },
+    umido: { arvore: { sinemio: 3, stemonitis: 1 }, arbusto: { aspergillus: 3, piramide: 2, micelio: 2, levedura: 2, sinemio: 1 },
+      flor: { levedura: 3, esporangios: 1, pilobolus: 1, aspergillus: 1 }, rasteiro: { fusarium: 3, serratia: 3, micelio: 1 } },
+    seco: { arvore: { sinemio: 2 }, arbusto: { actino: 4, aspergillus: 3, sinemio: 1 }, flor: { esporangios: 1, levedura: 1, actino: 1 },
+      rasteiro: { po: 4, trichoderma: 1 } },
+    galeria: { arvore: { sinemio: 4, stemonitis: 1 }, arbusto: { aspergillus: 3, actino: 2, micelio: 1, piramide: 1, sinemio: 1 },
+      flor: { pilobolus: 4, esporangios: 1, levedura: 1 }, rasteiro: { monte: 4, po: 1, fusarium: 2 } },
+    b: { arvore: { sinemio: 1 }, arbusto: { actino: 3, micelio: 1, aspergillus: 1 }, flor: { esporangios: 1, levedura: 1, actino: 1 },
+      rasteiro: { concrecao: 3, po: 2, serratia: 1, agulhas: 1 } },
+    gesso: { arvore: {}, arbusto: { actino: 1 }, flor: { esporangios: 1 }, rasteiro: { agulhas: 5, concrecao: 1 } },
+    fundo: { arvore: {}, arbusto: { actino: 1 }, flor: {}, rasteiro: { manganes: 2, concrecao: 2, agulhas: 1 } },
+  },
   // Microambiente. Matéria orgânica "perto": ao menos MO_MIN células orgânicas no quadrado de lado
   // 2 × MO_RAIO + 1. Umidade da parede (fração de CAP, ×256) mais UMIDO_CHAO no chão e menos no teto;
   // abaixo de SECO é parede seca (pó e tufo). Gesso "perto" (agulhas): no quadrado de GESSO_RAIO.
   MO_RAIO: 7, MO_MIN: 24, UMIDO_CHAO: 40, SECO: 112, GESSO_RAIO: 14,
-  // Cor: força da cor das colônias (256 = cheia, 0 = cinza). Regra pendente do Marco, "brilho é
-  // informação": cor forte, mas fosca; nenhuma colônia emite luz (só a química emite).
+  // Cor: força da cor das colônias (256 = cheia, 0 = cinza). "Brilho é informação": cor forte, mas
+  // fosca; nenhuma colônia emite luz (só a química emite).
   COR_FORTE: 256,
-  // Formas ([mínimo, variação]). Crosta: alcance ao longo da superfície e espessura máxima. Cacho:
-  // bolas e raio. Tufo (micélio): ramos, comprimento. Musgo no chão (um terço de cada): almofada,
-  // tapete e tufo de hastes em estrela (largura da base e altura das hastes). Líquen: crosta, taças
-  // no chão (largura da base, altura do pé) e roseta (crosta fina com lobos de raio LOBO_R). Rede
-  // (mixomiceto): alcance e arcos; ESPORANGIO_CHANCE/100 das colônias de mixomiceto são esporângios
-  // em pirulito (película, quantos, altura do pé, raio da cabeça), que não rastejam. Trichoderma:
-  // almofada de micélio (alcance, espessura), conidióforos, altura, raio da cabeça. Fusarium: esporodóquios (quantos, raio).
-  // Agulhas (gesso): quantas e comprimento. Bolinhas (concreções): quantas e raio. Monte de
-  // coprólito: pelotas, largadas a até MONTE_ESPALHA colunas do meio.
-  CROSTA_R: [4, 7], CROSTA_ESP: 6, LIQUEN_ESP: 4, PO_ESP: 5,
+  // Formas dos rasteiros e das peças minerais ([mínimo, variação]). Crosta: alcance ao longo da
+  // superfície e espessura máxima; no canteiro, o tapete cobre CANTEIRO_R e tem TAPETE_ESP de
+  // espessura. Cacho: bolas e raio. Tufo (micélio): ramos, comprimento. Musgo: almofada, tapete e
+  // tufo de hastes em estrela (largura da base e altura das hastes). Líquen: taças (largura da base,
+  // altura do pé) e roseta (lobos de raio LOBO_R). Rede (mixomiceto): alcance e arcos. Trichoderma
+  // rasteiro: almofada verde com bolinhas de esporos (quantas, raio). Fusarium: esporodóquios
+  // (quantos, raio). Agulhas (gesso): quantas e comprimento. Bolinhas (concreções): quantas e raio.
+  // Monte de coprólito: pelotas, largadas a até MONTE_ESPALHA colunas do meio.
+  CROSTA_R: [4, 7], CROSTA_ESP: 6, LIQUEN_ESP: 4, PO_ESP: 5, CANTEIRO_R: [14, 10], TAPETE_ESP: 3,
   CACHO_BOLAS: [3, 4], CACHO_R: [2, 2],
   TUFO_RAMOS: [3, 4], TUFO_COMP: [7, 12],
   ALMOFADA_L: [9, 12], ALMOFADA_H: [4, 4],
   TAPETE_L: [14, 8], TAPETE_H: [2, 1],
   ESTRELA_L: [11, 6], ESTRELA_H: [4, 4],
-  TACA_L: [11, 8], TACA_H: [2, 2],
   ROSETA_LOBOS: [3, 3], LOBO_R: [1, 1],
   REDE_R: [8, 10], REDE_ARCOS: [2, 3],
-  ESPORANGIO_CHANCE: 35, ESPORANGIO_R: [3, 3], ESPORANGIOS: [3, 3], ESPORANGIO_H: [2, 2], ESPORANGIO_CABECA: [2, 0],
-  TRICHO_R: [3, 3], TRICHO_ESP: 4, CONIDIOFOROS: [2, 2], CONIDIO_H: [2, 3], CONIDIO_CABECA: [2, 0],
+  TRICHO_ESP: 4, TRICHO_BOLAS: [3, 3], TRICHO_BOLA_R: [1, 1],
   ESPORODOQUIOS: [2, 3], ESPORODOQUIO_R: [1, 1],
   AGULHAS: [3, 5], AGULHA_COMP: [4, 10],
   BOLINHAS: [2, 3], BOLINHA_R: [1, 2],
@@ -430,7 +483,8 @@ export const RECIFE = Object.freeze({
   PERIODO: 15, PASSO: 60, RAMIFICA: 7, MICELIO_MAX: 240, MICELIO_PONTAS: 14, FUSARIUM_MAX: 360, MIXO_ARCO: 9,
   // Toque. Uma colônia solta (perturbada e sem nenhuma célula encostada em sólido) vira detrito
   // (matéria orgânica, que cai); a busca da colônia para em GRUDA_MAX células (maior que isso fica).
-  // Actinomiceto e Trichoderma tocados soltam PO_PARTICULAS de pó (esporos da cor deles, sem
-  // brilho) a até PO_V (/256 de célula por tique) e se desfazem com chance PO_DESFAZ/100.
+  // Os que soltam esporos (actinomiceto, Trichoderma, cabeça do Aspergillus e do sinêmio) tocados
+  // soltam PO_PARTICULAS de pó (esporos da cor deles, sem brilho) a até PO_V (/256 de célula por
+  // tique) e se desfazem com chance PO_DESFAZ/100.
   GRUDA_MAX: 700, PO_PARTICULAS: 3, PO_V: 260, PO_DESFAZ: 45, PO_VIDA: 40,
 });

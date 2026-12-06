@@ -593,7 +593,9 @@ export function gerarFase(semente) {
   const recife = semearRecife(g, v);
   const especies = recife.porEspecie.map((n, e) => n ? `${n} ${NOME_ESPECIE[e]}` : '').filter(Boolean).join('; ');
   registro.push(`Recife: ${recife.colonias.length} colônias (${especies}); ${recife.crescem.length} crescem durante a partida; `
-    + `no máximo ${recife.familiasMax} famílias de cor por tela. Superfície coberta: `
+    + `${recife.canteiros.length} canteiros (${recife.jardins} de jardim, ${recife.desertos} de deserto), `
+    + `${recife.colonias.filter(c => c.estrato === 'arvore').length} árvores; `
+    + `no máximo ${recife.familiasMax} famílias de cor e ${recife.arvoresMax} árvores por tela. Superfície coberta: `
     + recife.cobertura.map((c, z) => `${NOME_ZONA_RECIFE[z]} ${c}%`).join(', ') + '.');
   return {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H,
