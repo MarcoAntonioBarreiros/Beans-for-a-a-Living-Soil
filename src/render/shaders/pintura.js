@@ -34,20 +34,25 @@ vec3 behind(ivec2 p,ivec2 world){
   }
   return bg*(1.-.5*solid/8.);
 }
-// Gás no ar simulado: névoa pela densidade (textura grossa, filtrada), em poucos níveis com
+// Gás no ar simulado: véu transparente pela densidade (textura grossa, filtrada). O que aparece é
+// a forma do escoamento: onde a densidade muda depressa (bordas, fios dos redemoinhos) o véu fica
+// mais visível; o miolo denso continua deixando ver o fundo, sem virar pasta. Poucos níveis com
 // pontilhado ordenado, para continuar pixel art.
+float airAt(vec2 w){return texture(uAir,(w+.5)/uAirRect.xy).r*1.6;}
 float gasHaze(ivec2 world){
   if(uAirRect.x<=0.)return 0.;
-  float g=texture(uAir,(vec2(world)+.5)/uAirRect.xy).r*1.6;
+  vec2 q=vec2(world);
+  float g=airAt(q);
   if(g<=0.003)return 0.;
-  float a=clamp(g,0.,1.);
+  float edge=abs(airAt(q+vec2(3,0))-airAt(q-vec2(3,0)))+abs(airAt(q+vec2(0,3))-airAt(q-vec2(0,3)));
+  float a=clamp(.30*(1.-exp(-g*1.4))+edge*1.1,0.,.62);
   int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
   float t=(float(b[(world.y&3)*4+(world.x&3)])+.5)/16.;
-  return floor(a*6.+t)/6.;
+  return floor(a*8.+t)/8.;
 }
 vec3 withGas(vec3 c,ivec2 world){
   float h=gasHaze(world);
-  return h>0.?mix(c,vec3(.70,.80,.78),h*.6):c;
+  return h>0.?mix(c,vec3(.74,.84,.82),h):c;
 }
 vec3 grainColor(ivec2 p,ivec2 world){
   return uViaja==1?texelFetch(uTint,p,0).rgb:texelFetch(uPaint,clamp(world,ivec2(0),textureSize(uPaint,0)-1),0).rgb;

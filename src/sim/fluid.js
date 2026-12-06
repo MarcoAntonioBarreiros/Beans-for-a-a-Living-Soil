@@ -199,7 +199,7 @@ export class Fluids {
   // coluna de uma célula de largura ondula de vez em quando (o fio não fica reto).
   cohere(w, x, y, i, vy, rnd) {
     const width = w.width, m = w.mat[i];
-    let sum = vy * 2, n = 2;
+    let sum = vy * P.COHESION_SELF, n = P.COHESION_SELF;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if ((!dx && !dy) || !w.inside(x + dx, y + dy)) continue;
       const j = i + dx + dy * width;
@@ -207,7 +207,7 @@ export class Fluids {
     }
     vy = Math.round(sum / n);
     const same = (nx, ny) => w.inside(nx, ny) && w.mat[w.index(nx, ny)] === m;
-    if (same(x - 1, y) || same(x + 1, y)) return [vy, 0];
+    if (same(x - 1, y) || same(x + 1, y) || (rnd >>> 12) % P.COHESION_PULL) return [vy, 0];
     for (let d = 2; d <= P.COHESION_REACH; d++)
       for (const s of rnd & 4 ? [1, -1] : [-1, 1])
         for (let dy = -1; dy <= 1; dy++) if (same(x + s * d, y + dy)) return [vy, s];

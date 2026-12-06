@@ -454,6 +454,18 @@ minhoca) e pediu para testar no motor.
 - Testes novos: gota que cai inteira; gás que abre canal na lama, com lama e água conservadas.
   Custo medido em Node com cachoeira, lama e gás ativos: 4,3 ms por tique em média.
 
+## 2026-12-06 — M2: ajustes do Marco (véu do gás e coesão da água)
+
+- O Marco aprovou a direção atual dos fluidos ("ficou muito bom... quase perfeito"): é esta a versão
+  que ele quer, não a do M1 nem as anteriores.
+- **Gás no ar**: nos buracos o véu virava uma pasta cinza onde era denso. Agora é transparente: o
+  miolo denso cobre no máximo 30% do fundo, e o que aparece mais são as bordas e os fios dos
+  redemoinhos (onde a densidade muda depressa), que era o que ele gostava de ver quando o gás
+  começa a se dissipar. 8 níveis com pontilhado ordenado.
+- **Água em queda um pouco menos agregada**: a própria velocidade pesa 3 (antes 2) na média com as
+  vizinhas (`COHESION_SELF`) e a gota solta só puxa para a água vizinha em metade dos subpassos
+  (`COHESION_PULL`). Ele não tinha certeza: se ficar solta demais, volta.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

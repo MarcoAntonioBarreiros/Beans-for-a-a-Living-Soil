@@ -50,9 +50,11 @@ export const P = Object.freeze({
   GAS_VMAX: 8, GAS_DISP: 2, GAS_PERIOD: 2, GAS_ESCAPE: 4, GAS_DISPLACE: 6,
   PRESSURE_RATE: 24, PRESSURE_HEAD: 1, JET_HOLE: 8, JET_KEEP: 7,
   RAIN_MAX: 12,
-  // Coesão da água em queda: busca de água vizinha até COHESION_REACH células para o lado; a coluna
-  // fina ondula com chance 1/COHESION_WOBBLE por subpasso.
-  COHESION_REACH: 3, COHESION_WOBBLE: 12,
+  // Coesão da água em queda: peso COHESION_SELF da própria velocidade na média com as vizinhas
+  // (maior = cada gota mais solta); a gota sem vizinha ao lado puxa para a água a até
+  // COHESION_REACH células, com chance 1/COHESION_PULL por subpasso; a coluna fina ondula com chance
+  // 1/COHESION_WOBBLE.
+  COHESION_SELF: 3, COHESION_REACH: 3, COHESION_PULL: 2, COHESION_WOBBLE: 12,
   // Lama (argila encharcada): corpo contínuo e viscoso. Fora da queda livre só escorre com chance
   // 1/MUD_CREEP; sobre um vão estreito fica em arco e cede com chance 1/MUD_SAG. O gás empurra a
   // lama até MUD_PUSH células (para cima, ou para o lado com chance 1/MUD_BRANCH: ramifica) e deixa
