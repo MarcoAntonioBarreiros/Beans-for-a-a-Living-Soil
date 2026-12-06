@@ -49,7 +49,7 @@ vec3 behind(ivec2 p,ivec2 world){
 // Gás no ar simulado: véu transparente só pela densidade (textura grossa, filtrada), sem realce de
 // borda; o miolo denso continua deixando ver o fundo, sem virar pasta, e os fios dos redemoinhos
 // aparecem pela própria variação da densidade. Poucos níveis com pontilhado ordenado (pixel art).
-float airAt(vec2 w){return texture(uAir,(w+.5)/uAirRect.xy).r*1.6;}
+float airAt(vec2 w){return texture(uAir,(w-uAirRect.zw+.5)/uAirRect.xy).r*1.6;}
 float gasHaze(ivec2 world){
   if(uAirRect.x<=0.)return 0.;
   vec2 q=vec2(world);

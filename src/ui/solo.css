@@ -22,3 +22,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffda84;outline-offse
 #painel pre:empty{display:none}
 #medir{border:1px solid #767b64;padding:5px 9px;margin:2px 0}
 input[type=number]{font:600 12px system-ui,sans-serif;background:#1b1b17;color:#f0e9d7;border:1px solid #67604c;border-radius:4px;padding:3px}
+/* Gerador de fase: camada da rede sobre o solo e mapa da fase (depuração). */
+.camada-rede{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;image-rendering:pixelated}
+.mapa-fase{position:fixed;top:8px;right:8px;width:min(340px,40vw);max-height:calc(100% - 70px);overflow:auto;border:1px solid #776e58;border-radius:7px;background:#20221dee;padding:6px 8px;color:#e3e5d1;font:11px/1.35 system-ui,sans-serif}
+.mapa-fase p{margin:0 0 4px;font-weight:650}
+.mapa-fase canvas{width:100%;height:auto;cursor:crosshair;image-rendering:auto}
+.mapa-fase ul{list-style:none;margin:4px 0;padding:0;columns:2;column-gap:8px}
+.mapa-fase li{display:flex;align-items:center;gap:4px;break-inside:avoid}
+.mapa-fase i{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.mapa-fase i.branco{border:1px solid #fff}
+.mapa-fase summary{cursor:pointer;font-weight:650}
+.mapa-fase pre{white-space:pre-wrap;font:10px/1.4 ui-monospace,Consolas,monospace;margin:.4em 0}

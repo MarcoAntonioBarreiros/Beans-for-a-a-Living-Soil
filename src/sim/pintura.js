@@ -20,6 +20,28 @@ export function nearest(legend, r, g, b) {
   return best;
 }
 
+// Paleta de cada material (cores vistas, ordenadas) e as cores padrão dos materiais que a cena pode
+// não ter, mas que as ferramentas e as reações criam. `seen`: Map material → Map(cor → 1).
+export function paletaDe(seen) {
+  const palette = {};
+  for (const [m, list] of seen) {
+    const out = new Uint8Array(list.size * 3);
+    let k = 0;
+    for (const c of [...list.keys()].sort((a, b) => a - b)) { out[k++] = c >> 16; out[k++] = (c >> 8) & 255; out[k++] = c & 255; }
+    palette[m] = out;
+  }
+  // Agregado solto vira areia e areia colada vira agregado: os dois usam as cores um do outro.
+  palette[M.AREIA] ??= palette[M.AGREGADO]; palette[M.AGREGADO] ??= palette[M.AREIA];
+  palette[M.AGUA] ??= Uint8Array.of(40, 110, 130);
+  palette[M.ARGILA] ??= Uint8Array.of(150, 108, 76, 138, 98, 70, 162, 120, 86, 126, 90, 66);
+  palette[M.GAS] ??= Uint8Array.of(176, 206, 210, 160, 192, 198, 190, 216, 218);
+  palette[M.CALCARIO] ??= Uint8Array.of(214, 208, 192, 198, 192, 178, 226, 222, 208, 188, 184, 170);
+  palette[M.OXIDO] ??= Uint8Array.of(150, 52, 26, 132, 44, 22, 168, 66, 32, 118, 40, 20);
+  palette[M.SUPERFOSFATO] ??= Uint8Array.of(196, 184, 176, 182, 170, 164, 208, 198, 188);
+  palette[M.MUCILAGEM] ??= Uint8Array.of(196, 200, 120, 180, 190, 110, 210, 214, 140, 188, 196, 128);
+  return palette;
+}
+
 // Monta a cena: material, água, cor, ancoragem e a paleta de cada material (até 64 cores por
 // material, as da própria pintura, para as células que forem criadas depois).
 export function paintedScene(width, height, material, cor, legend) {
@@ -50,23 +72,7 @@ export function paintedScene(width, height, material, cor, legend) {
       if (list.size < 64) list.set(c, 1);
     }
   }
-  const palette = {};
-  for (const [m, list] of seen) {
-    const out = new Uint8Array(list.size * 3);
-    let k = 0;
-    for (const c of [...list.keys()].sort((a, b) => a - b)) { out[k++] = c >> 16; out[k++] = (c >> 8) & 255; out[k++] = c & 255; }
-    palette[m] = out;
-  }
-  // Agregado solto vira areia e areia colada vira agregado: os dois usam as cores um do outro.
-  palette[M.AREIA] ??= palette[M.AGREGADO]; palette[M.AGREGADO] ??= palette[M.AREIA];
-  palette[M.AGUA] ??= Uint8Array.of(40, 110, 130);
-  // Materiais que a pintura pode não ter, mas as ferramentas e as bancadas de ensaio criam.
-  palette[M.ARGILA] ??= Uint8Array.of(150, 108, 76, 138, 98, 70, 162, 120, 86, 126, 90, 66);
-  palette[M.GAS] ??= Uint8Array.of(176, 206, 210, 160, 192, 198, 190, 216, 218);
-  palette[M.CALCARIO] ??= Uint8Array.of(214, 208, 192, 198, 192, 178, 226, 222, 208, 188, 184, 170);
-  palette[M.OXIDO] ??= Uint8Array.of(150, 52, 26, 132, 44, 22, 168, 66, 32, 118, 40, 20);
-  palette[M.SUPERFOSFATO] ??= Uint8Array.of(196, 184, 176, 182, 170, 164, 208, 198, 188);
-  palette[M.MUCILAGEM] ??= Uint8Array.of(196, 200, 120, 180, 190, 110, 210, 214, 140, 188, 196, 128);
+  const palette = paletaDe(seen);
   // EPS e solutos (M4): a pintura não os tem; as bancadas de ensaio os gravam.
   return { width, height, mat, wat, rgb, anchor, palette, eps: new Uint8Array(size), sol: new Uint8Array(size), solk: new Uint8Array(size) };
 }

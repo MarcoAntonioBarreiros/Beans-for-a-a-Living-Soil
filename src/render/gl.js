@@ -75,11 +75,11 @@ export class Renderer {
     this.vao=gl.createVertexArray();
     gl.bindVertexArray(this.vao);
   }
-  // Troca a imagem de fundo (RGBA do tamanho da região ativa), sem reiniciar.
+  // Troca a imagem de fundo (RGBA do tamanho do fundo: a região ativa, ou a fase inteira), sem reiniciar.
   setBackground(data) {
-    const gl=this.gl, w=this.world;
+    const gl=this.gl;
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.bgW,this.bgH,gl.RGBA,gl.UNSIGNED_BYTE,data);
     gl.activeTexture(gl.TEXTURE0);
   }
   // Texturas da cena pintada: cor dos grãos (unidade 2), pintura original (3) e fundo (4).
@@ -89,11 +89,14 @@ export class Renderer {
     this.tint=texture(gl,w.aw,w.ah);
     this.paint=texture(gl,w.aw,w.ah);
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.cor);
-    this.background=texture(gl,w.aw,w.ah);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.fundo);
+    // Fundo: do tamanho da região ativa na cena de teste; na fase gerada (scene.bgW × bgH), da fase
+    // inteira, porque a câmera anda por ela.
+    this.bgW=scene.bgW??w.aw;this.bgH=scene.bgH??w.ah;
+    this.background=texture(gl,this.bgW,this.bgH);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.bgW,this.bgH,gl.RGBA,gl.UNSIGNED_BYTE,scene.fundo);
     gl.useProgram(this.cell);
     gl.uniform1i(use('uTint'),2);gl.uniform1i(use('uPaint'),3);gl.uniform1i(use('uBg'),4);
-    gl.uniform2i(use('uBgSize'),w.aw,w.ah);
+    gl.uniform2i(use('uBgSize'),this.bgW,this.bgH);
     this.uViaja=use('uViaja');this.uFundo=use('uFundo');this.uTime=use('uTime');
     gl.uniform1i(use('uAir'),5);
     // Emissão e solutos (unidade 6): partículas emissivas e reações.
@@ -137,7 +140,8 @@ export class Renderer {
       gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));
       gl.uniform1f(this.uTime,(performance.now()/1000)%3600);
       const air=this.air;
-      gl.uniform4f(this.uAirRect,air?air.gw*air.c:0,air?air.gh*air.c:0,0,0);
+      // zw: canto da região ativa (a grade do ar é relativa a ela).
+      gl.uniform4f(this.uAirRect,air?air.gw*air.c:0,air?air.gh*air.c:0,v.world.ax,v.world.ay);
     }
     gl.uniform2i(this.origin,v.x,v.y);gl.uniform2i(this.size,v.width,v.height);
     gl.uniform1i(this.effectMask,this.effects);

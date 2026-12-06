@@ -5,6 +5,10 @@ export class View {
   constructor(canvas, w, limit) {
     this.canvas=canvas; this.world=w; this.limit=limit;
     this.x=this.y=0; this.follow=true;
+    // Câmera livre na fase gerada: anda pelo mundo inteiro (a região ativa vai atrás dela, por ação).
+    // `margin`: quanto a janela fica menor que a região ativa, para caber nela apesar do alinhamento
+    // da região aos pedaços (32 células).
+    this.free=false;this.margin=0;
     // Centro fixo de uma cena (célula do mundo no meio da largura, e a linha do topo); vale
     // enquanto a câmera não segue a raiz nem foi arrastada.
     this.center=null;
@@ -31,7 +35,7 @@ export class View {
       canvas.height=Math.max(1,Math.min(limit,ph));
       canvas.style.width=canvas.width/dpr+'px';
       canvas.style.height=canvas.height/dpr+'px';
-      this.scale=Math.max(1,this.rows?Math.floor(canvas.height/this.rows):1,Math.ceil(canvas.width/w.aw),Math.ceil(canvas.height/w.ah));
+      this.scale=Math.max(1,this.rows?Math.floor(canvas.height/this.rows):1,Math.ceil(canvas.width/(w.aw-this.margin)),Math.ceil(canvas.height/(w.ah-this.margin)));
       this.width=Math.ceil(canvas.width/this.scale); this.height=Math.ceil(canvas.height/this.scale);
       this.position();
     };
@@ -50,6 +54,11 @@ export class View {
     } else if(this.center) {
       this.x=this.center.x-(this.width>>1);
       this.y=this.center.y;
+    }
+    if(this.free){
+      this.x=Math.max(0,Math.min(w.width-this.width,this.x));
+      this.y=Math.max(w.top,Math.min(w.top+w.height-this.height,this.y));
+      return;
     }
     this.x=Math.max(w.ax,Math.min(w.ax+w.aw-this.width,this.x));
     this.y=Math.max(w.ay,Math.min(w.ay+w.ah-this.height,this.y));

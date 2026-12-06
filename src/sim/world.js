@@ -21,6 +21,12 @@ export class World {
     // Na cena de teste o agregado que perde o apoio se solta como grão (AREIA) em vez de cair inteiro.
     this.crumble = options.crumble ?? false;
     this.evaporate = options.evaporate ?? true;
+    // Fase gerada (fase.js): o mundo tem fim embaixo (a região ativa não passa da última linha) e a
+    // fase inteira cabe na janela quente, sem deslizar.
+    this.finite = options.finite ?? false;
+    // Avisado quando a região ativa anda (dx, dy em células): o ar simulado, que é relativo à região,
+    // anda junto (ver Simulation).
+    this.moved = null;
     // Fluidos do M2 (velocidade, dispersão, pressão, gás, viscoso): por ora só na cena pintada.
     this.fluid = options.fluid ?? false;
     // Chuva: gotas por tique (ferramenta da cena de teste; faz parte do estado da simulação).
@@ -131,7 +137,9 @@ export class World {
     const above = Math.floor(this.ah / 3);
     if (initial || Math.abs(y - (top + above)) >= s)
       this.ay = Math.max(0, align(y - above));
+    if (this.finite) this.ay = Math.min(this.ay, this.top + this.height - this.ah);
     if (!initial && left === this.ax && top === this.ay) return;
+    if (!initial) this.moved?.(this.ax - left, this.ay - top);
     while (this.ay < this.top) this.slide(-1);
     while (this.ay + this.ah > this.top + this.height) this.slide(1);
     for (let cy = this.ay; cy < this.ay + this.ah; cy += s) {

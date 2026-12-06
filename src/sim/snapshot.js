@@ -280,7 +280,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     for(let x=x0;x<x0+width;x++,i++,p+=4){const g=w.glow[i];extra[p]=g;total+=g;extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;extra[p+3]=0;}
   }
   if(extra && w.sol){
-    const h=heatOf(w), W=w.aw, cool=LUZ.ACIDO_ESFRIA;
+    const h=heatOf(w), W=w.width, cool=LUZ.ACIDO_ESFRIA;
     [h.old,h.now]=[h.now,h.old];
     for(let y=y0,p=0;y<y0+height;y++){
       let i=w.index(x0,y);

@@ -840,6 +840,54 @@ minhoca) e pediu para testar no motor.
     parar com capturas de 3 sementes), G2 (peças pintadas e ferramenta), G3 (recife), G4 (espaço
     vivo). Testes novos: mesma semente, mesma fase; validação em 20 sementes seguidas; repouso.
 
+## 2026-12-06 — G1: faixas, rede de poros, textura de bloco, validação e sobreposição
+
+Implementação do G1 (`src/sim/fase.js`, `src/sim/validacao.js`, `src/sim/blocos.js`; cena
+`?cena=fase&semente=N`). Parâmetros todos em `FASE`, em `params.js`. Escolhas e divergências do
+handoff, para o Marco conferir:
+
+- **A fase inteira fica na janela quente** (6 páginas de 256, 1920 × 1536), sem deslizar páginas
+  nem usar o armazém frio. O handoff dizia "usar as páginas e o armazém frio"; não usei agora porque
+  fluidos, fogo e reações guardam estado por índice de célula, e congelar/descongelar no meio de
+  uma reação exigiria transportar esse estado. A memória (~220 MB no navegador) e o custo em
+  repouso (~2 ms por tique) cabem. O armazém frio volta a ser pensado no M6, com o slice vertical.
+- **A região ativa (640 × 384) segue a câmera** por uma ação nova, `FOCO`, que entra na fila de
+  ações como as outras (determinística, reproduzível). É navegação de teste até existir o
+  colêmbolo. O ar é relativo à região e é deslocado junto (`Air.shift`). Câmera livre na fase, com
+  margem de 48 células para a tela nunca sair da região ativa.
+- **Luz do céu nas vistas fundas:** na fase, a luz de cima entra só pelas colunas abertas até o
+  céu (galerias anécicas), calculada na CPU para a janela vista. É só desenho; vale só na fase.
+- **Rede de poros:** anécicas (3, uma até o fundo, revestidas de coprólito, câmara no fim);
+  endógicas antigas sinuosas, com trechos entupidos de coprólito; raízes mortas traçadas com o
+  código da raiz (`Root`) numa grade grossa (× 4), com poda de trechos deitados e uma ondulação de
+  ruído para não ficarem retas — ramificam e afinam para baixo e só cruzam o pé-de-grade por
+  bioporos; câmaras de empacotamento ligadas por corredores no A; fendas (Voronoi) só nos bolsões
+  de argila expansiva do B.
+- **Bolsões:** argila expansiva (com fendas), argila com gesso (só cor e textura por enquanto) e,
+  no fundo, bolsões de Al³⁺ (textura mosqueada e marcação na rede; as raízes mortas não entram
+  neles). A química do Al³⁺ e do gesso fica para quando houver o que reagir com eles.
+- **Texturas de bloco provisórias:** ladrilhos procedurais por tipo de terra (grumos, pelotas,
+  blocos; 240 × 240, sem costura), sorteados por faixa e bolsão, com material por pixel (grumo de
+  húmus vira matéria orgânica, nódulo vira óxido, grão de quartzo vira quartzo). São provisórias
+  até as peças pintadas do G2. Os filmes de água e demais "material de verdade nas superfícies"
+  (seção 3) não entram no G1.
+- **Abrigo (definição provisória):** retângulo livre de 36 × 22 células com chão firme em ao menos
+  metade das colunas, abaixo da superfície e alcançável; ao menos 6 por fase, espaçados 220
+  células, e nenhum ponto alcançável a mais de 480 células de um abrigo. Muda quando o colêmbolo
+  tiver tamanho e alcance de verdade.
+- **Validação:** 1) caminho do céu ao fundo com folga de 12 (BFS sobre somas de prefixo); 2)
+  abrigos; 3) a raiz desce do A ao B atravessando o pé-de-grade; 4) nada solto (sólido sem
+  âncora, água livre). Correções, nesta ordem de preferência: abrir passagem mínima, cavar um
+  nicho-abrigo, abrir um bioporo no pé mais fino. Se não bastar, sorteia de novo (até 3 vezes,
+  semente derivada). Tudo vai para o registro, que aparece no painel e nas capturas. Nas 20
+  primeiras sementes: todas passam, com 0 a 3 correções (18 delas com no máximo 2), nenhuma
+  sorteada de novo, de 9 a 14 abrigos cada.
+- **Depuração:** caixa "Rede" (camada sobre a tela, por cor de origem, hachura = entupido), mapa da
+  fase inteira com clique para levar a câmera, campo de semente, `?rede=1`, `?mapa=0`, `?cx=`/`?cy=`.
+  Capturas em Node, sem navegador: `node ferramentas/mapa-fase.js 1 2 3 --saida <pasta>`.
+- Correção de passagem: o calor do ácido em `snapshot.js` usava a largura da região ativa como
+  passo da linha; na fase (mundo mais largo que a região) as linhas saíam trocadas.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -43,6 +43,24 @@ export class Air {
     if (burns) this.f[i] += P.AIR_PUFF;
     this.active = true;
   }
+  // A região ativa andou (dx, dy em células do solo, múltiplos do pedaço): a grade anda junto. O que
+  // sai da região se perde, como o gás que sai pelo topo; o que entra começa parado e sem gás.
+  shift(dx, dy) {
+    const { c, gw, gh } = this, sx = Math.trunc(dx / c), sy = Math.trunc(dy / c);
+    if (!sx && !sy) return;
+    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) {
+      const a = this[k], b = new Int32Array(a.length);
+      for (let gy = 0; gy < gh; gy++) {
+        const oy = gy + sy;
+        if (oy < 0 || oy >= gh) continue;
+        for (let gx = 0; gx < gw; gx++) {
+          const ox = gx + sx;
+          if (ox >= 0 && ox < gw) b[gy * gw + gx] = a[oy * gw + ox];
+        }
+      }
+      this[k] = b;
+    }
+  }
   // Célula de ar aberta: pelo menos metade das células do solo dentro dela é ar ou gás.
   mask(w) {
     const { c, gw, gh, solid } = this, half = (c * c) >> 1;

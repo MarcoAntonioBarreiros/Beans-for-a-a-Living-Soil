@@ -1,0 +1,29 @@
+// Capturas do gerador de fase em Node, sem navegador: para cada semente, o mapa inteiro da fase
+// (cor), o mesmo com a rede de poros por cima e o registro da validação.
+//   node ferramentas/mapa-fase.js 1 2 3 --saida <pasta> [--reduz 2]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gerarFase, NOME_FAIXA } from '../src/sim/fase.js';
+import { mapa, marcas } from '../src/render/mapa.js';
+import { writePNG } from './png.js';
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => { const k = args.indexOf(name); return k >= 0 ? args.splice(k, 2)[1] : fallback; };
+const saida = opt('--saida', 'capturas-fase'), k = Number(opt('--reduz', 1)) | 0 || 1;
+mkdirSync(saida, { recursive: true });
+for (const s of args.map(Number)) {
+  const t0 = performance.now(), fase = gerarFase(s), ms = Math.round(performance.now() - t0);
+  const cor = mapa(fase, k, false), rede = marcas(fase, mapa(fase, k, true), k);
+  writePNG(join(saida, `fase-${s}-cor.png`), cor.width, cor.height, cor.data);
+  writePNG(join(saida, `fase-${s}-rede.png`), rede.width, rede.height, rede.data);
+  let abertas = 0;
+  for (let i = 0; i < fase.mat.length; i++) if (!fase.mat[i]) abertas++;
+  const linhas = [`Semente ${s} (gerada em ${ms} ms${fase.sorteios ? `; sorteada de novo ${fase.sorteios} vez(es), semente usada ${fase.sementeUsada}` : ''})`,
+    `Tamanho: ${fase.width} × ${fase.height} células; aberto: ${(100 * abertas / fase.mat.length).toFixed(1)}% (com o céu).`,
+    `Faixas (linha média): ${['superficie', 'peTopo', 'peBase', 'fundo'].map((n, j) => `${NOME_FAIXA[j + 1]} desde ${Math.round(fase.faixas[n].reduce((a, b) => a + b) / fase.width)}`).join('; ')}.`,
+    `Galerias: ${fase.galerias.filter(g => g.tipo === 2).length} anécicas (uma até o fundo), ${fase.galerias.filter(g => g.tipo === 3).length} endógicas; ${fase.raizes.length} raízes mortas; ${fase.camaras.length} câmaras; ${fase.corredores.length} corredores.`,
+    `Bolsões: ${fase.bolsoes.map(b => b.tipo).join(', ') || 'nenhum'}.`,
+    `Abrigos achados pela validação: ${fase.validacao.abrigos.length}.`, '', 'Registro da validação:', ...fase.registro.map(t => '- ' + t)];
+  writeFileSync(join(saida, `fase-${s}.txt`), linhas.join('\n') + '\n');
+  console.log(linhas.join('\n'), '\n');
+}

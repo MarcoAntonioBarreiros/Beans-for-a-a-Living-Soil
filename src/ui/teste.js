@@ -2,8 +2,10 @@ import { FUNDOS,cover } from '../render/fundos.js';
 
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
-export function teste(renderer,seed,sim,charge) {
-  const bar=document.querySelector('#ferramentas'), state={on:true};
+// options.fase: na fase gerada não há pintura (nem "da pintura", nem "Cor viaja"), nem sprites de
+// escala; a semente e o "Gerar" ficam no painel da fase (ui/fase.js).
+export function teste(renderer,seed,sim,charge,options={}) {
+  const bar=document.querySelector('#ferramentas'), state={on:!options.fase};
   // Carga do lançador (ferramenta de teste).
   if(charge){
     const label=document.createElement('label'), select=document.createElement('select');
@@ -25,14 +27,14 @@ export function teste(renderer,seed,sim,charge) {
   {
     const label=document.createElement('label'), select=document.createElement('select');
     const now=new URLSearchParams(location.search).get('fundo')??FUNDOS[0];
-    for(const name of [...FUNDOS,'pintura']){
+    for(const name of options.fase?FUNDOS:[...FUNDOS,'pintura']){
       const o=document.createElement('option');o.value=name;o.textContent=name==='pintura'?'da pintura':name;o.selected=name===now;select.append(o);
     }
     select.onchange=async()=>{
       const w=renderer.world, name=select.value;
       const data=name==='pintura'
         ? (await import('../../ferramentas/pintura-core.js')).deriveBackground(renderer.sceneColor,w.aw,w.ah)
-        : await cover(name,w.aw,w.ah);
+        : await cover(name,renderer.bgW,renderer.bgH);
       renderer.setBackground(data);
       const q=new URLSearchParams(location.search);q.set('fundo',name);history.replaceState(null,'','?'+q);
     };
@@ -61,13 +63,16 @@ export function teste(renderer,seed,sim,charge) {
     slider('Relevo',0,3,0.05,()=>light.relief,v=>{light.relief=v;});
     slider('Detalhe',0,3,0.05,()=>light.detail,v=>{light.detail=v;});
   }
-  check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
-  check('Escala',state.on,v=>{state.on=v;});
+  if(!options.fase){
+    check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
+    check('Escala',state.on,v=>{state.on=v;});
+  }
   const rain=document.createElement('label'), drops=document.createElement('input'), shown=document.createElement('output');
   rain.textContent='Chuva ';drops.type='range';drops.min=0;drops.max=12;drops.value=0;shown.value=0;
   drops.onchange=()=>{shown.value=drops.value;sim.actions.enqueue({tique:sim.world.tick+1,ferramenta:'CHUVA',x:0,y:0,raio:Number(drops.value)});};
   drops.oninput=()=>{shown.value=drops.value;};
   rain.append(drops,shown);bar.append(rain);
+  if(options.fase) return state;
   const label=document.createElement('label'), input=document.createElement('input');
   label.textContent='Semente ';input.type='number';input.value=seed;input.style.width='5em';
   label.append(input);bar.append(label);

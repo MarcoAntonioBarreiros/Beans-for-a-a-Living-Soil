@@ -1,4 +1,4 @@
-import { LUZ } from '../sim/params.js';
+import { LUZ, M } from '../sim/params.js';
 import { vertex } from './shaders/cells.js';
 import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.js';
 
@@ -90,6 +90,40 @@ export class Lighting {
     this.cur = 0;
   }
   setRes(D) { if (D !== this.res) { this.res = D; this.allocate(); } }
+  // Céu que chega à linha de cima da janela quando ela está abaixo do topo de um mundo finito (fase
+  // gerada): desce do topo pelas amostras abertas, com a regra do shader (abre CEU_ABERTURA para os
+  // lados e não atravessa sólido); por uma galeria aberta até a superfície a luz entra. Só desenho.
+  skyColumns(v, lw) {
+    const gl = this.gl, w = v.world, D = this.res, G = 24, n = lw + 2 * G, x0 = v.x - G * D, sp = LUZ.CEU_ABERTURA;
+    if (!this.skyA || this.skyA.length !== n) { this.skyA = new Float32Array(n); this.skyB = new Float32Array(n); this.skyOpen = new Uint8Array(n); this.skyUp = new Uint8Array(n); }
+    let a = this.skyA, b = this.skyB, up = this.skyUp, now = this.skyOpen;
+    const open = (s, y) => { const x = x0 + s * D + (D >> 1); if (x < 0 || x >= w.width) return 0; const m = w.mat[w.index(x, y)]; return m === M.AR || m === M.GAS ? 1 : 0; };
+    for (let s = 0; s < n; s++) a[s] = up[s] = open(s, w.top);
+    for (let y = w.top + D; y < v.y; y += D) {
+      for (let s = 0; s < n; s++) now[s] = open(s, y);
+      for (let s = 0; s < n; s++) {
+        if (!now[s]) { b[s] = 0; continue; }
+        let sum = 0, ws = 0;
+        for (let dx = -1; dx <= 1; dx++) {
+          const t = s + dx;
+          if (t < 0 || t >= n || !up[t]) continue;
+          const wg = dx ? sp : 1 - 2 * sp;
+          sum += a[t] * wg; ws += wg;
+        }
+        b[s] = ws > 0 ? sum / ws : 0;
+      }
+      [a, b] = [b, a]; [up, now] = [now, up];
+    }
+    this.skyA = a; this.skyB = b; this.skyUp = up; this.skyOpen = now;
+    const out = this.skyBytes?.length === lw ? this.skyBytes : (this.skyBytes = new Uint8Array(lw));
+    for (let s = 0; s < lw; s++) out[s] = Math.round(255 * a[s + G]);
+    if (!this.skyTex) {
+      this.skyTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.skyTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    }
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.skyTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, lw, 1, 0, gl.RED, gl.UNSIGNED_BYTE, out);
+  }
   // Clarões: cada explosão nova (pela lista da simulação) vira um pulso de luz que cresce e some,
   // e um tremor de tela. Tempo de tela, não de simulação: com a simulação pausada o clarão acaba.
   updateFlashes(parts, v, now) {
@@ -169,6 +203,9 @@ export class Lighting {
       gl.uniform3f(p.u.uWater, ...LUZ.AGUA.map(a => (a * LUZ.QUEDA) ** D));
       gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map(c => c / 8));
       gl.uniform1i(p.u.uTop, Number(v.y <= 0));
+      const col = !!(v.world.finite && v.y > 0);
+      gl.uniform1i(p.u.uCol, Number(col));
+      if (col) { this.skyColumns(v, lw); gl.uniform1i(p.u.uSkyCol, 3); }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.seedT.t);
       const passes = Math.max(2, Math.ceil(Math.max(LUZ.PASSOS, LUZ.PASSOS_CEU) / D));
       for (let n = 0; n < passes; n++) {

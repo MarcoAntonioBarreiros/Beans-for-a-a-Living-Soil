@@ -8,7 +8,7 @@ function root(n) { let r = 0; while ((r + 1) * (r + 1) <= n) r++; return r; }
 
 // Uma oitava de ruído de valor ancorada no mundo, com transição suave entre as amostras.
 // `row(y)` prepara a linha; `at(x)` devolve 0..255. Só depende de (semente, x, y).
-class Octave {
+export class Octave {
   constructor(seed, width, stepX, stepY, channel) {
     this.seed = seed; this.stepX = stepX; this.stepY = stepY; this.channel = channel;
     this.line = new Int32Array(Math.floor(width / stepX) + 2);

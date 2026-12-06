@@ -64,11 +64,11 @@ void main(){
 export const propagate = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uSeed,uLight,uSky;
+uniform sampler2D uSeed,uLight,uSky,uSkyCol;
 uniform ivec2 uSize;
 uniform float uK,uKd,uSolid,uSolidHard,uFace,uSpread,uBounce,uScatter;
 uniform vec3 uWater,uSkyTop;
-uniform int uTop;
+uniform int uTop,uCol;
 layout(location=0) out vec4 outLight;
 layout(location=1) out vec4 outSky;
 const ivec2 O[8]=ivec2[8](ivec2(1,0),ivec2(-1,0),ivec2(0,1),ivec2(0,-1),ivec2(1,1),ivec2(-1,1),ivec2(1,-1),ivec2(-1,-1));
@@ -98,6 +98,8 @@ void main(){
   vec3 sk=vec3(0.);
   if(q.y==0){
     if(uTop==1)sk=uSkyTop;
+    // Janela abaixo do topo (fase gerada): o céu que desceu pelas colunas abertas até aqui (CPU).
+    else if(uCol==1)sk=uSkyTop*texelFetch(uSkyCol,ivec2(q.x,0),0).r;
   }else{
     float wsum=0.;
     for(int dx=-1;dx<=1;dx++){

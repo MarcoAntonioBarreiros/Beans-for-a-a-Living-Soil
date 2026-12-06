@@ -279,3 +279,51 @@ export const LUZ = Object.freeze({
   // brasa vai do amarelo-branco (combustível cheio, BRASA_CHEIA tiques ou mais) ao vermelho (no fim).
   BRASA_BRILHO: 0.3, BRASA_CHEIA: 110,
 });
+
+// Gerador de fase (fase.js, blocos.js, validacao.js). Tudo em células (~30 µm). Valem para a
+// geração; o que nasce dela é estado da simulação como qualquer outro.
+export const FASE = Object.freeze({
+  // Tamanho: 3 telas de largura × 4 de altura (a tela é a região ativa de 640 × 384).
+  W: 1920, H: 1536,
+  // Faixas: linha média de cada limite, a partir do topo da fase, e quanto ela ondula (±).
+  // SUPERFICIE: topo do solo; a palhada fica por cima, em até PALHA_ALTURA linhas. O topo do
+  // pé-de-grade é quase plano (a raiz não sobe); a base ondula mais.
+  SUPERFICIE: 58, SUPERFICIE_ONDA: 5, PALHA_ALTURA: 30,
+  PE_TOPO: 480, PE_TOPO_ONDA: 4, PE_ESPESSURA: 46, PE_BASE_ONDA: 10,
+  FUNDO_TOPO: 1236, FUNDO_ONDA: 26,
+  // Palhada: pedaços por 100 colunas, comprimento, espessura e inclinação máxima (/100).
+  PALHA_PECAS: 7, PALHA_MIN: 40, PALHA_VAR: 150, PALHA_ESP: 5, PALHA_ESP_VAR: 9, PALHA_INCLINA: 12,
+  // Minhoca anécica: galerias, raio (mín + variação), desvio lento e tremor (amplitude, ±) e o fim:
+  // uma delas desce até o fundo; as outras param no horizonte B. A câmara terminal é RAIO × 1,4.
+  ANEC_N: 3, ANEC_R: 22, ANEC_R_VAR: 12, ANEC_SERPENTE: 70, ANEC_TREMOR: 7, ANEC_REVESTE: 4,
+  // Minhoca endógica antiga: galerias no A e no B, raio, comprimento, trechos (abertos ou
+  // entupidos de coprólito, com chance ENDO_ENTUPIDO/100) e quanto a direção pode inclinar (de 64).
+  ENDO_A: 5, ENDO_B: 2, ENDO_R: 9, ENDO_R_VAR: 6, ENDO_COMP: 320, ENDO_COMP_VAR: 760,
+  ENDO_TRECHO: 70, ENDO_TRECHO_VAR: 150, ENDO_ENTUPIDO: 45, ENDO_INCLINA: 9,
+  // Raízes mortas (da safra anterior), traçadas pelo código de crescimento da raiz numa grade
+  // RAIZ_GRADE vezes mais grossa: quantas, por quantos tiques, e o raio do canal no topo e no fundo
+  // por ordem do ramo (eixo, lateral, radicela).
+  // RAIZ_DEITADA: trecho deitado mais longo que fica (em células da grade grossa); RAIZ_ONDULA: quanto
+  // o canal se desvia da grade (±, em x; metade em y).
+  RAIZ_MORTA_N: 5, RAIZ_GRADE: 4, RAIZ_TIQUES: 2600, RAIZ_ESPACO: 150, RAIZ_DEITADA: 10, RAIZ_ONDULA: 14,
+  RAIZ_R_TOPO: [8, 3, 2], RAIZ_R_FUNDO: [3, 2, 1],
+  // Câmaras de empacotamento: tamanho da grade de sorteio por faixa (A, B, fundo), chance (/100) por
+  // casa e raios (mín + variação) em x e y. O pé-de-grade não tem câmara.
+  CAMARA_GRADE: [118, 150, 230], CAMARA_CHANCE: [62, 45, 25],
+  CAMARA_RX: [20, 8, 6], CAMARA_RX_VAR: [44, 16, 10], CAMARA_RY: [13, 6, 5], CAMARA_RY_VAR: [26, 10, 7],
+  // Corredores entre câmaras e até as galerias: alcance máximo e raio por faixa (A, B, fundo).
+  CORREDOR_ALCANCE: [270, 200, 160], CORREDOR_R: [6, 2, 1], CORREDOR_R_VAR: [4, 2, 1],
+  // Bolsões de argila expansiva no B (de 0 a FENDA_BOLSOES) e o tamanho das células das fendas.
+  FENDA_BOLSOES: 2, FENDA_CELULA: 34,
+  // Bolsões de Al³⁺ no fundo (só textura e registro por ora; a química vem depois).
+  AL_BOLSOES: 3,
+  // Umidade inicial (fração de CAP, ×256) por faixa; a palhada nasce seca (pega fogo).
+  UMIDO_A: 150, UMIDO_B: 140, UMIDO_PALHA: 50,
+  // Textura de bloco: lado do ladrilho (sem costura), em células.
+  LADRILHO: 240,
+  // Validação: folga do colêmbolo (quadrado livre), abrigo (largura × altura livres), quantos no
+  // mínimo, distância mínima entre eles e alcance máximo de qualquer ponto até um abrigo.
+  FOLGA: 12, ABRIGO_W: 36, ABRIGO_H: 22, ABRIGO_MIN: 6, ABRIGO_ESPACO: 220, ABRIGO_ALCANCE: 480,
+  // Passagem mínima aberta pelo validador (raio) e tentativas antes de sortear de novo.
+  LIGACAO_R: 9, TENTATIVAS: 6,
+});
