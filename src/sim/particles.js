@@ -1,0 +1,406 @@
+import { M, P, HARD } from './params.js';
+import { hash } from './rng.js';
+import { release } from './materials.js';
+
+// Partículas livres (M3), como no Noita: a célula que recebe impulso sai da grade e voa, levando
+// tudo o que tinha (material, cor herdada da pintura, água, biologia e soluto). Voa com gravidade e
+// arrasto, quica ou escorre nas paredes e, ao parar, volta à grade na primeira posição livre.
+// A matéria é conservada: nada é criado nem apagado aqui, exceto o que entra pelo livro-caixa
+// (gotas da cápsula e da chuva) e as faíscas, que não são matéria.
+//
+// Tudo em inteiros: posição e velocidade em 1/256 de célula (por tique). Arrays contíguos, sem
+// objeto por partícula; a partícula que acaba dá lugar à última da lista (ordem determinística).
+// A partícula só ocupa espaço vazio (ar): ao entrar numa célula ocupada, colide.
+//
+// Tipos: MATERIA (célula solta; sem material e com biologia = microcolônia, base da descarga da
+// carga do colêmbolo), PROJETIL (o tiro do lançador, que estoura no impacto) e FAISCA (emissiva,
+// de vida curta, não é matéria).
+
+export const KIND = Object.freeze({ MATERIA: 0, PROJETIL: 1, FAISCA: 2 });
+export const CARGA = Object.freeze({ AGUA: 1, AR: 2, ACIDO: 3, FAISCA: 4 });
+const ONE = 256, HALF = 128;
+const sign = v => (v > 0) - (v < 0);
+const abs = Math.abs;
+// Cor da gota no ar (a mesma do shader para gota solta), para o rastro das partículas d'água.
+const DROP = [102, 173, 184];
+
+export class Particles {
+  constructor(w, max = P.PART_MAX) {
+    this.max = max; this.n = 0; this.serial = 0; this.peak = 0;
+    const I = () => new Int32Array(max), B = () => new Uint8Array(max);
+    this.x = I(); this.y = I(); this.vx = I(); this.vy = I(); this.id = I();
+    this.mat = B(); this.wat = B(); this.cr = B(); this.cg = B(); this.cb = B();
+    this.org = B(); this.int = B(); this.eps = B(); this.sol = B(); this.solk = B();
+    this.kind = B(); this.carga = B(); this.bounce = B(); this.glow = B();
+    this.stick = new Int8Array(max); this.age = new Uint16Array(max); this.life = new Uint16Array(max);
+    // Ganchos das reações (M4): chamados no impacto de uma partícula e na explosão.
+    this.reactions = null;
+    this.w = w;
+  }
+  // Água guardada nas partículas (entra no livro-caixa do mundo).
+  water() { let t = 0; for (let k = 0; k < this.n; k++) t += this.wat[k]; return t; }
+  // Nova partícula na posição (em 1/256 de célula) com velocidade; -1 se o teto foi atingido.
+  spawn(x, y, vx, vy, kind = KIND.MATERIA) {
+    if (this.n >= this.max) return -1;
+    const k = this.n++;
+    if (this.n > this.peak) this.peak = this.n;
+    this.x[k] = x; this.y[k] = y; this.vx[k] = vx; this.vy[k] = vy; this.id[k] = this.serial++;
+    this.mat[k] = this.wat[k] = this.cr[k] = this.cg[k] = this.cb[k] = 0;
+    this.org[k] = this.int[k] = this.eps[k] = this.sol[k] = this.solk[k] = 0;
+    this.kind[k] = kind; this.carga[k] = this.bounce[k] = this.glow[k] = 0;
+    this.stick[k] = 0; this.age[k] = 0; this.life[k] = 0;
+    return k;
+  }
+  remove(k) {
+    const last = --this.n;
+    if (k === last) return;
+    for (const a of [this.x, this.y, this.vx, this.vy, this.id, this.mat, this.wat, this.cr, this.cg, this.cb,
+      this.org, this.int, this.eps, this.sol, this.solk, this.kind, this.carga, this.bounce, this.glow,
+      this.stick, this.age, this.life]) a[k] = a[last];
+  }
+  // Tira a célula da grade e a lança. O agregado perde a coesão (vira grão solto).
+  lift(w, cx, cy, vx, vy) {
+    if (!w.inside(cx, cy)) return -1;
+    const i = w.index(cx, cy), m = w.mat[i];
+    if (m === M.AR) return -1;
+    const k = this.spawn(cx * ONE + HALF, cy * ONE + HALF, vx, vy);
+    if (k < 0) return -1;
+    this.mat[k] = m === M.AGREGADO ? M.AREIA : m; this.wat[k] = w.wat[i];
+    this.cr[k] = w.cr[i]; this.cg[k] = w.cg[i]; this.cb[k] = w.cb[i];
+    this.org[k] = w.bio.organismo(i); this.int[k] = w.bio.intensidade(i); this.eps[k] = w.bio.eps(i);
+    if (w.sol) { this.sol[k] = w.sol[i]; this.solk[k] = w.solk[i]; w.sol[i] = w.solk[i] = 0; }
+    w.mat[i] = M.AR; w.wat[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.anchor[i] = 0;
+    w.vx[i] = w.vy[i] = 0; w.flags[i] = 0;
+    w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
+    w.poreVersion++; w.touch(cx, cy);
+    // O que estava preso a ela passa a depender do próprio apoio.
+    if (w.palette) release(w, cx, cy, 1);
+    return k;
+  }
+  // Célula livre para a partícula ocupar (dentro da região ativa e vazia).
+  free(w, cx, cy) { return w.inside(cx, cy) && w.mat[w.index(cx, cy)] === M.AR; }
+  // Devolve a partícula à grade na primeira célula livre perto dela. Falso se não achou lugar.
+  land(w, k) {
+    const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
+    // Quanto mais tempo sem lugar, mais longe procura.
+    const [tx, ty] = this.nearest(w, cx, cy, Math.min(16, 3 + (this.age[k] >> 3)));
+    if (tx < 0) return false;
+    const i = w.index(tx, ty), m = this.mat[k];
+    if (!m) {
+      // Microcolônia: a biologia passa para o sólido logo abaixo (ou ao lado) de onde ela parou.
+      for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
+        const j = w.inside(tx + dx, ty + dy) ? w.index(tx + dx, ty + dy) : -1;
+        if (j >= 0 && w.mat[j] !== M.AR && w.mat[j] !== M.AGUA && w.mat[j] !== M.GAS) { this.colonize(w, k, tx + dx, ty + dy); break; }
+      }
+      this.remove(k);
+      return true;
+    }
+    w.mat[i] = m; w.wat[i] = this.wat[k];
+    w.cr[i] = this.cr[k]; w.cg[i] = this.cg[k]; w.cb[i] = this.cb[k];
+    w.anchor[i] = 0; w.flags[i] = 0;
+    w.bio.definir(i, this.org[k], this.int[k]); w.bio.definirEps(i, this.eps[k]);
+    if (w.sol) { w.sol[i] = this.sol[k]; w.solk[i] = this.solk[k]; }
+    // O líquido entra na grade com a velocidade que trazia (1/8 de célula por subpasso dos fluidos).
+    const liquid = m === M.AGUA || m === M.MUCILAGEM;
+    const fv = v => Math.max(-P.WATER_VMAX, Math.min(P.WATER_VMAX, v >> 6));
+    w.vx[i] = liquid ? fv(this.vx[k]) : 0; w.vy[i] = liquid ? fv(this.vy[k]) : 0;
+    w.poreVersion++; w.touch(tx, ty);
+    this.remove(k);
+    return true;
+  }
+  // Célula livre mais próxima de (cx, cy), em anéis até `reach`; [-1, -1] se não houver.
+  // Só vale a célula que se alcança em linha reta sem cruzar material que resiste (pedra, raiz,
+  // quartzo): a busca não põe nada do outro lado de uma parede.
+  nearest(w, cx, cy, reach) {
+    if (this.free(w, cx, cy)) return [cx, cy];
+    for (let r = 1; r <= reach; r++)
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (abs(dx) !== r && abs(dy) !== r) continue;
+        if (this.free(w, cx + dx, cy + dy) && this.clear(w, cx, cy, cx + dx, cy + dy)) return [cx + dx, cy + dy];
+      }
+    return [-1, -1];
+  }
+  clear(w, x0, y0, x1, y1) {
+    const sx = sign(x1 - x0), sy = sign(y1 - y0), adx = abs(x1 - x0), ady = -abs(y1 - y0);
+    let err = adx + ady, x = x0, y = y0;
+    while (x !== x1 || y !== y1) {
+      const e2 = 2 * err;
+      if (e2 >= ady) { err += ady; x += sx; }
+      if (e2 <= adx) { err += adx; y += sy; }
+      if (x === x1 && y === y1) break;
+      if (!w.inside(x, y) || HARD[w.mat[w.index(x, y)]] >= 255) return false;
+    }
+    return true;
+  }
+  // Deposita a microcolônia (partícula sem material) no sólido atingido.
+  colonize(w, k, hx, hy) {
+    if (!w.inside(hx, hy)) return;
+    const j = w.index(hx, hy);
+    if (w.mat[j] === M.AR || w.mat[j] === M.AGUA || w.mat[j] === M.GAS) return;
+    if (this.int[k] > w.bio.intensidade(j)) w.bio.definir(j, this.org[k], this.int[k]);
+    w.touch(hx, hy);
+  }
+  run(w) {
+    for (let k = 0; k < this.n;) {
+      if (this.update(w, k)) k++;
+    }
+  }
+  // Um tique de uma partícula. Devolve falso se ela saiu da lista (o índice k passa a ser outra).
+  update(w, k) {
+    this.age[k]++;
+    const kind = this.kind[k];
+    if (kind === KIND.FAISCA) {
+      if (--this.life[k] === 0) { this.remove(k); return false; }
+    }
+    if (this.age[k] > P.PART_AGE_MAX * 2 && kind === KIND.MATERIA) {
+      // Presa sem lugar por muito tempo: tenta pousar com alcance maior a cada tique.
+      if (this.land(w, k)) return false;
+    }
+    const m = this.mat[k], gas = m === M.GAS, liquid = m === M.AGUA || m === M.MUCILAGEM;
+    // Escorrendo pela parede (a gota que bateu de lado): desce devagar enquanto há parede ao lado.
+    if (this.stick[k]) return this.creep(w, k);
+    let vx = this.vx[k], vy = this.vy[k];
+    vy += gas ? -P.PART_GAS_LIFT : P.PART_G;
+    const drag = gas ? P.PART_GAS_DRAG : P.PART_DRAG;
+    vx -= (vx * drag) >> 8; vy -= (vy * drag) >> 8;
+    vx = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vx)); vy = Math.max(-P.PART_VMAX, Math.min(P.PART_VMAX, vy));
+    this.vx[k] = vx; this.vy[k] = vy;
+    let x = this.x[k], y = this.y[k], cx = x >> 8, cy = y >> 8;
+    // A célula onde ela está foi ocupada (a água escorreu para lá): pousa por perto.
+    if (kind !== KIND.FAISCA && !this.free(w, cx, cy)) {
+      if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, cx, cy, false, true); return false; }
+      if (this.land(w, k)) return false;
+    }
+    // Varredura em passos de no máximo uma célula: não atravessa parede de uma célula.
+    const steps = Math.max(1, Math.ceil(Math.max(abs(vx), abs(vy)) / ONE));
+    for (let s = 1; s <= steps; s++) {
+      const nx = this.x[k] + Math.trunc(vx * s / steps) - Math.trunc(vx * (s - 1) / steps);
+      const ny = this.y[k] + Math.trunc(vy * s / steps) - Math.trunc(vy * (s - 1) / steps);
+      const ncx = nx >> 8, ncy = ny >> 8;
+      if (ncx === cx && ncy === cy) { this.x[k] = nx; this.y[k] = ny; continue; }
+      const pass = (a, b) => kind === KIND.FAISCA ? w.inside(a, b) && (w.mat[w.index(a, b)] === M.AR || w.mat[w.index(a, b)] === M.GAS) : this.free(w, a, b);
+      let blockX = false, blockY = false;
+      if (!pass(ncx, ncy)) {
+        blockX = ncx !== cx && !pass(ncx, cy);
+        blockY = ncy !== cy && !pass(cx, ncy);
+        if (!blockX && !blockY) { blockX = ncx !== cx; blockY = ncy !== cy; }
+      } else if (ncx !== cx && ncy !== cy && !pass(ncx, cy) && !pass(cx, ncy)) {
+        // Fresta diagonal entre dois sólidos: não passa.
+        blockX = blockY = true;
+      }
+      if (blockX || blockY) {
+        const hx = blockX && !blockY ? ncx : cx, hy = blockY ? ncy : cy;
+        return this.collide(w, k, cx, cy, blockY ? hx : ncx, hy, blockX, blockY);
+      }
+      this.x[k] = nx; this.y[k] = ny; cx = ncx; cy = ncy;
+    }
+    // Quase parada e apoiada: pousa (o grão segue pela física da grade: cai e escorrega).
+    if (kind === KIND.MATERIA && abs(vx) + abs(vy) < P.PART_LAND_V && !gas && !this.free(w, cx, cy + 1)) {
+      if (this.land(w, k)) return false;
+    }
+    if (gas && abs(vx) + abs(vy) < P.PART_LAND_V && this.age[k] > 4) { if (this.land(w, k)) return false; }
+    return true;
+  }
+  creep(w, k) {
+    const cx = this.x[k] >> 8, cy = this.y[k] >> 8, side = this.stick[k];
+    // Sem parede ao lado: volta a cair. Com algo embaixo: pousa (vira água da grade).
+    if (this.free(w, cx + side, cy)) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = 0; return true; }
+    const ny = this.y[k] + P.PART_CREEP;
+    if ((ny >> 8) !== cy && !this.free(w, cx, ny >> 8)) return !this.land(w, k);
+    this.y[k] = ny;
+    return true;
+  }
+  // Colisão: (cx, cy) é a célula livre onde a partícula está; (hx, hy), a que ela atingiu.
+  collide(w, k, cx, cy, hx, hy, blockX, blockY) {
+    const kind = this.kind[k], m = this.mat[k];
+    let vx = this.vx[k], vy = this.vy[k];
+    const speed = abs(vx) + abs(vy);
+    const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
+    if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false; }
+    if (kind === KIND.FAISCA) {
+      if (blockX) vx = -(vx * P.SPARK_REST) >> 8;
+      if (blockY) vy = -(vy * P.SPARK_REST) >> 8;
+      this.vx[k] = vx; this.vy[k] = vy;
+      return true;
+    }
+    // As reações (M4) olham o impacto antes da física: gota na superfície, gota em torrão seco.
+    // impact devolve 0 (nada aconteceu), 1 (a partícula segue) ou 2 (ela saiu da lista).
+    const reacted = this.reactions ? this.reactions.impact(w, this, k, hx, hy, blockX, blockY, speed) : 0;
+    if (reacted) return reacted === 1;
+    if (!m) { this.colonize(w, k, hx, hy); this.remove(k); return false; }
+    const h = hash(w.seed, w.tick, this.id[k], 80);
+    // Impacto forte em grão solto (areia que não está presa): arranca o grão.
+    if (speed >= P.PART_KICK_V && w.inside(hx, hy) && hit === M.AREIA && !w.anchor[w.index(hx, hy)] && h % P.PART_KICK === 0)
+      this.lift(w, hx, hy, (vx >> 2) + ((h >>> 8) % 256) - 128, -abs(vy >> 1) - 200);
+    if (m === M.GAS) { this.land(w, k); return false; }
+    if (m === M.AGUA || m === M.MUCILAGEM) {
+      const fast = speed >= P.PART_SPLASH_V;
+      if (hit === M.AGUA) {
+        // Gota na água: entra na grade com a velocidade que trazia (empurra a superfície); se veio
+        // rápido, levanta a água em que bateu (coroa do respingo).
+        if (fast && (h >>> 4) % 2 === 0) {
+          const back = (abs(vy) * P.PART_REST_LIQ) >> 8;
+          this.lift(w, hx, hy, ((h >>> 12) % 512) - 256 + (vx >> 1), blockY ? -sign(vy) * back - 120 : -200);
+        }
+        if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
+        return false;
+      }
+      if (fast && this.bounce[k] < 1) {
+        // Spray: a gota rápida ricocheteia uma vez, perdendo quase tudo.
+        if (blockX) vx = -(vx * P.PART_REST_LIQ) >> 8;
+        if (blockY) vy = -(vy * P.PART_REST_LIQ) >> 8;
+        this.vx[k] = (vx * 3) >> 2; this.vy[k] = vy; this.bounce[k]++;
+        return true;
+      }
+      if (blockX && !blockY) {
+        // Bateu de lado: gruda e escorre pela parede.
+        this.stick[k] = sign(vx) || 1; this.vx[k] = 0; this.vy[k] = 0;
+        return true;
+      }
+      if (!this.land(w, k)) { this.vx[k] = this.vy[k] = 0; return true; }
+      return false;
+    }
+    // Grão: quica perdendo energia e escorrega; pousa quando parar ou depois de alguns quiques.
+    if (blockX) vx = -(vx * P.PART_REST) >> 8;
+    if (blockY) { vy = -(vy * P.PART_REST) >> 8; vx = (vx * P.PART_FRICTION) >> 8; }
+    if (blockX && !blockY) vy = (vy * P.PART_FRICTION) >> 8;
+    this.bounce[k]++;
+    const supported = !this.free(w, cx, cy + 1);
+    if (supported && (this.bounce[k] > P.PART_BOUNCES || abs(vx) + abs(vy) < P.PART_LAND_V)) {
+      if (this.land(w, k)) return false;
+    }
+    // Sem apoio, depois dos quiques, só cai (escorrega pela parede).
+    if (this.bounce[k] > P.PART_BOUNCES) vx = (vx * P.PART_FRICTION) >> 9;
+    this.vx[k] = vx; this.vy[k] = vy;
+    return true;
+  }
+  // Explosão física (ar comprimido): impulso radial que decai com a distância e é bloqueado pelo
+  // que está no caminho. O que recebe mais energia que a própria dureza sai voando. Lê o estado
+  // antes de soltar qualquer célula (a ordem não muda o resultado).
+  explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS) {
+    const out = [];
+    const hard = (i) => {
+      const m = w.mat[i];
+      // Argila úmida e lama se partem mais fácil que a seca.
+      if (m === M.ARGILA && w.wat[i] >= 90) return HARD[m] >> 1;
+      return HARD[m];
+    };
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > radius * radius) continue;
+      const x = x0 + dx, y = y0 + dy;
+      if (!w.inside(x, y)) continue;
+      const i = w.index(x, y);
+      if (w.mat[i] === M.AR) continue;
+      const d = Math.round(Math.sqrt(d2) * 16);
+      let e = Math.floor(energy * (radius * 16 - d) / (radius * 16));
+      // O que está entre o centro e a célula segura parte da energia (Bresenham).
+      let ax = x0, ay = y0;
+      const sx = sign(dx), sy = sign(dy), adx = abs(dx), ady = -abs(dy);
+      let err = adx + ady;
+      while ((ax !== x || ay !== y) && e > 0) {
+        const e2 = 2 * err;
+        if (e2 >= ady) { err += ady; ax += sx; }
+        if (e2 <= adx) { err += adx; ay += sy; }
+        if (ax === x && ay === y) break;
+        if (w.inside(ax, ay)) e -= Math.min(255, hard(w.index(ax, ay))) * P.EXPLO_BLOCK;
+      }
+      const hd = hard(i);
+      if (hd >= 255 || e <= hd) continue;
+      out.push(x, y, e - hd);
+    }
+    for (let n = 0; n < out.length; n += 3) {
+      const x = out[n], y = out[n + 1], e = out[n + 2], dx = x - x0, dy = y - y0;
+      const h = hash(w.seed, w.tick, (y - w.top) * w.width + x, 81);
+      const len = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) * 16));
+      const v = e * P.EXPLO_KICK;
+      const jx = (h % 257) - 128, jy = ((h >>> 9) % 257) - 128;
+      this.lift(w, x, y, Math.trunc(dx * 16 * v / len / 8) + jx * 2, Math.trunc(dy * 16 * v / len / 8) + jy * 2 - P.EXPLO_UP);
+    }
+    // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
+    if (w.palette) release(w, x0, y0, radius + 3);
+    this.reactions?.blast?.(w, x0, y0, radius);
+  }
+  // Um leque de partículas a partir de (cx, cy), em torno da normal (nx, ny) da superfície
+  // atingida. `make(k, h)` completa cada uma. Só inteiros: direção = normal + tangente × t.
+  fan(w, k, cx, cy, nx, ny, count, speed, spread, make) {
+    const x = cx * ONE + HALF, y = cy * ONE + HALF;
+    for (let n = 0; n < count; n++) {
+      const h = hash(w.seed, this.id[k], n, 82);
+      const t = (h % 513) - 256, a = 256 - (abs(t) >> 1);
+      const s = speed + ((h >>> 10) % spread);
+      // Tangente: (−ny, nx).
+      const dx = (nx * a + -ny * t) >> 8, dy = (ny * a + nx * t) >> 8;
+      const p = this.spawn(x, y, (dx * s) >> 8, ((dy * s) >> 8) - 200);
+      if (p < 0) return;
+      make(p, h);
+    }
+  }
+  // Leque de gotas da cápsula: segue o tiro refletido na superfície (perde metade da força), mais
+  // um empurrão para fora dela e um espalhamento. Assim o leque voa em arco a partir do impacto.
+  splat(w, k, cx, cy, blockX, blockY, make) {
+    let rx = this.vx[k], ry = this.vy[k];
+    if (blockX) rx = -rx;
+    if (blockY) ry = -ry;
+    rx = (rx * P.CAPSULE_KEEP) >> 8; ry = (ry * P.CAPSULE_KEEP) >> 8;
+    const nx = blockX ? -sign(this.vx[k]) : 0, ny = blockY ? -sign(this.vy[k]) : (blockX ? 0 : -1);
+    const x = cx * ONE + HALF, y = cy * ONE + HALF, sp = P.CAPSULE_SPREAD;
+    for (let n = 0; n < P.CAPSULE_DROPS; n++) {
+      const h = hash(w.seed, this.id[k], n, 83);
+      const push = P.CAPSULE_SPEED * ((h & 255) + 64) >> 8;
+      const p = this.spawn(x, y, rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), ry + ny * push + ((h >>> 18) % sp) - (sp >> 1));
+      if (p < 0) return;
+      make(p, h);
+    }
+  }
+  // O projétil estoura: (cx, cy) é onde ele estava; (hx, hy), o que ele atingiu.
+  burst(w, k, cx, cy, hx, hy, blockX, blockY) {
+    const carga = this.carga[k];
+    // Normal da superfície atingida (aponta para fora dela); sem informação, para cima.
+    let nx = blockX ? -sign(this.vx[k]) * 256 : 0, ny = blockY ? -sign(this.vy[k]) * 256 : 0;
+    if (!nx && !ny) ny = -256;
+    if (nx && ny) { nx = (nx * 181) >> 8; ny = (ny * 181) >> 8; }
+    if (carga === CARGA.AR) { this.remove(k); this.explode(w, hx, hy); return; }
+    // Estourou dentro de algo (disparado de dentro do solo): a carga sai do vazio mais próximo; sem
+    // vazio por perto, não estoura (nada é criado).
+    [cx, cy] = this.nearest(w, cx, cy, 16);
+    if (cx < 0) { this.remove(k); return; }
+    const water = w.palette?.[M.AGUA];
+    if (carga === CARGA.AGUA || carga === CARGA.ACIDO) {
+      this.splat(w, k, cx, cy, blockX, blockY, (p, h) => {
+        this.mat[p] = M.AGUA; this.wat[p] = P.W_AGUA; w.ledger.adicionada += P.W_AGUA;
+        if (water?.length) { const c = 3 * ((h >>> 20) % (water.length / 3)); this.cr[p] = water[c]; this.cg[p] = water[c + 1]; this.cb[p] = water[c + 2]; }
+        if (carga === CARGA.ACIDO) this.reactions?.acid?.(this, p);
+      });
+    } else if (carga === CARGA.FAISCA) {
+      this.fan(w, k, cx, cy, nx, ny, P.SPARK_COUNT, P.SPARK_SPEED, P.SPARK_SPEED, (p, h) => {
+        this.kind[p] = KIND.FAISCA; this.life[p] = P.SPARK_LIFE + (h >>> 20) % P.SPARK_LIFE_VAR;
+        this.glow[p] = 255; this.cr[p] = 255; this.cg[p] = 214 + ((h >>> 8) & 31); this.cb[p] = 120 + ((h >>> 14) & 63);
+      });
+    }
+    this.remove(k);
+  }
+  // Lançador: projétil com a carga escolhida, a partir de (x, y), velocidade em 1/256 de célula.
+  launch(w, x, y, vx, vy, carga) {
+    const k = this.spawn(x * ONE + HALF, y * ONE + HALF, vx, vy, KIND.PROJETIL);
+    if (k < 0) return;
+    this.carga[k] = carga;
+    const c = carga === CARGA.AGUA ? [120, 200, 220] : carga === CARGA.AR ? [235, 235, 225] : carga === CARGA.ACIDO ? [214, 188, 240] : [255, 230, 150];
+    this.cr[k] = c[0]; this.cg[k] = c[1]; this.cb[k] = c[2];
+    if (carga === CARGA.FAISCA) this.glow[k] = 160;
+  }
+  // Gota de chuva: entra pelo topo como partícula, já caindo.
+  drop(w, x, y, h) {
+    const k = this.spawn(x * ONE + HALF, y * ONE + HALF, ((h >>> 4) % (2 * P.RAIN_DRIFT + 1)) - P.RAIN_DRIFT, P.RAIN_V);
+    if (k < 0) return false;
+    this.mat[k] = M.AGUA; this.wat[k] = P.W_AGUA;
+    const water = w.palette?.[M.AGUA];
+    if (water?.length) { const c = 3 * ((h >>> 16) % (water.length / 3)); this.cr[k] = water[c]; this.cg[k] = water[c + 1]; this.cb[k] = water[c + 2]; }
+    return true;
+  }
+  // Para o desenho: cor de cada partícula (a gota no ar é clara, como no shader).
+  color(k) {
+    if (this.mat[k] === M.AGUA && !this.solk[k]) return DROP;
+    return [this.cr[k], this.cg[k], this.cb[k]];
+  }
+}

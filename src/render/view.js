@@ -1,4 +1,4 @@
-import { snapshot,units,glyphs } from '../sim/snapshot.js';
+import { snapshot,units,glyphs,overlay } from '../sim/snapshot.js';
 import { P } from '../sim/params.js';
 
 export class View {
@@ -12,6 +12,8 @@ export class View {
     // Cor dos grãos (só na cena de teste) e quantas linhas a janela mostra no mínimo: 0 = a cena
     // inteira cabe na tela, com a maior escala inteira que ainda a cobre.
     this.tints=null;this.rows=190;
+    // Pontos da mira do lançador (pares x, y em células do mundo), só desenho.
+    this.aim=null;this.extra=null;
     // Unidades de população visíveis: 6 valores por unidade (ver `units`).
     this.units=new Int16Array(4096*6);this.unitCount=0;this.unitW=P.UNIT_W;this.unitH=P.UNIT_H;
     // Bastonetes do biofilme: 4 valores por bastonete (ver `glyphs`). `unitMode` liga as unidades.
@@ -55,6 +57,12 @@ export class View {
   snapshot(root) {
     this.position();
     snapshot(this.world,root,this.x,this.y,this.width,this.height,this.pixels,this.tints);
+    if(this.tints){
+      // Emissão e solutos (camada extra) e, por cima, as partículas livres e a mira do lançador.
+      this.extra??=new Uint8Array(this.tints.length);
+      this.extra.fill(0);
+      overlay(this.world,this.x,this.y,this.width,this.height,this.pixels,this.tints,this.extra,this.aim);
+    }
     if(this.unitMode) this.unitCount=units(this.world,root,this.x,this.y,this.width,this.height,this.units,this.unitW,this.unitH);
     else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);
   }

@@ -86,6 +86,8 @@ export class Renderer {
     gl.uniform2i(use('uBgSize'),w.aw,w.ah);
     this.uViaja=use('uViaja');this.uFundo=use('uFundo');
     gl.uniform1i(use('uAir'),5);
+    // Emissão e solutos (unidade 6): partículas emissivas e reações.
+    this.extraTexture=texture(gl,w.aw,w.ah);gl.uniform1i(use('uExtra'),6);
     this.uAirRect=use('uAirRect');
     // Densidade do gás no ar simulado (unidade 5), com filtro linear: a névoa sai contínua.
     this.airTexture=null;this.air=null;
@@ -107,6 +109,8 @@ export class Renderer {
     if(this.scene){
       gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.tint);
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,v.width,v.height,gl.RGBA,gl.UNSIGNED_BYTE,v.tints);
+      gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,this.extraTexture);
+      if(v.extra)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,v.width,v.height,gl.RGBA,gl.UNSIGNED_BYTE,v.extra);
       gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.paint);
       gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
       if(this.air){

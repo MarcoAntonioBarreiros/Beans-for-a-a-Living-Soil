@@ -133,3 +133,37 @@ export function glyphs(w,x0,y0,width,height,out) {
   }
   return n;
 }
+
+// Códigos de desenho gravados no canal de material do retrato (não são materiais da simulação):
+// partícula, rastro da partícula e pontos da mira do lançador.
+export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202});
+// Partículas livres (M3) e mira, por cima do retrato: 1 pixel na cor da partícula e um rastro
+// curto de 1 a 2 pixels para trás, só sobre o ar. `extra` (RGBA por célula): R = emissão
+// (faíscas, reações); G e B ficam para os solutos (M4). Só leitura.
+export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
+  const parts=w.parts;
+  if(!parts) return;
+  const put=(x,y,code,c,glow,fade)=>{
+    x-=x0;y-=y0;
+    if(x<0||y<0||x>=width||y>=height) return;
+    const p=(y*width+x)*4, m=data[p];
+    if(code===DRAW.TRAIL && m!==M.AR && m!==M.GAS) return;
+    if(code===DRAW.TRAIL && m===DRAW.PART) return;
+    data[p]=code;
+    tints[p]=(c[0]*fade)>>8;tints[p+1]=(c[1]*fade)>>8;tints[p+2]=(c[2]*fade)>>8;
+    if(extra) extra[p]=Math.max(extra[p],(glow*fade)>>8);
+  };
+  for(let k=0;k<parts.n;k++){
+    const x=parts.x[k]>>8, y=parts.y[k]>>8, c=parts.color(k), glow=parts.glow[k];
+    const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
+    // Faísca apaga no fim da vida.
+    const fade=parts.kind[k]===2 ? Math.min(256,parts.life[k]*24) : 256;
+    if(speed>256){
+      const sx=Math.round(vx*256/speed), sy=Math.round(vy*256/speed);
+      const n=speed>768?2:1;
+      for(let t=n;t>=1;t--) put((parts.x[k]-sx*t)>>8,(parts.y[k]-sy*t)>>8,DRAW.TRAIL,c,glow,(fade*(t===1?150:90))>>8);
+    }
+    put(x,y,DRAW.PART,c,glow,fade);
+  }
+  for(let n=0;aim && n<aim.length;n+=2) put(aim[n],aim[n+1],DRAW.TRAIL,[255,248,220],0,230);
+}

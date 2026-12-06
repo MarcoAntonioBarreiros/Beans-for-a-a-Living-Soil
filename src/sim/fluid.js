@@ -293,6 +293,8 @@ export class Fluids {
     for (let k = 0; k < n; k++) {
       const h = hash(w.seed, w.tick, k, 54), x = w.ax + 1 + h % (w.aw - 2), y = w.ay, i = w.index(x, y);
       if (w.mat[i] !== M.AR) continue;
+      // Com as partículas (M3), a chuva cai em gotas que voam e respingam no impacto.
+      if (w.parts) { if (w.parts.drop(w, x, y, h)) w.ledger.adicionada += P.W_AGUA; continue; }
       w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA; w.ledger.adicionada += P.W_AGUA;
       w.anchor[i] = 0; w.vx[i] = 0; w.vy[i] = 16;
       if (colors?.length) { const c = 3 * ((h >>> 16) % (colors.length / 3)); w.cr[i] = colors[c]; w.cg[i] = colors[c + 1]; w.cb[i] = colors[c + 2]; }

@@ -25,6 +25,8 @@ export class World {
     this.fluid = options.fluid ?? false;
     // Chuva: gotas por tique (ferramenta da cena de teste; faz parte do estado da simulação).
     this.rain = 0;
+    // Partículas livres (M3): criadas pela simulação quando os fluidos estão ligados.
+    this.parts = null;
     this.tick = this.top = this.ax = this.ay = 0;
     this.fx = this.width >> 1;
     this.fy = P.SURFACE;
@@ -143,7 +145,7 @@ export class World {
     }
   }
   totalWater() {
-    let total = this.dormantWater + sum(this.wat);
+    let total = this.dormantWater + sum(this.wat) + (this.parts ? this.parts.water() : 0);
     for (const page of this.cold.values()) total += page.agua;
     return total;
   }

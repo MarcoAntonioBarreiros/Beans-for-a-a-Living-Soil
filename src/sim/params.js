@@ -66,7 +66,31 @@ export const P = Object.freeze({
   // Jacobi; difusão (/256); dissolução 1/2^AIR_DECAY por tique, mais AIR_FADE abaixo de AIR_THIN.
   AIR_CELL: 4, AIR_PUFF: 1024, AIR_BUOY: 200, AIR_STIR: 120, AIR_VORT: 160, AIR_DAMP: 7, AIR_ITER: 20,
   AIR_DIFFUSE: 10, AIR_DECAY: 10, AIR_THIN: 160, AIR_FADE: 1, GAS_RELEASE: 2,
+  // Partículas livres (M3, particles.js). Posição e velocidade em ponto fixo: 256 = uma célula, por
+  // tique. Gravidade e empuxo do gás por tique; arrasto do ar (/256 por tique). Restituição dos grãos
+  // e das gotas que ricocheteiam (/256) e atrito no quique (/256). O grão pousa abaixo de
+  // PART_LAND_V ou depois de PART_BOUNCES quiques, se tiver apoio; PART_AGE_MAX tiques é o limite de
+  // voo. A gota que bate de lado escorre pela parede a PART_CREEP por tique. Acima de PART_SPLASH_V a
+  // gota ricocheteia (spray) e levanta a água em que bate; acima de PART_KICK_V a partícula arranca o
+  // grão solto em que bate (chance 1/PART_KICK).
+  PART_MAX: 20000, PART_G: 128, PART_GAS_LIFT: 40, PART_DRAG: 4, PART_GAS_DRAG: 24, PART_VMAX: 6144,
+  PART_REST: 110, PART_FRICTION: 190, PART_LAND_V: 160, PART_BOUNCES: 2, PART_AGE_MAX: 300,
+  PART_CREEP: 70, PART_SPLASH_V: 1300, PART_REST_LIQ: 70, PART_KICK_V: 1200, PART_KICK: 3,
+  // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
+  // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
+  // para cima. A dureza de cada material está em HARD.
+  EXPLO_RADIUS: 16, EXPLO_ENERGY: 160, EXPLO_BLOCK: 2, EXPLO_KICK: 26, EXPLO_UP: 300,
+  // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
+  // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
+  LAUNCH_GAIN: 26, CAPSULE_DROPS: 140, CAPSULE_SPEED: 420, CAPSULE_SPREAD: 700, CAPSULE_KEEP: 120,
+  SPARK_COUNT: 48, SPARK_LIFE: 30, SPARK_LIFE_VAR: 40, SPARK_SPEED: 1500, SPARK_REST: 150,
+  // Chuva em gotas: velocidade inicial (/256 por tique) e deriva lateral máxima.
+  RAIN_V: 1400, RAIN_DRIFT: 90,
 });
+
+// Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
+// soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
+export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90);
 
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
   QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14 });

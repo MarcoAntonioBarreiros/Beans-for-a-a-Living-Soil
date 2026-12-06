@@ -1,7 +1,18 @@
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
-export function teste(renderer,seed,sim) {
+export function teste(renderer,seed,sim,charge) {
   const bar=document.querySelector('#ferramentas'), state={on:true};
+  // Carga do lançador (ferramenta de teste).
+  if(charge){
+    const label=document.createElement('label'), select=document.createElement('select');
+    label.textContent='Carga ';
+    for(const [value,text] of [[1,"Cápsula d'água"],[2,'Ar comprimido']]){
+      const o=document.createElement('option');o.value=value;o.textContent=text;select.append(o);
+    }
+    select.onchange=()=>{charge.value=Number(select.value);};
+    label.append(select);bar.append(label);
+    state.select=select;
+  }
   const check=(text,value,change)=>{
     const label=document.createElement('label'), box=document.createElement('input');
     box.type='checkbox';box.checked=value;box.onchange=()=>change(box.checked);

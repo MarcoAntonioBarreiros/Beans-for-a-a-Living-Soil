@@ -21,6 +21,9 @@ export const BANCADAS = Object.freeze({
   bolsao: { coluna: [166, 189, 196, 325], nivel: 206, bolsao: [215, 262, 301, 325], lente: [212, 265, 298, 300], camara: [212, 265, 240, 297] },
   u: { esquerdo: [440, 451], direito: [520, 531], topo: 200, canal: [312, 322], nivel: 214, tampao: [482, 489] },
   bolhas: { x0: 345, x1: 384, y0: 240, y1: 322, agua: 250, membrana: 311 },
+  // 5. Câmara de tiro (M3): caixa de pedra com ar dentro, para o lançador. Dentro: um monte de
+  // areia solta, um pilar de pedra, um bloco de agregado e um pedaço de raiz.
+  camara: { x0: 448, x1: 575, y0: 101, y1: 187, monte: [452, 492, 14], pilar: [500, 505, 150], bloco: [520, 545, 165], raiz: [552, 574, 174, 177] },
 });
 
 const STONE = [[74, 70, 66], [88, 82, 76], [62, 58, 55], [98, 92, 84], [80, 74, 68]];
@@ -42,6 +45,12 @@ export function stampTrials(scene) {
     else if (m === M.PEDRA) c = STONE[h % STONE.length];
     else if (m === M.ARGILA) c = CLAY[h % CLAY.length];
     else if (m === M.GAS) c = GASC[h % GASC.length];
+    // Grão de solo sobre o que era poro na pintura: cor da paleta do agregado, em grãos de 2 × 2.
+    else if ((m === M.AREIA || m === M.AGREGADO) && rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2] < 90) {
+      const pal = palette[M.AGREGADO] ?? palette[M.AREIA], k = 3 * (hash(7, x >> 1, y >> 1, 71) % (pal.length / 3));
+      c = [pal[k], pal[k + 1], pal[k + 2]];
+    }
+    else if (m === M.RAIZ) c = [[196, 172, 138], [182, 158, 126], [210, 188, 152]][h % 3];
     else if (m === M.AGUA) { const k = 3 * (h % (water.length / 3)); c = [water[k], water[k + 1], water[k + 2]]; }
     // Coprólito: a cor da pintura naquele ponto, escurecida e puxada para o marrom.
     else if (m === M.COPROLITO) c = [rgb[i * 3] * .55 + 30, rgb[i * 3 + 1] * .5 + 18, rgb[i * 3 + 2] * .45 + 10].map(v => Math.min(255, v | 0));
@@ -89,5 +98,17 @@ export function stampTrials(scene) {
   box(t.x0, t.x1, t.agua, t.membrana - 1, M.AGUA);
   box(t.x0, t.x1, t.membrana, t.membrana + 1, M.ARGILA);
   box(t.x0, t.x1, t.membrana + 2, t.y1, M.GAS);
+
+  // 5. Câmara de tiro.
+  const c = BANCADAS.camara;
+  box(c.x0 - 3, c.x1 + 3, c.y0 - 3, c.y1 + 3, M.PEDRA);
+  box(c.x0, c.x1, c.y0, c.y1, M.AR);
+  const [mx0, mx1, mh] = c.monte, mid = (mx0 + mx1) >> 1;
+  for (let x = mx0; x <= mx1; x++) for (let y = c.y1 - Math.max(0, mh - Math.abs(x - mid) * 2 * mh / (mx1 - mx0)) | 0; y <= c.y1; y++) {
+    set(x, y, M.AREIA); anchor[y * W + x] = 0;       // solta: cai e escorrega
+  }
+  box(c.pilar[0], c.pilar[1], c.pilar[2], c.y1, M.PEDRA);
+  box(c.bloco[0], c.bloco[1], c.bloco[2], c.y1, M.AGREGADO);
+  box(c.raiz[0], c.raiz[1], c.raiz[2], c.raiz[3], M.RAIZ);
   return scene;
 }

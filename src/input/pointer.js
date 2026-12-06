@@ -48,6 +48,26 @@ export function controls(view,sim,clock,params,options={}) {
       if(twice<=dx){error+=dx;y0+=sy;}
     }
   }
+  // Lançador (cena de teste): arrastar a partir do ponto de saída define direção e força; a mira
+  // mostra o arco (só desenho); soltar dispara. A velocidade vai na ação: o tiro é reproduzível.
+  let aimFrom=null;
+  const shot=(x,y)=>{
+    const cap=params.PART_VMAX, g=params.LAUNCH_GAIN;
+    let vx=(x-aimFrom.x)*g, vy=(y-aimFrom.y)*g;
+    const s=Math.max(Math.abs(vx),Math.abs(vy));
+    if(s>cap){vx=Math.round(vx*cap/s);vy=Math.round(vy*cap/s);}
+    return {vx,vy};
+  };
+  function aim(x,y) {
+    const {vx,vy}=shot(x,y), pts=[];
+    let px=aimFrom.x*256+128, py=aimFrom.y*256+128, ux=vx, uy=vy;
+    for(let t=0;t<48;t++){
+      uy+=params.PART_G;ux-=(ux*params.PART_DRAG)>>8;uy-=(uy*params.PART_DRAG)>>8;
+      px+=ux;py+=uy;
+      if(t%2===0)pts.push(px>>8,py>>8);
+    }
+    view.aim=pts;
+  }
   function point(event,first) {
     const rect=canvas.getBoundingClientRect();
     const px=Math.floor((event.clientX-rect.left)*canvas.width/rect.width/view.scale);
@@ -57,6 +77,11 @@ export function controls(view,sim,clock,params,options={}) {
       view.follow=false;view.center=null;view.x=originX+startX-px;view.y=originY+startY-py;view.position();
     } else {
       const x=view.x+Math.max(0,Math.min(view.width-1,px)), y=view.y+Math.max(0,Math.min(view.height-1,py));
+      if(tool==='LANCAR'){
+        if(first) aimFrom={x,y};
+        if(aimFrom) aim(x,y);
+        return;
+      }
       if(first || x!==lastX || y!==lastY) stroke(first?x:lastX,first?y:lastY,x,y,first);
       lastX=x;lastY=y;
     }
@@ -69,7 +94,18 @@ export function controls(view,sim,clock,params,options={}) {
     point(e,true);
   };
   canvas.onpointermove=e=>{if(e.pointerId===pointer)point(e,false);};
-  canvas.onpointerup=e=>{if(e.pointerId===pointer){point(e,false);pointer=null;}};
-  canvas.onlostpointercapture=canvas.onpointercancel=()=>{pointer=null;};
+  canvas.onpointerup=e=>{
+    if(e.pointerId!==pointer) return;
+    point(e,false);pointer=null;
+    if(tool==='LANCAR' && aimFrom && !pan){
+      const rect=canvas.getBoundingClientRect();
+      const x=view.x+Math.max(0,Math.min(view.width-1,Math.floor((e.clientX-rect.left)*canvas.width/rect.width/view.scale)));
+      const y=view.y+Math.max(0,Math.min(view.height-1,Math.floor((e.clientY-rect.top)*canvas.height/rect.height/view.scale)));
+      const {vx,vy}=shot(x,y);
+      sim.actions.enqueue({tique:sim.world.tick+1,ferramenta:'LANCAR',x:aimFrom.x,y:aimFrom.y,raio:0,vx,vy,carga:options.charge?.()??1});
+    }
+    aimFrom=null;view.aim=null;
+  };
+  canvas.onlostpointercapture=canvas.onpointercancel=()=>{pointer=null;aimFrom=null;view.aim=null;};
   return {pause};
 }

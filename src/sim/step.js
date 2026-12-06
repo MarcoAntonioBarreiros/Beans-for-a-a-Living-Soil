@@ -8,6 +8,7 @@ import { Swarm } from './swarm.js';
 import { Worms } from './worm.js';
 import { Fungus } from './fungus.js';
 import { Fluids } from './fluid.js';
+import { Particles } from './particles.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -22,9 +23,12 @@ export class Simulation {
     this.fungus = new Fungus();
     // Fluidos do M2 só quando o mundo os pede (cena pintada).
     this.fluids = world.fluid ? new Fluids(world) : null;
+    // Partículas livres (M3), também só com os fluidos: respingo, explosão, chuva em gotas, lançador.
+    this.particles = world.fluid ? (world.parts = new Particles(world)) : null;
     // Inocular solta células móveis; a minhoca nasce onde o pincel começa.
     // CHUVA chega uma vez por ação, com a intensidade no raio.
-    this.paint = (w,tool,x,y,raio) => tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
+    this.paint = (w,tool,x,y,raio,action) => tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
+      : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
       : tool==='INOCULAR' ? this.swarm.release(w,x,y)
       : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : tool==='FUNGO' ? this.fungus.inoculate(w,x,y) : paint(w,tool,x,y);
   }
@@ -35,6 +39,7 @@ export class Simulation {
     w.place(w.fx, w.fy);
     this.physics.run(w);
     this.fluids?.run(w);
+    this.particles?.run(w);
     this.water.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);

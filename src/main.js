@@ -97,9 +97,10 @@ async function start() {
     if(!panel){sim.step();return;}
     const start=performance.now();sim.step();panel.step(performance.now()-start);
   });
-  const input=testScene ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama'},follow:false})
+  const charge={value:1};
+  const input=testScene ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',LANCAR:'Lançador'},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
-  const scale=testScene ? teste(renderer,seed,sim) : null;
+  const scale=testScene ? teste(renderer,seed,sim,charge) : null;
   if(bench || query.get('painel')==='1') panel=new Panel(sim,clock,view,renderer,input,bench);
   const bloom=document.querySelector('#bloom');
   bloom.onchange=()=>{renderer.bloom=bloom.checked;};

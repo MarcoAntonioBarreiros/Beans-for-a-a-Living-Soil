@@ -472,6 +472,46 @@ minhoca) e pediu para testar no motor.
   GitHub Pages) foi avançada até a `cena-teste`, sem merge: o site continua no mesmo endereço e na
   mesma origem, e a `main` segue sem tocar. Cena de teste em `?cena=teste`.
 
+## 2026-12-06 — M2 aprovado
+
+- O Marco **aprovou o M2** (fluidos: água com velocidade e coesão, pressão por corpo d'água, gás e ar
+  simulado, lama e mucilagem; até o commit `6b4286b`). Segue o M3 (partículas livres e lançador),
+  com o escopo em `docs/cena-teste-m3.md`.
+
+## 2026-12-06 — M3: partículas livres e lançador
+
+- **Partículas livres** em `src/sim/particles.js`, ligadas junto com os fluidos (por ora só na cena
+  pintada). A célula atingida sai da grade levando material, cor herdada, água, biologia e soluto;
+  voa em ponto fixo inteiro (1/256 de célula), com gravidade, arrasto e, no gás, empuxo; ao parar
+  volta à grade na célula livre mais próxima que se alcança em linha reta sem cruzar pedra, raiz ou
+  quartzo (a busca não põe nada do outro lado de uma parede). Varredura em passos de no máximo uma
+  célula, com bloqueio de fresta diagonal. Teto em `PART_MAX` (20 mil), arrays contíguos.
+- **Gota**: na água, entra na grade com a velocidade que trazia (camadas do M2) e, se rápida,
+  levanta a água em que bateu; na parede, gruda e escorre (`PART_CREEP`); rápida contra sólido,
+  ricocheteia uma vez (spray). "Dividir em gotas menores" virou spray e coroa: a célula d'água é a
+  menor porção (8 bits, cheia = 240), e dividi-la quebraria o desenho e a conservação.
+- **Grão**: quica até `PART_BOUNCES` vezes perdendo energia e só pousa com apoio embaixo (a argila
+  seca não fica pendurada no ar); depois segue pela física da grade.
+- **Microcolônia**: partícula sem material, só com a camada biológica; ao pousar, passa a biologia
+  para o sólido embaixo. Sem uso ainda: é a base da descarga da carga do colêmbolo.
+- **Explosão física** (ar comprimido): impulso radial que decai com a distância e é bloqueado pela
+  dureza do que está no caminho (`HARD`, por material, em `params.js`); pedra, raiz e quartzo
+  resistem; o agregado atingido vira grão solto; a cratera solta a ancoragem em volta e o resto
+  desaba pela regra de apoio.
+- **Chuva em gotas**: com as partículas ligadas, a chuva entra pelo topo como partícula já caindo
+  e respinga no impacto, arrancando grão solto (chance `PART_KICK`).
+- **Lançador** (ferramenta de teste): arrastar a partir do ponto de saída define direção e força,
+  com o arco desenhado (só desenho); soltar dispara. O tiro é uma ação com velocidade e carga: é
+  reproduzível. Cargas do M3: cápsula d'água (leque que segue o tiro refletido na superfície) e
+  ar comprimido. Disparado de dentro do solo, estoura ali.
+- **Câmara de tiro** (bancada 5 em `ensaios.js`): caixa de pedra com monte de areia solta, pilar de
+  pedra, bloco de agregado e raiz, para o Marco testar o lançador.
+- Desenho: 1 pixel por partícula na sua cor (gota no ar clara) e rastro de 1 a 2 pixels; a
+  emissão vai numa camada nova (`extra`), lida pelo bloom.
+- Testes novos (`tests/particulas.test.js`): conservação de grãos e do livro-caixa com explosões,
+  cápsulas e chuva; assentamento em tempo limitado; determinismo com o lançador; nada atravessa
+  parede de uma célula; microcolônia.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

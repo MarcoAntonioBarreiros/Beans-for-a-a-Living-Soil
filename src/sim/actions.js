@@ -8,8 +8,10 @@ export class Actions {
   apply(world, visit) {
     const batch = this.byTick.get(world.tick);
     if (!batch) return;
-    for (const { ferramenta, x, y, raio } of batch) {
-      if (ferramenta === 'CHUVA') { visit(world, ferramenta, x, y, raio); continue; }
+    for (const action of batch) {
+      const { ferramenta, x, y, raio } = action;
+      // Chuva e lançador chegam uma vez por ação (o lançador leva velocidade e carga na ação).
+      if (ferramenta === 'CHUVA' || ferramenta === 'LANCAR') { visit(world, ferramenta, x, y, raio, action); continue; }
       for (let cy = Math.max(world.ay, y-raio); cy <= Math.min(world.ay+world.ah-1, y+raio); cy++)
         for (let cx = Math.max(world.ax, x-raio); cx <= Math.min(world.ax+world.aw-1, x+raio); cx++)
           if ((cx-x)**2 + (cy-y)**2 <= raio**2) visit(world, ferramenta, cx, cy);

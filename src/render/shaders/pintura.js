@@ -7,7 +7,7 @@ import { CAP, P, M } from '../../sim/params.js';
 export const paintedSurface = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uState,uTint,uPaint,uBg,uAir;
+uniform sampler2D uState,uTint,uPaint,uBg,uAir,uExtra;
 uniform vec4 uAirRect;
 uniform ivec2 uOrigin,uSize,uBgSize;
 uniform int uViaja,uFundo,uEffects,uSpecks;
@@ -19,7 +19,7 @@ int material(ivec2 p){
   if(p.x<0||p.y<0||p.x>=uSize.x||p.y>=uSize.y)return -1;
   return int(texelFetch(uState,p,0).r*255.0+.5);
 }
-bool open(int m){return m==${M.AR}||m==${M.GAS};}
+bool open(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
 // Fundo visto pelos poros: paralaxe leve (0,8) e sombra perto das paredes (oclusão simples).
 vec3 behind(ivec2 p,ivec2 world){
   if(uFundo==0)return vec3(.035,.03,.028);
@@ -61,6 +61,13 @@ void main(){
   vec4 data=texelFetch(uState,p,0);
   int m=int(data.r*255.0+.5);
   emission=vec4(0.);
+  // Partículas livres, rastro e mira (códigos de desenho 200 a 202): a cor vem pronta na camada de
+  // cor; a emissão (faíscas), na camada extra.
+  if(m>=200){
+    vec3 c=texelFetch(uTint,p,0).rgb;
+    float g=texelFetch(uExtra,p,0).r;
+    color=vec4(c+g*.25,1.);emission=vec4(c*g*1.4,1.);return;
+  }
   // Água pintada e ainda parada (ancorada): é a pintura, pixel a pixel.
   if(m==${M.AGUA} && texelFetch(uTint,p,0).a>.995){color=vec4(grainColor(p,world),1.);return;}
   // Gás: dentro d'água é bolha (miolo claro, borda brilhante); no ar, um véu quase invisível.
