@@ -75,10 +75,17 @@ export class Renderer {
     this.vao=gl.createVertexArray();
     gl.bindVertexArray(this.vao);
   }
+  // Troca a imagem de fundo (RGBA do tamanho da região ativa), sem reiniciar.
+  setBackground(data) {
+    const gl=this.gl, w=this.world;
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.background);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   // Texturas da cena pintada: cor dos grãos (unidade 2), pintura original (3) e fundo (4).
   setupScene(w,scene) {
     const gl=this.gl, use=name=>gl.getUniformLocation(this.cell,name);
-    this.viaja=true;this.fundo=true;
+    this.viaja=true;this.fundo=true;this.world=w;this.sceneColor=scene.cor;
     this.tint=texture(gl,w.aw,w.ah);
     this.paint=texture(gl,w.aw,w.ah);
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w.aw,w.ah,gl.RGBA,gl.UNSIGNED_BYTE,scene.cor);

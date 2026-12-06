@@ -1,3 +1,5 @@
+import { FUNDOS,cover } from '../render/fundos.js';
+
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
 export function teste(renderer,seed,sim,charge) {
@@ -19,6 +21,23 @@ export function teste(renderer,seed,sim,charge) {
     label.append(box,text);bar.append(label);
   };
   check('Fundo',renderer.fundo,v=>{renderer.fundo=v;});
+  // Qual imagem de fundo (troca na hora; o endereço guarda a escolha para o Reiniciar).
+  {
+    const label=document.createElement('label'), select=document.createElement('select');
+    const now=new URLSearchParams(location.search).get('fundo')??FUNDOS[0];
+    for(const name of [...FUNDOS,'pintura']){
+      const o=document.createElement('option');o.value=name;o.textContent=name==='pintura'?'da pintura':name;o.selected=name===now;select.append(o);
+    }
+    select.onchange=async()=>{
+      const w=renderer.world, name=select.value;
+      const data=name==='pintura'
+        ? (await import('../../ferramentas/pintura-core.js')).deriveBackground(renderer.sceneColor,w.aw,w.ah)
+        : await cover(name,w.aw,w.ah);
+      renderer.setBackground(data);
+      const q=new URLSearchParams(location.search);q.set('fundo',name);history.replaceState(null,'','?'+q);
+    };
+    label.append('Imagem ',select);bar.append(label);
+  }
   // Luz (M5): desligada, a cena aparece como foi pintada (ambiente de depuração, para ver tudo).
   const light=renderer.lighting;
   if(light){

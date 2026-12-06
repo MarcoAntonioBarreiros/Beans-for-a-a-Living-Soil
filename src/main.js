@@ -13,6 +13,7 @@ import { drawFungus } from './render/fungus.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
 import { stampTrials } from './sim/ensaios.js';
+import { FUNDOS,cover } from './render/fundos.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -30,18 +31,6 @@ function crop(image,W,H) {
   for(let y=0;y<H;y++) out.set(image.data.subarray(y*image.width*4,(y*image.width+W)*4),y*W*4);
   return out;
 }
-// Imagem de fundo escalada para cobrir W × H (centralizada, cortando o que sobra).
-async function cover(name,W,H) {
-  let response;
-  for(const ext of ['png','jpg','jpeg','webp']) { response=await fetch('./assets/fundos/'+name+'.'+ext); if(response.ok) break; }
-  if(!response.ok) throw Error('Não encontrei assets/fundos/'+name);
-  const bitmap=await createImageBitmap(await response.blob());
-  const k=Math.max(W/bitmap.width,H/bitmap.height), w=bitmap.width*k, h=bitmap.height*k;
-  const canvas=new OffscreenCanvas(W,H), ctx=canvas.getContext('2d',{willReadFrequently:true});
-  ctx.imageSmoothingQuality='high';
-  ctx.drawImage(bitmap,(W-w)/2,(H-h)/2,w,h);
-  return ctx.getImageData(0,0,W,H).data;
-}
 // ?cena=teste&pintura=<nome>: assets/cenas/<nome>/cor.png, material.png e fundo.png (opcional).
 async function loadPainting(name,trials) {
   if(!/^[\w-]+$/.test(name)) throw Error('Nome de pintura inválido: '+name);
@@ -51,10 +40,10 @@ async function loadPainting(name,trials) {
   const W=Math.floor(cor.width/32)*32, H=Math.floor(cor.height/32)*32;
   const corData=crop(cor,W,H), matData=crop(material,W,H);
   let fundo;
-  // ?fundo=<nome>: imagem de assets/fundos/ (png ou jpg, qualquer tamanho) no lugar do fundo; a
-  // pintura continua colorindo os pixels.
-  const chosen=new URLSearchParams(location.search).get('fundo');
-  if(chosen && /^[\w-]+$/.test(chosen)) fundo=await cover(chosen,W,H).catch(e=>{console.warn(e);});
+  // Fundo: imagem de assets/fundos/ (?fundo=<nome>; padrão o primeiro da lista); a pintura continua
+  // colorindo os pixels. ?fundo=pintura usa o fundo derivado antigo.
+  const chosen=new URLSearchParams(location.search).get('fundo')??FUNDOS[0];
+  if(chosen!=='pintura') fundo=await cover(chosen,W,H).catch(e=>{console.warn(e);});
   if(!fundo) try { fundo=crop(await pixels(base+'fundo.png'),W,H); }
   catch { const core=await import('../ferramentas/pintura-core.js'); fundo=core.deriveBackground(corData,W,H); }
   const scene=paintedScene(W,H,matData,corData,readLegend(legend));
