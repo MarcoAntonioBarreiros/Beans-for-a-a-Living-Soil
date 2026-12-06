@@ -61,7 +61,7 @@ export class View {
       // Emissão e solutos (camada extra) e, por cima, as partículas livres e a mira do lançador.
       this.extra??=new Uint8Array(this.tints.length);
       this.extra.fill(0);
-      overlay(this.world,this.x,this.y,this.width,this.height,this.pixels,this.tints,this.extra,this.aim);
+      this.emissionTotal=overlay(this.world,this.x,this.y,this.width,this.height,this.pixels,this.tints,this.extra,this.aim);
     }
     if(this.unitMode) this.unitCount=units(this.world,root,this.x,this.y,this.width,this.height,this.units,this.unitW,this.unitH);
     else this.glyphCount=glyphs(this.world,this.x,this.y,this.width,this.height,this.glyphs);

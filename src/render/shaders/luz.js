@@ -1,0 +1,198 @@
+import { M } from '../../sim/params.js';
+
+// Luz da cena pintada (M5). Tudo aqui é desenho: lê o retrato da simulação e nunca escreve nela.
+//
+// Técnica: propagação da luz numa grade (uma amostra por célula, ou por 2 × 2 ou 4 × 4 células),
+// a partir de uma textura de emissão. Cada passo, a amostra recebe o máximo do que chega das 8
+// vizinhas, com queda por distância; o ar deixa passar, a água absorve e tinge, o sólido só deixa a
+// luz entrar 1 a 2 células (a borda acende) e nunca a devolve para o outro lado: a parede não deixa
+// passar luz. O resultado do quadro anterior é o ponto de partida do seguinte, então a luz alcança
+// PASSOS células por quadro e o custo não depende de quantas fontes há (10 ou 2 mil faíscas custam
+// o mesmo). A luz do céu desce pelo mesmo caminho, uma linha por passo, abrindo um pouco para os
+// lados: entra só onde há abertura e forma o feixe.
+//
+// Valores de luz e emissão são guardados divididos por ENC (8), para caber também num alvo de 8 bits
+// quando o aparelho não renderiza em ponto flutuante.
+
+const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
+bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
+
+// Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 1 = sólido), mais o
+// clarão das explosões (luz que a cena recebe, bloqueada pelas paredes como qualquer outra).
+export const seed = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uEmit,uState;
+uniform ivec2 uView;
+uniform int uD,uFlashN;
+uniform float uGain;
+uniform vec4 uFlash[8];
+out vec4 outSeed;
+${OPEN}
+void main(){
+  ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD;
+  vec3 e=vec3(0.);vec3 sum=vec3(0.);
+  int n=0,solid=0,water=0;
+  for(int dy=0;dy<uD;dy++)for(int dx=0;dx<uD;dx++){
+    ivec2 p=base+ivec2(dx,dy);
+    if(p.x>=uView.x||p.y>=uView.y)continue;
+    vec3 v=texelFetch(uEmit,p,0).rgb;
+    e=max(e,v);sum+=v;n++;
+    int m=int(texelFetch(uState,p,0).r*255.+.5);
+    solid+=int(!openCell(m)&&!liquidCell(m));water+=int(liquidCell(m));
+  }
+  if(n>1)e=mix(e,sum/float(n),.5);
+  e*=uGain;
+  float type=solid*2>=max(n,1)?1.:water*2>=max(n,1)?.5:0.;
+  if(type<.75){
+    vec2 c=vec2(base)+float(uD)*.5;
+    for(int k=0;k<uFlashN;k++){
+      float d=distance(c,uFlash[k].xy)/max(uFlash[k].z,1.);
+      e+=vec3(1.,.72,.42)*uFlash[k].w*clamp(1.-d,0.,1.);
+    }
+  }
+  outSeed=vec4(e,type);
+}`;
+
+// Um passo de propagação: luz das fontes (saída 0) e luz do céu (saída 1). O tipo de cada amostra
+// vai junto no alfa da luz, para a vizinha ler tipo e luz numa leitura só.
+export const propagate = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSeed,uLight,uSky;
+uniform ivec2 uSize;
+uniform float uK,uKd,uSolid,uSpread,uBounce,uScatter;
+uniform vec3 uWater,uSkyTop;
+uniform int uTop;
+layout(location=0) out vec4 outLight;
+layout(location=1) out vec4 outSky;
+const ivec2 O[8]=ivec2[8](ivec2(1,0),ivec2(-1,0),ivec2(0,1),ivec2(0,-1),ivec2(1,1),ivec2(-1,1),ivec2(1,-1),ivec2(-1,-1));
+void main(){
+  ivec2 q=ivec2(gl_FragCoord.xy);
+  vec4 s=texelFetch(uSeed,q,0);
+  bool solid=s.a>.75, water=!solid&&s.a>.25;
+  vec3 trans=water?uWater:vec3(1.);
+  // Fontes: o máximo do que chega das vizinhas. Amostra aberta não recebe de sólido (a luz não sai
+  // do outro lado da parede); sólido que recebe de sólido perde uSolid por passo (borda acesa).
+  vec3 g=vec3(0.);
+  bool up[3]=bool[3](false,false,false); // acima é sólido (-1, 0, +1)
+  for(int k=0;k<8;k++){
+    ivec2 n=q+O[k];
+    if(n.x<0||n.y<0||n.x>=uSize.x||n.y>=uSize.y)continue;
+    vec4 l=texelFetch(uLight,n,0);
+    bool ns=l.a>.75;
+    if(O[k].y==-1)up[O[k].x+1]=ns;
+    if(!solid&&ns)continue;
+    g=max(g,l.rgb*((k<4?uK:uKd)*(solid&&ns?uSolid:1.)));
+  }
+  // Céu: desce da linha de cima (linha 0 = topo da janela), abrindo uSpread para cada lado. O que
+  // iria para uma parede fica no feixe (reflete nela): num poço estreito a luz chega ao fundo.
+  vec3 sk=vec3(0.);
+  if(q.y==0){
+    if(uTop==1)sk=uSkyTop;
+  }else{
+    float wsum=0.;
+    for(int dx=-1;dx<=1;dx++){
+      ivec2 n=q+ivec2(dx,-1);
+      if(n.x<0||n.x>=uSize.x)continue;
+      bool ns=up[dx+1];
+      if(!solid&&ns)continue;
+      float wgt=dx==0?1.-2.*uSpread:uSpread;
+      sk+=texelFetch(uSky,n,0).rgb*wgt*(solid&&ns?uSolid:1.);wsum+=wgt;
+    }
+    if(!solid&&wsum>0.)sk/=wsum;
+  }
+  sk*=trans;
+  // A superfície iluminada pelo céu devolve um pouco de luz para os poros em volta, e o feixe
+  // espalha um pouco na poeira do ar (ilumina as paredes do poço por onde desce).
+  vec3 bounce=sk*(solid?uBounce:uScatter);
+  outLight=vec4(s.rgb+bounce+g*trans,s.a);
+  outSky=vec4(sk,1.);
+}`;
+
+// Bloom: redução (a primeira, da emissão por célula, guarda metade do máximo para a faísca de um
+// pixel não sumir) e desfoque separável de 5 amostras em cada escala.
+export const bloomDown = `#version 300 es
+precision highp float;
+uniform sampler2D uInput;
+uniform ivec2 uSize;
+uniform int uFirst;
+out vec4 color;
+vec3 at(ivec2 p){return texelFetch(uInput,clamp(p,ivec2(0),uSize-1),0).rgb;}
+void main(){
+  ivec2 p=2*ivec2(gl_FragCoord.xy);
+  vec3 a=at(p),b=at(p+ivec2(1,0)),c=at(p+ivec2(0,1)),d=at(p+ivec2(1,1));
+  vec3 avg=(a+b+c+d)*.25;
+  color=vec4(uFirst==1?mix(avg,max(max(a,b),max(c,d)),.5):avg,1.);
+}`;
+export const bloomBlur = `#version 300 es
+precision highp float;
+uniform sampler2D uInput;
+uniform ivec2 uSize,uAxis;
+out vec4 color;
+vec3 at(ivec2 p){return texelFetch(uInput,clamp(p,ivec2(0),uSize-1),0).rgb;}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec3 v=at(p)*.375+.25*(at(p-uAxis)+at(p+uAxis))+.0625*(at(p-2*uAxis)+at(p+2*uAxis));
+  color=vec4(v,1.);
+}`;
+
+// Composição na tela: albedo das células (pixel nítido) vezes a luz (suave, filtrada), emissão
+// própria, bloom em quatro escalas, bola de luz do clarão, tinta da cena e mapeamento de tons.
+export const composite = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
+uniform ivec2 uView,uShake;
+uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
+uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee;
+uniform vec3 uTint;
+uniform vec4 uBloomW,uFlash[8];
+out vec4 color;
+${OPEN}
+const float ENC=8.;
+vec3 tone(vec3 c){
+  c*=uExposure;
+  // O que passa de 1 vaza para os outros canais: fonte forte estoura para o branco.
+  float over=max(max(c.r,max(c.g,c.b))-1.,0.);
+  c+=over*.35;
+  // Abaixo do joelho, a cor sai igual; acima, comprime até 1.
+  float k=uKnee;
+  vec3 hi=k+(1.-k)*(1.-exp(-(c-k)/(1.-k)));
+  return mix(c,hi,step(vec3(k),c));
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  p.y=uHeight-1-p.y;p+=uShake;
+  vec2 cf=(vec2(p)+.5)/float(uScale);
+  ivec2 c=clamp(ivec2(floor(cf)),ivec2(0),uView-1);
+  vec3 albedo=texelFetch(uColor,c,0).rgb;
+  vec3 em=texelFetch(uEmit,c,0).rgb*ENC;
+  int m=int(texelFetch(uState,c,0).r*255.+.5);
+  vec3 bloom=vec3(0.);
+  if(uBloomOn==1){
+    vec2 u=cf/vec2(uView);
+    bloom=(texture(uB0,u*vec2(uView)/2./vec2(textureSize(uB0,0))).rgb*uBloomW.x
+         +texture(uB1,u*vec2(uView)/4./vec2(textureSize(uB1,0))).rgb*uBloomW.y
+         +texture(uB2,u*vec2(uView)/8./vec2(textureSize(uB2,0))).rgb*uBloomW.z
+         +texture(uB3,u*vec2(uView)/16./vec2(textureSize(uB3,0))).rgb*uBloomW.w)*ENC;
+  }
+  if(uLit==0){color=vec4(min(albedo+em*.25+bloom*.5,1.),1.);return;}
+  vec2 lu=cf/float(uD)/vec2(textureSize(uLight,0));
+  vec3 L=texture(uLight,lu).rgb*ENC, S=texture(uSky,lu).rgb*ENC;
+  vec3 col;
+  // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.
+  // O céu ilumina o fundo por inteiro (acima da superfície é dia; no poro, o feixe bate na parede
+  // do fundo); a luz das fontes chega ao fundo enfraquecida.
+  if(openCell(m)&&m<200)col=albedo*(uAmbBg+uTint*.5+L*uBgLight+S)+S*uHaze;
+  else if(liquidCell(m))col=albedo*(uAmb+uTint+L+S)+S*uHazeWater*vec3(.45,.85,.9);
+  else col=albedo*(uAmb+uTint+L+S);
+  col+=em+bloom;
+  // Clarão: bola de luz quente, maior que um grão, que cresce e some (só desenho).
+  for(int k=0;k<uFlashN;k++){
+    float d=distance(cf,uFlash[k].xy)/max(uFlash[k].z,1.);
+    float a=exp(-d*d*2.5)*uFlash[k].w;
+    col+=a*mix(vec3(1.,.95,.82),vec3(1.,.52,.16),clamp(d,0.,1.));
+  }
+  color=vec4(tone(col),1.);
+}`;

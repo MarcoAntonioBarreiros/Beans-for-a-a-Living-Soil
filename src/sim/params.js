@@ -120,3 +120,41 @@ export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0,
 export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0);
 export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0);
 export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0);
+
+// Luz da cena pintada (M5). Só desenho: nada aqui é lido pela simulação, e mudar estes valores não
+// muda o hash. Ficam aqui para serem ajustados junto com os outros parâmetros (pedido do Marco).
+// Escala da luz: 1,0 = a luz que mostra a pintura como foi pintada.
+export const LUZ = Object.freeze({
+  // Resolução da luz: 1 = uma amostra por célula, 2 = metade, 4 = um quarto (padrão no celular: 2).
+  RES: 1, RES_MOBILE: 2,
+  // Passos de propagação por quadro (a luz guarda o quadro anterior e alcança PASSOS células por
+  // quadro; a do céu desce PASSOS_CEU linhas por quadro). Reduzidos pela resolução.
+  PASSOS: 24, PASSOS_CEU: 24,
+  // Ambiente (escuridão da base): frente e fundo. O fundo recebe só FUNDO_LUZ da luz que chega.
+  AMBIENTE: 0.035, AMBIENTE_FUNDO: 0.018, FUNDO_LUZ: 0.5,
+  // Queda da luz por célula no ar (0,95 alcança ~100 células numa fonte forte); água absorve e puxa
+  // para o verde-azulado (por célula, por canal); quanto passa para dentro do sólido (borda acesa).
+  QUEDA: 0.955, AGUA: [0.93, 0.975, 0.985], SOLIDO: 0.42,
+  // Luz do céu: cor, quanto abre para os lados ao descer (0 = feixe reto), quanto a superfície
+  // iluminada devolve para os poros e quanto o feixe aparece no ar (poeira) e na água em suspensão.
+  // CEU_ESPALHA: quanto do feixe vira luz que se espalha em volta (ilumina as paredes do poço).
+  CEU: [1.05, 1.0, 0.9], CEU_ABERTURA: 0.16, CEU_REBATE: 0.22, CEU_ESPALHA: 0.1, POEIRA: 0.2, POEIRA_AGUA: 0.22,
+  // Emissão: brilho próprio das células e partículas emissivas (faísca no máximo = EMISSAO) e
+  // quanto dessa emissão vira luz que ilumina em volta (LUZ_FONTE).
+  EMISSAO: 6.0, EMISSAO_REACAO: 3.0, EMISSAO_PLUMA: 2.6, PULSO_PLUMA: 0.35, LUZ_FONTE: 0.3,
+  // Bloom em quatro escalas (1/2, 1/4, 1/8, 1/16): peso de cada uma (halo curto intenso + largo suave).
+  BLOOM: [0.3, 0.22, 0.16, 0.13],
+  // Exposição e o joelho do mapeamento de tons (abaixo dele a cor sai igual à pintura).
+  EXPOSICAO: 1.0, JOELHO: 0.78,
+  // Tinta da cena inteira: a emissão total da janela (faíscas, reações; soma de 0 a 255 por fonte)
+  // tinge o ambiente até TINTA_MAX, chegando a 63% dele com TINTA de emissão; o clarão soma
+  // TINTA_CLARAO por explosão no começo.
+  TINTA: 60000, TINTA_MAX: 0.16, TINTA_CLARAO: 0.12,
+  // Clarão da explosão (só desenho): duração em ms, raio em células no começo e no fim, intensidade
+  // da bola de luz e da luz que ela joga na cena; tremor de tela em pixels de tela e duração.
+  CLARAO_MS: 420, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 4.0, CLARAO_LUZ: 4.5,
+  TREMOR: 5, TREMOR_MS: 260,
+  // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
+  // rampa branco → amarelo → laranja → vermelho-escuro → apagada.
+  FAISCA_BRANCA: 50,
+});

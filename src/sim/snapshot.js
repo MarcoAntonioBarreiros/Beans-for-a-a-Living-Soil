@@ -1,5 +1,5 @@
 import { ACTIVE } from './root.js';
-import { M,P } from './params.js';
+import { M,P,LUZ } from './params.js';
 import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
 
@@ -137,17 +137,30 @@ export function glyphs(w,x0,y0,width,height,out) {
 // Códigos de desenho gravados no canal de material do retrato (não são materiais da simulação):
 // partícula, rastro da partícula e pontos da mira do lançador.
 export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202});
+// Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
+// laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
+const RAMP = [[0, [70, 8, 2], 0], [0.18, [150, 24, 6], 40], [0.4, [255, 92, 18], 110], [0.65, [255, 190, 60], 190], [0.85, [255, 238, 170], 240], [1, [255, 252, 236], 255]];
+export function incandescence(life) {
+  const t = Math.max(0, Math.min(1, life / LUZ.FAISCA_BRANCA));
+  let k = 1;
+  while (k < RAMP.length - 1 && RAMP[k][0] < t) k++;
+  const [t0, c0, i0] = RAMP[k - 1], [t1, c1, i1] = RAMP[k], f = (t - t0) / (t1 - t0);
+  const mix = (a, b) => Math.round(a + (b - a) * f);
+  return [mix(c0[0], c1[0]), mix(c0[1], c1[1]), mix(c0[2], c1[2]), mix(i0, i1)];
+}
 // Partículas livres (M3) e mira, por cima do retrato: 1 pixel na cor da partícula e um rastro
 // curto de 1 a 2 pixels para trás, só sobre o ar. `extra` (RGBA por célula): R = emissão
-// (faíscas, reações); G e B ficam para os solutos (M4). Só leitura.
+// (faíscas, reações); G e B, o soluto (M4). Só leitura. Devolve a emissão total da janela (soma
+// das intensidades, 0 a 255 cada), que o render usa para tingir a cena (M5).
 export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
+  let total=0;
   // Camada extra das células: brilho das reações, soluto e quanto.
   if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
     let i=w.index(x0,y);
-    for(let x=x0;x<x0+width;x++,i++,p+=4){extra[p]=w.glow[i];extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;}
+    for(let x=x0;x<x0+width;x++,i++,p+=4){const g=w.glow[i];extra[p]=g;total+=g;extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;}
   }
   const parts=w.parts;
-  if(!parts) return;
+  if(!parts) return total;
   const put=(x,y,code,c,glow,fade)=>{
     x-=x0;y-=y0;
     if(x<0||y<0||x>=width||y>=height) return;
@@ -159,10 +172,11 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     if(extra){extra[p]=Math.max(extra[p],(glow*fade)>>8);extra[p+1]=extra[p+2]=0;}
   };
   for(let k=0;k<parts.n;k++){
-    const x=parts.x[k]>>8, y=parts.y[k]>>8, c=parts.color(k), glow=parts.glow[k];
+    const x=parts.x[k]>>8, y=parts.y[k]>>8;
+    let c=parts.color(k), glow=parts.glow[k], fade=256;
+    // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
+    if(parts.kind[k]===2){const r=incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
     const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
-    // Faísca apaga no fim da vida.
-    const fade=parts.kind[k]===2 ? Math.min(256,parts.life[k]*24) : 256;
     if(speed>256){
       const sx=Math.round(vx*256/speed), sy=Math.round(vy*256/speed);
       const n=speed>768?2:1;
@@ -171,4 +185,5 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     put(x,y,DRAW.PART,c,glow,fade);
   }
   for(let n=0;aim && n<aim.length;n+=2) put(aim[n],aim[n+1],DRAW.TRAIL,[255,248,220],0,230);
+  return total;
 }

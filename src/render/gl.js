@@ -2,6 +2,7 @@ import { vertex, compose } from './shaders/cells.js';
 import { surface,blur } from './shaders/light.js';
 import { Sprites } from './sprites.js';
 import { paintedSurface } from './shaders/pintura.js';
+import { Lighting } from './luz.js';
 
 function program(gl,fragment) {
   const id=gl.createProgram();
@@ -15,9 +16,9 @@ function program(gl,fragment) {
   if(!gl.getProgramParameter(id,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id));
   return id;
 }
-function texture(gl,width,height,filter=gl.NEAREST) {
+function texture(gl,width,height,filter=gl.NEAREST,format=gl.RGBA8) {
   const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,width,height);
+  gl.texStorage2D(gl.TEXTURE_2D,1,format,width,height);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
@@ -52,7 +53,9 @@ export class Renderer {
     this.uScale=gl.getUniformLocation(this.compose,'uScale');
     this.state=texture(gl,w.aw,w.ah); this.color=texture(gl,w.aw,w.ah);
     if(this.scene) this.setupScene(w,options.scene);
-    this.emission=texture(gl,w.aw,w.ah);
+    // Na cena pintada, a emissão é de alta faixa (M5) e a luz cuida do bloom e da composição.
+    this.lighting=this.scene?new Lighting(gl,w.aw,w.ah):null;
+    this.emission=texture(gl,w.aw,w.ah,gl.NEAREST,this.lighting?.format??gl.RGBA8);
     this.fbo=gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.color,0);
@@ -84,7 +87,7 @@ export class Renderer {
     gl.useProgram(this.cell);
     gl.uniform1i(use('uTint'),2);gl.uniform1i(use('uPaint'),3);gl.uniform1i(use('uBg'),4);
     gl.uniform2i(use('uBgSize'),w.aw,w.ah);
-    this.uViaja=use('uViaja');this.uFundo=use('uFundo');
+    this.uViaja=use('uViaja');this.uFundo=use('uFundo');this.uTime=use('uTime');
     gl.uniform1i(use('uAir'),5);
     // Emissão e solutos (unidade 6): partículas emissivas e reações.
     this.extraTexture=texture(gl,w.aw,w.ah);gl.uniform1i(use('uExtra'),6);
@@ -125,6 +128,7 @@ export class Renderer {
     gl.viewport(0,0,v.width,v.height); gl.useProgram(this.cell);
     if(this.scene){
       gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));
+      gl.uniform1f(this.uTime,(performance.now()/1000)%3600);
       const air=this.air;
       gl.uniform4f(this.uAirRect,air?air.gw*air.c:0,air?air.gh*air.c:0,0,0);
     }
@@ -136,6 +140,11 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES,0,3);
     this.sprites.draw(v);
     gl.bindVertexArray(this.vao);
+    if(this.lighting){
+      this.lighting.bloom=this.bloom;
+      this.lighting.draw({color:this.color,emission:this.emission,state:this.state},v,v.world.parts,v.emissionTotal??0,performance.now());
+      return;
+    }
     const bw=Math.ceil(v.width/4), bh=Math.ceil(v.height/4);
     if(this.bloom) {
       gl.useProgram(this.blur);gl.viewport(0,0,bw,bh);

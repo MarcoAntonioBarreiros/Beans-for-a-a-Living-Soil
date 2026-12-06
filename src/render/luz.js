@@ -1,0 +1,225 @@
+import { LUZ } from '../sim/params.js';
+import { vertex } from './shaders/cells.js';
+import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.js';
+
+// Luz da cena pintada (M5): emissão → propagação com oclusão (fontes e céu) → bloom em quatro
+// escalas → composição em alta faixa com mapeamento de tons. Só desenho: lê o retrato e a lista de
+// explosões recentes (para o clarão); não escreve na simulação. Técnica em shaders/luz.js.
+
+function program(gl, fragment) {
+  const id = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, source); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(id, sh); gl.deleteShader(sh);
+  }
+  gl.linkProgram(id);
+  if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id));
+  const u = {};
+  const n = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS);
+  for (let k = 0; k < n; k++) {
+    const name = gl.getActiveUniform(id, k).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(id, name);
+  }
+  return { id, u };
+}
+
+export class Lighting {
+  // emission: a textura de emissão por célula (saída 1 do shader da cena); hdr: alvo em ponto
+  // flutuante disponível.
+  constructor(gl, aw, ah) {
+    this.gl = gl;
+    this.hdr = !!gl.getExtension('EXT_color_buffer_float');
+    this.format = this.hdr ? gl.RGBA16F : gl.RGBA8;
+    this.aw = aw; this.ah = ah;
+    this.on = true; this.bloom = true;
+    this.res = matchMedia('(pointer: coarse)').matches ? LUZ.RES_MOBILE : LUZ.RES;
+    this.seedProg = program(gl, seed);
+    this.propProg = program(gl, propagate);
+    this.downProg = program(gl, bloomDown);
+    this.blurProg = program(gl, bloomBlur);
+    this.compProg = program(gl, composite);
+    // Bloom: quatro escalas, cada uma com dois alvos (o desfoque vai e volta).
+    this.levels = [];
+    for (let k = 1; k <= 4; k++) {
+      const w = Math.ceil(aw / 2 ** k), h = Math.ceil(ah / 2 ** k);
+      this.levels.push({ w, h, a: this.target(w, h, gl.LINEAR), b: this.target(w, h, gl.LINEAR) });
+    }
+    this.allocate();
+    // Clarões em andamento (tempo de tela) e explosões já vistas.
+    this.flashes = []; this.seen = new Set();
+    this.seedFlash = new Float32Array(32); this.ballFlash = new Float32Array(32);
+    this.shake = [0, 0];
+    // Temporizador de GPU, quando o aparelho oferece (custo da luz, do bloom e da composição).
+    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.pending = []; this.gpu = { luz: 0, bloom: 0, comp: 0, n: 0 };
+  }
+  texture(w, h, filter) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, this.format, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  fbo(...textures) {
+    const gl = this.gl, f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    textures.forEach((t, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0));
+    gl.drawBuffers(textures.map((_, k) => gl.COLOR_ATTACHMENT0 + k));
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Alvo da luz incompleto.');
+    return f;
+  }
+  target(w, h, filter) { const t = this.texture(w, h, filter); return { t, f: this.fbo(t) }; }
+  // Texturas da luz na resolução escolhida (1, 2 ou 4 células por amostra).
+  allocate() {
+    const gl = this.gl, D = this.res;
+    for (const t of this.lightTextures ?? []) gl.deleteTexture(t);
+    const w = Math.ceil(this.aw / D), h = Math.ceil(this.ah / D);
+    this.lw = w; this.lh = h;
+    this.seedT = this.target(w, h, gl.NEAREST);
+    this.light = [0, 1].map(() => ({ L: this.texture(w, h, gl.LINEAR), S: this.texture(w, h, gl.LINEAR) }));
+    for (const s of this.light) s.f = this.fbo(s.L, s.S);
+    this.lightTextures = [this.seedT.t, ...this.light.flatMap(s => [s.L, s.S])];
+    for (const s of this.light) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    this.cur = 0;
+  }
+  setRes(D) { if (D !== this.res) { this.res = D; this.allocate(); } }
+  // Clarões: cada explosão nova (pela lista da simulação) vira um pulso de luz que cresce e some,
+  // e um tremor de tela. Tempo de tela, não de simulação: com a simulação pausada o clarão acaba.
+  updateFlashes(parts, v, now) {
+    if (parts) for (const f of parts.flashes) {
+      const key = f.tique + ':' + f.x + ':' + f.y;
+      if (this.seen.has(key)) continue;
+      this.seen.add(key);
+      this.flashes.push({ x: f.x, y: f.y, e: f.energia / 200, t0: now });
+    }
+    if (this.seen.size > 256) this.seen = new Set([...this.seen].slice(-64));
+    this.flashes = this.flashes.filter(f => now - f.t0 < LUZ.CLARAO_MS).slice(-8);
+    let shake = 0, burst = 0;
+    this.flashN = this.flashes.length;
+    this.flashes.forEach((f, k) => {
+      const a = (now - f.t0) / LUZ.CLARAO_MS, fade = (1 - a) * (1 - a);
+      const r = LUZ.CLARAO_R0 + (LUZ.CLARAO_R1 - LUZ.CLARAO_R0) * Math.sqrt(a);
+      const x = f.x - v.x + 0.5, y = f.y - v.y + 0.5;
+      this.seedFlash.set([x, y, r * 2.2, LUZ.CLARAO_LUZ * f.e * fade / 8], k * 4);
+      this.ballFlash.set([x, y, r * 0.55, LUZ.CLARAO_BOLA * f.e * fade], k * 4);
+      burst += f.e * fade;
+      const s = now - f.t0;
+      if (s < LUZ.TREMOR_MS) shake = Math.max(shake, LUZ.TREMOR * f.e * (1 - s / LUZ.TREMOR_MS));
+    });
+    this.burst = burst;
+    this.shake = shake ? [Math.round((Math.random() * 2 - 1) * shake), Math.round((Math.random() * 2 - 1) * shake)] : [0, 0];
+  }
+  query(name) {
+    if (!this.timer) return null;
+    const gl = this.gl, q = gl.createQuery();
+    gl.beginQuery(this.timer.TIME_ELAPSED_EXT, q);
+    return { q, name };
+  }
+  end(q) { if (q) { this.gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending.push(q); } }
+  collect() {
+    const gl = this.gl;
+    if (!this.timer) return;
+    const disjoint = gl.getParameter(this.timer.GPU_DISJOINT_EXT);
+    while (this.pending.length) {
+      const { q, name } = this.pending[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      if (!disjoint) this.gpu[name] += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      if (name === 'comp') this.gpu.n++;
+      gl.deleteQuery(q); this.pending.shift();
+    }
+  }
+  // Média de ms de GPU desde a última leitura (painel).
+  readGpu() {
+    const g = this.gpu, n = g.n || 1, out = g.n ? { luz: g.luz / n, bloom: g.bloom / n, comp: g.comp / n } : null;
+    this.gpu = { luz: 0, bloom: 0, comp: 0, n: 0 };
+    return out;
+  }
+  // tex: {color, emission, state} da cena; v: a janela; emissionTotal: soma da emissão da janela.
+  draw(tex, v, parts, emissionTotal, now) {
+    const gl = this.gl, D = this.res, lw = Math.ceil(v.width / D), lh = Math.ceil(v.height / D);
+    this.collect();
+    this.updateFlashes(parts, v, now);
+    let q = this.query('luz');
+    if (this.on) {
+      // Semente: emissão e tipo por amostra, mais o clarão.
+      const s = this.seedProg;
+      gl.useProgram(s.id); gl.bindFramebuffer(gl.FRAMEBUFFER, this.seedT.f); gl.viewport(0, 0, lw, lh);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.emission); gl.uniform1i(s.u.uEmit, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(s.u.uState, 1);
+      gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
+      gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Propagação: PASSOS por quadro, partindo do quadro anterior.
+      const p = this.propProg;
+      gl.useProgram(p.id);
+      gl.uniform1i(p.u.uSeed, 0); gl.uniform1i(p.u.uLight, 1); gl.uniform1i(p.u.uSky, 2);
+      gl.uniform2i(p.u.uSize, lw, lh);
+      const k = LUZ.QUEDA ** D;
+      gl.uniform1f(p.u.uK, k); gl.uniform1f(p.u.uKd, k ** Math.SQRT2);
+      gl.uniform1f(p.u.uSolid, LUZ.SOLIDO ** D); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
+      gl.uniform1f(p.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(p.u.uScatter, LUZ.CEU_ESPALHA);
+      gl.uniform3f(p.u.uWater, ...LUZ.AGUA.map(a => (a * LUZ.QUEDA) ** D));
+      gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map(c => c / 8));
+      gl.uniform1i(p.u.uTop, Number(v.y <= 0));
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.seedT.t);
+      const passes = Math.max(2, Math.ceil(Math.max(LUZ.PASSOS, LUZ.PASSOS_CEU) / D));
+      for (let n = 0; n < passes; n++) {
+        const from = this.light[this.cur], to = this.light[1 - this.cur];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, lw, lh);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, from.L);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, from.S);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        this.cur = 1 - this.cur;
+      }
+    }
+    this.end(q);
+    q = this.query('bloom');
+    if (this.bloom) {
+      const d = this.downProg, b = this.blurProg;
+      let input = tex.emission, iw = v.width, ih = v.height;
+      this.levels.forEach((lv, k) => {
+        const w = Math.ceil(iw / 2), h = Math.ceil(ih / 2);
+        lv.vw = w; lv.vh = h;
+        gl.useProgram(d.id); gl.bindFramebuffer(gl.FRAMEBUFFER, lv.a.f); gl.viewport(0, 0, w, h);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input);
+        gl.uniform1i(d.u.uInput, 0); gl.uniform2i(d.u.uSize, iw, ih); gl.uniform1i(d.u.uFirst, Number(k === 0));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.useProgram(b.id); gl.uniform1i(b.u.uInput, 0); gl.uniform2i(b.u.uSize, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, lv.b.f); gl.bindTexture(gl.TEXTURE_2D, lv.a.t);
+        gl.uniform2i(b.u.uAxis, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, lv.a.f); gl.bindTexture(gl.TEXTURE_2D, lv.b.t);
+        gl.uniform2i(b.u.uAxis, 0, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        input = lv.a.t; iw = w; ih = h;
+      });
+    }
+    this.end(q);
+    q = this.query('comp');
+    // Composição na tela.
+    const c = this.compProg, L = this.light[this.cur];
+    gl.useProgram(c.id); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, v.canvas.width, v.canvas.height);
+    const bind = (unit, t, name) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(c.u[name], unit); };
+    bind(0, tex.color, 'uColor'); bind(1, tex.emission, 'uEmit'); bind(2, tex.state, 'uState');
+    bind(3, L.L, 'uLight'); bind(4, L.S, 'uSky');
+    this.levels.forEach((lv, k) => bind(5 + k, lv.a.t, 'uB' + k));
+    gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
+    gl.uniform1i(c.u.uHeight, v.canvas.height); gl.uniform1i(c.u.uScale, v.scale); gl.uniform1i(c.u.uD, D);
+    gl.uniform1i(c.u.uLit, Number(this.on)); gl.uniform1i(c.u.uBloomOn, Number(this.bloom));
+    gl.uniform1f(c.u.uAmb, LUZ.AMBIENTE); gl.uniform1f(c.u.uAmbBg, LUZ.AMBIENTE_FUNDO); gl.uniform1f(c.u.uBgLight, LUZ.FUNDO_LUZ);
+    gl.uniform1f(c.u.uHaze, LUZ.POEIRA); gl.uniform1f(c.u.uHazeWater, LUZ.POEIRA_AGUA);
+    gl.uniform1f(c.u.uExposure, LUZ.EXPOSICAO); gl.uniform1f(c.u.uKnee, LUZ.JOELHO);
+    // Tinta da cena inteira: a emissão total da janela e os clarões em andamento, em tom quente.
+    const tint = LUZ.TINTA_MAX * (1 - Math.exp(-emissionTotal / LUZ.TINTA)) + LUZ.TINTA_CLARAO * (this.burst || 0);
+    gl.uniform3f(c.u.uTint, tint, tint * 0.55, tint * 0.28);
+    gl.uniform4f(c.u.uBloomW, ...LUZ.BLOOM);
+    gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.end(q);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+}

@@ -601,6 +601,55 @@ minhoca) e pediu para testar no motor.
   gruda e pinga, rastro pela velocidade, mais volume e cadeia de reações ficam sem marco até o
   Marco decidir.
 
+## 2026-12-06 — M5: luz
+
+- **Técnica: propagação da luz numa grade, com oclusão** (`src/render/luz.js`,
+  `src/render/shaders/luz.js`), a mais simples que passou nos critérios; Radiance Cascades fica
+  como alternativa se faltar qualidade. Tudo parte de uma **textura de emissão** (saída 1 do shader
+  da cena): a cada passo, cada amostra recebe o máximo do que chega das 8 vizinhas, com queda por
+  distância (`LUZ.QUEDA`). Ar e gás deixam passar; a água absorve e puxa para o verde-azulado
+  (`LUZ.AGUA`); o sólido recebe a luz na face e a deixa entrar 1 a 2 células (`LUZ.SOLIDO`, a borda
+  acende), mas **a amostra aberta nunca recebe de um sólido**: a luz não sai do outro lado da
+  parede. O quadro anterior é o ponto de partida do seguinte (`LUZ.PASSOS` = 24 por quadro), então
+  o custo é fixo: 10 ou 2 mil faíscas custam o mesmo.
+- **Luz do céu** pelo mesmo passo: entra pela linha de cima e desce uma linha por passo, abrindo um
+  pouco para os lados (`LUZ.CEU_ABERTURA`); o que iria para uma parede fica no feixe (reflete),
+  para chegar ao fundo de um poço estreito. Sem abertura, sem céu. A superfície iluminada devolve
+  luz aos poros (`CEU_REBATE`) e o feixe espalha na poeira (`CEU_ESPALHA`), aparece no ar
+  (`POEIRA`) e na água (`POEIRA_AGUA`). Acima da superfície é dia.
+- **Escuridão como base**: ambiente `AMBIENTE` (0,035) na frente e `AMBIENTE_FUNDO` no fundo, que
+  recebe só `FUNDO_LUZ` da luz das fontes. Interruptor **Luz** na barra (desligado = a pintura como
+  foi pintada, para depurar) e seletor **Luz em 1 / 2 / 4 células** (resolução da luz; padrão 1 no
+  computador e 2 em tela de toque).
+- **Luz suave sobre pixel duro**: a luz é lida com filtro linear na resolução da tela e multiplica
+  o albedo da célula, lido sem filtro.
+- **HDR**: emissão, luz e bloom em ponto flutuante (RGBA16F) quando o aparelho permite; senão em
+  8 bits, com os valores divididos por 8. Mapeamento de tons com joelho (`JOELHO`): abaixo dele a
+  cor sai igual à pintura; acima, comprime, e o excesso vaza para os outros canais (estoura para o
+  branco). **Bloom em quatro escalas** (1/2 a 1/16, pesos em `LUZ.BLOOM`) no lugar do anterior,
+  na cena pintada; as cenas antigas não mudaram.
+- **Incandescência**: a faísca esfria pela vida que resta, branco → amarelo → laranja →
+  vermelho-escuro → apagada, com a intensidade caindo junto (`incandescence` em `snapshot.js`, só
+  desenho; `FAISCA_BRANCA`). **Luminescência**: a pluma de P brilha âmbar, pulsando devagar
+  (`EMISSAO_PLUMA`, `PULSO_PLUMA`); efervescência e jato brilham em branco-ciano frio
+  (`EMISSAO_REACAO`). O brilho próprio (`EMISSAO`) e a luz que ele joga em volta (`LUZ_FONTE`) têm
+  ganhos separados.
+- **Clarão da explosão** (só desenho): a explosão física passa a anotar `{x, y, energia, tique}` em
+  `parts.flashes`, lista que a simulação nunca lê e que não entra no hash. O render faz dela um pulso
+  de luz que cresce e some (bloqueado pelas paredes como qualquer luz), uma bola de luz quente por
+  cima, um tremor de tela curto e a **tinta da cena inteira**, que também cresce com a emissão total
+  da janela (`TINTA`, `TINTA_MAX`, `TINTA_CLARAO`). Tempos em `CLARAO_MS` e `TREMOR_MS`.
+- Os realces de bloom que o M2 punha na linha d'água, na lama e na mucilagem saíram: na cena pintada
+  só emite o que tem causa.
+- Parâmetros da luz em `src/sim/params.js` (`LUZ`), por pedido do Marco, marcados como só desenho.
+- Teste novo (`tests/luz.test.js`): o hash da simulação é o mesmo com a luz "ligada" (retrato,
+  rampa e lista de explosões lidos a cada tique) e desligada; a rampa esfria e apaga; a emissão
+  total soma as faíscas.
+- Custo de GPU medido no notebook (Intel Arc, canvas 2048 × 1536, temporizador de GPU): luz 2,8 ms
+  com 1 célula por amostra, 0,23 ms com 2 e 0,14 ms com 4; bloom ~0,1 ms; composição 0,5 a 1 ms.
+  Com 2 mil faíscas no ar o fps não caiu e a luz ficou na mesma faixa (varia de 1,7 a 2,8 ms de um
+  quadro a outro, sem relação com o número de fontes). A medição completa é o M6.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

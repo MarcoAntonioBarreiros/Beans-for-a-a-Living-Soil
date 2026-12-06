@@ -49,6 +49,15 @@ export class Panel {
       this.button.disabled=false;
     }
   }
+  // Custo de GPU da luz (M5), pelo temporizador de GPU quando o navegador oferece.
+  gpuLine() {
+    const l=this.renderer.lighting, g=l.readGpu();
+    const res='luz em '+l.res+' célula'+(l.res>1?'s':'')+(l.hdr?' · HDR':' · 8 bits');
+    if(!l.timer) return 'GPU luz  sem temporizador   ·   '+res;
+    if(g) this.lastGpu=g;
+    const t=this.lastGpu;
+    return t?'GPU luz / bloom / comp.  '+fmt(t.luz)+' / '+fmt(t.bloom)+' / '+fmt(t.comp)+' ms   ·   '+res:'GPU luz  medindo…   ·   '+res;
+  }
   show(m) {
     const w=this.sim.world,v=this.view;
     let awake=0;
@@ -64,6 +73,7 @@ export class Panel {
       'Janela  '+v.width+' × '+v.height+' células   ·   '+v.scale+' px/célula',
       'Canvas  '+v.canvas.width+' × '+v.canvas.height+' px   ·   DPR '+window.devicePixelRatio,
       'GPU  '+this.gpu,
+      ...(this.renderer.lighting?[this.gpuLine()]:[]),
       'Descartados  '+this.clock.dropped+'   ·   páginas frias '+w.cold.size,
       'Memória da grade  '+fmt(mb)+' MiB   ·   saldo de água '+balance(w),
       ...(w.parts?['Partículas  '+w.parts.n+' (pico '+w.parts.peak+' / teto '+w.parts.max+')']:[]),

@@ -35,6 +35,9 @@ export class Particles {
     this.stick = new Int8Array(max); this.age = new Uint16Array(max); this.life = new Uint16Array(max);
     // Ganchos das reações (M4): chamados no impacto de uma partícula e na explosão.
     this.reactions = null;
+    // Explosões recentes, só para o desenho (clarão do M5): {x, y, energia, tique}. A simulação
+    // nunca lê esta lista, e ela não entra no hash.
+    this.flashes = [];
     this.w = w;
   }
   // Água guardada nas partículas (entra no livro-caixa do mundo).
@@ -279,6 +282,8 @@ export class Particles {
   // antes de soltar qualquer célula (a ordem não muda o resultado).
   explode(w, x0, y0, energy = P.EXPLO_ENERGY, radius = P.EXPLO_RADIUS) {
     const out = [];
+    this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
+    if (this.flashes.length > 16) this.flashes.shift();
     const hard = (i) => {
       const m = w.mat[i];
       // Argila úmida e lama se partem mais fácil que a seca.

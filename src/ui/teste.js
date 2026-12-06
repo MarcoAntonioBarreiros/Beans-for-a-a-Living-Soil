@@ -19,6 +19,18 @@ export function teste(renderer,seed,sim,charge) {
     label.append(box,text);bar.append(label);
   };
   check('Fundo',renderer.fundo,v=>{renderer.fundo=v;});
+  // Luz (M5): desligada, a cena aparece como foi pintada (ambiente de depuração, para ver tudo).
+  const light=renderer.lighting;
+  if(light){
+    check('Luz',light.on,v=>{light.on=v;});
+    const label=document.createElement('label'), select=document.createElement('select');
+    label.textContent='Luz em ';
+    for(const [value,text] of [[1,'1 célula'],[2,'2 células'],[4,'4 células']]){
+      const o=document.createElement('option');o.value=value;o.textContent=text;o.selected=value===light.res;select.append(o);
+    }
+    select.onchange=()=>light.setRes(Number(select.value));
+    label.append(select);bar.append(label);
+  }
   check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
   check('Escala',state.on,v=>{state.on=v;});
   const rain=document.createElement('label'), drops=document.createElement('input'), shown=document.createElement('output');

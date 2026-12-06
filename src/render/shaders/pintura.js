@@ -1,9 +1,13 @@
-import { CAP, P, M } from '../../sim/params.js';
+import { CAP, P, M, LUZ } from '../../sim/params.js';
+const f = v => Number(v).toFixed(4);
 
 // Cena pintada (?cena=teste). Cada sólido mostra a cor do seu grão (a que viaja com ele); a umidade
 // só escurece e dá um brilho leve, sem pontos; o ar mostra o fundo pintado; a água livre é um
 // líquido: cor contínua pela profundidade a partir da superfície, uma linha clara na superfície e
 // alguma transparência sobre o fundo. Nada de ruído por célula: o padrão vem da pintura.
+// Saída 0: a cor (o albedo, que a luz do M5 multiplica). Saída 1: a emissão em alta faixa, dividida
+// por 8 (cabe também num alvo de 8 bits): faíscas incandescentes, brilho frio das reações e a
+// luminescência da pluma de fósforo. Só o que tem causa emite.
 export const paintedSurface = `#version 300 es
 precision highp float;
 precision highp int;
@@ -11,10 +15,14 @@ uniform sampler2D uState,uTint,uPaint,uBg,uAir,uExtra;
 uniform vec4 uAirRect;
 uniform ivec2 uOrigin,uSize,uBgSize;
 uniform int uViaja,uFundo,uEffects,uSpecks;
+uniform float uTime;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 emission;
 const float cap[${CAP.length}]=float[${CAP.length}](${Array.from(CAP, (v, i) => (i === M.AGUA ? P.W_AGUA : Math.max(1, v)) + '.0').join(',')});
 const float rest=${P.PINTURA_UMIDO}.0/256.0;
+const float ENC=8.;
+// Brilho frio das reações (efervescência, jato): branco-ciano.
+const vec3 COLD=vec3(.55,.95,1.);
 int material(ivec2 p){
   if(p.x<0||p.y<0||p.x>=uSize.x||p.y>=uSize.y)return -1;
   return int(texelFetch(uState,p,0).r*255.0+.5);
@@ -66,7 +74,7 @@ void main(){
   if(m>=200){
     vec3 c=texelFetch(uTint,p,0).rgb;
     float g=texelFetch(uExtra,p,0).r;
-    color=vec4(c+g*.25,1.);emission=vec4(c*g*1.4,1.);return;
+    color=vec4(c,1.);emission=vec4(c*g*${f(LUZ.EMISSAO)}/ENC,1.);return;
   }
   // Água pintada e ainda parada (ancorada): é a pintura, pixel a pixel.
   if(m==${M.AGUA} && texelFetch(uTint,p,0).a>.995){color=vec4(grainColor(p,world),1.);return;}
@@ -79,7 +87,7 @@ void main(){
       vec3 c=mix(vec3(.30,.56,.60),vec3(.80,.93,.92),.45);
       if(rim)c=mix(c,vec3(.93,.99,.98),.55);
       float gl=texelFetch(uExtra,p,0).r;
-      color=vec4(c+gl*.3,1.);emission=vec4(vec3(.03,.05,.05)+gl*.9,1.);return;
+      color=vec4(c,1.);emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);return;
     }
     color=vec4(withGas(mix(behind(p,world),vec3(.62,.74,.76),.22),world),1.);return;
   }
@@ -88,7 +96,7 @@ void main(){
     vec3 c=mix(behind(p,world),texelFetch(uTint,p,0).rgb,.78);
     int up=material(p-ivec2(0,1));
     if(open(up)||up==${M.AGUA})c=mix(c,vec3(.95,.97,.80),.35);
-    color=vec4(c,1.);emission=vec4(.02,.025,.01,1.);return;
+    color=vec4(c,1.);return;
   }
   if(open(m)||m==${M.AGUA}){
     // Fração de água na vizinhança 3 × 3. A água que se espalha alterna células de água e de ar
@@ -118,12 +126,13 @@ void main(){
         vec3 sc=sk==1?vec3(.80,.70,.94):sk==2?vec3(.52,.20,.07):vec3(1.,.80,.46);
         float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
-        if(sk==3)emission=vec4(sc*a*.22,1.);
+        // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
+        if(sk==3)emission=vec4(sc*a*${f(LUZ.EMISSAO_PLUMA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*1.3+float(world.x)*.07+float(world.y)*.05))/ENC,1.);
       }
       // Linha clara só na superfície livre (ar ou gás logo acima).
-      if(m==${M.AGUA}&&open(material(p-ivec2(0,1)))){c=mix(c,vec3(.74,.88,.86),.4);emission=max(emission,vec4(.04,.06,.06,1.));}
+      if(m==${M.AGUA}&&open(material(p-ivec2(0,1))))c=mix(c,vec3(.74,.88,.86),.4);
       float gl=texelFetch(uExtra,p,0).r;
-      if(gl>0.){c+=vec3(.9,.95,.8)*gl*.35;emission=max(emission,vec4(vec3(.9,.95,.8)*gl*.8,1.));}
+      if(gl>0.)emission=max(emission,vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.));
       color=vec4(c,1.);return;
     }
     if(open(m)){color=vec4(withGas(behind(p,world),world),1.);return;}
@@ -145,7 +154,7 @@ void main(){
     for(int k=1;k<=6;k++){if(material(p-ivec2(0,k))!=${M.ARGILA})break;deep=k;}
     vec3 c=mix(vec3(.40,.28,.19),vec3(.25,.17,.11),float(deep)/6.);
     int up=material(p-ivec2(0,1));
-    if(open(up)||up==${M.AGUA}){c=mix(c,vec3(.62,.50,.40),.45);emission=vec4(.02,.015,.01,1.);}
+    if(open(up)||up==${M.AGUA})c=mix(c,vec3(.62,.50,.40),.45);
     else{int l=material(p-ivec2(1,0)),r=material(p+ivec2(1,0));if(open(l)||open(r))c*=.82;}
     color=vec4(c,1.);return;
   }
@@ -167,6 +176,6 @@ void main(){
   }
   // Brilho de reação no sólido (calcário que efervesce, por exemplo).
   float gl=texelFetch(uExtra,p,0).r;
-  if(gl>0.){base+=gl*.3;emission=vec4(base*gl*.6,1.);}
+  if(gl>0.)emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);
   color=vec4(base,1.);
 }`;
