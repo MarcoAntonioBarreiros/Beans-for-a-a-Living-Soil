@@ -1850,6 +1850,10 @@ o experimento precisa; o resto é o colêmbolo que faz.
   e "Ferir" as duas. A ferramenta `FERIDA` (só da bancada) faz a ferida do J2 numa célula de raiz.
 - `recife`: Fusarium na face de uma rocha (o tiro de ar do chão acerta), micélio, musgo, líquen e uma
   concreção de ferro em cima; botões de ácido e de fogo.
+- No celular deitado, nas cenas com o colêmbolo, o painel fica entre os tubos e os botões dos órgãos
+  (antes ficava por baixo desses botões e cobria metade da tela, e o estilingue começado em cima dele
+  não disparava) e começa dobrado: "O que observar" guarda o texto e a medição. Sem largura (celular
+  em pé), ele desce para baixo dos botões.
 - Testes: `tests/cargas.test.js` (as mecânicas) e `tests/bancada-j2.test.js` (as cenas da Parte B,
   com o colêmbolo aspirando e disparando pelas mesmas ações do controle).
 

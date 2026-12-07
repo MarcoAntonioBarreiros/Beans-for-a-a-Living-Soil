@@ -50,8 +50,10 @@ export function painelBancada(exp, banc, sim) {
   // Pausar e Passo ficam na barra de baixo (a mesma das outras cenas).
   botao('Recomeçar', () => location.reload());
 
+  // Com o colêmbolo (Parte B), o texto (e a medição) começa dobrado: a tela é do toque (joystick e
+  // estilingue).
   const texto = document.createElement('details');
-  texto.open = true;
+  texto.open = !sim.colembolo;
   const titulo = document.createElement('summary');
   titulo.textContent = 'O que observar';
   const p = document.createElement('p');
@@ -59,7 +61,8 @@ export function painelBancada(exp, banc, sim) {
   texto.append(titulo, p);
   const medida = document.createElement('p');
   medida.className = 'medida';
-  caixa.append(topo, texto, medida);
+  // Com o colêmbolo, a medição também fica dentro do dobrável (o painel dobrado é só a linha dos botões).
+  if (sim.colembolo) { texto.append(medida); caixa.append(topo, texto); } else caixa.append(topo, texto, medida);
   document.body.append(caixa);
   document.body.classList.add('bancada-j2');
 
@@ -73,10 +76,23 @@ export function painelBancada(exp, banc, sim) {
       m.style.width = `${(x1 - x0 + 1) * k + 2 * pad}px`; m.style.height = `${(y1 - y0 + 1) * k + 2 * pad}px`;
     }
   };
+  // Com o colêmbolo, o painel fica entre os tubos (à esquerda) e os botões dos órgãos (à direita),
+  // sem cobrir esses botões nem o cenário em volta; o toque fora do painel é do joystick e do
+  // estilingue. Sem largura para isso (celular em pé), ele desce para baixo deles.
+  const encaixar = () => {
+    const s = caixa.style;
+    if (!sim.colembolo || !document.body.classList.contains('jogo')) { s.left = s.right = s.top = ''; return; }
+    const t = document.querySelector('.col-tubos')?.getBoundingClientRect();
+    const o = document.querySelector('.col-orgaos')?.getBoundingClientRect();
+    if (!t || !o?.width) return;
+    if (o.left - t.right - 12 >= 260) { s.left = `${Math.round(t.right + 6)}px`; s.right = `${Math.round(innerWidth - o.left + 6)}px`; s.top = ''; }
+    else { s.left = s.right = ''; s.top = `${Math.round(Math.max(t.bottom, o.bottom) + 6)}px`; }
+  };
   let quadro = 0;
   return function atualizar(w, view) {
     if (marcas.length) posicionar(view);
     if (++quadro % 15) return;
+    encaixar();
     const t = (w.tick / 30).toFixed(0);
     const m = banc.medir(sim, w);
     medida.textContent = `${t} s${m ? ' — ' + m : ''}`;
