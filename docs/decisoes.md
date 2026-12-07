@@ -1326,6 +1326,10 @@ Outros:
   de largura, vai de 1440 (2 pixels por célula) a 360 (8). Mais longe, a região ativa cresce junto e
   a simulação custa mais.
 - Sem vídeo: o Marco prefere testar no navegador.
+- Aterro da endógica: o Marco achou bom ("não ficou geométrico") e fica como está por enquanto. A
+  alternativa (as pelotas do montinho aprovado, com vãos entre elas: rastro poroso, por onde a água e
+  o nematoide passam, e o que sobra reboca a parede) fica para quando a mecânica do jogo mostrar qual
+  serve melhor; ele acha que essa talvez seja melhor.
 
 ## Em aberto
 
