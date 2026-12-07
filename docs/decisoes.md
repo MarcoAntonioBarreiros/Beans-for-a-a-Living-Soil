@@ -314,8 +314,10 @@ minhoca) e pediu para testar no motor.
   voam, batem nas paredes e pegam onde há água e substrato; (2) esfregar, deposição precisa em
   pelos radiculares e grãos; (3) fezes como "mina", que liberam as células depois de um tempo. A
   causa é real (desprendimento por impacto e contato; dispersão pelas fezes); a intensidade é
-  licença do jogo. O colêmbolo não atira bactérias. Consequência para a cena de teste: o sistema
-  de partículas livres (M3) aceita também microcolônias como partículas.
+  licença do jogo. ~~O colêmbolo não atira bactérias.~~ *(Substituída em 06/12/2026, "Cargas e
+  reações": ele dispara com mira o que carrega nos órgãos; os três modos viram modos de usar a
+  carga.)* Consequência para a cena de teste: o sistema de partículas livres (M3) aceita também
+  microcolônias como partículas.
 - **Cena de teste `?cena=teste`**, na branch `cena-teste` a partir de `e1c-biologia`, com o escopo
   em `docs/cena-teste.md`. Motivo: o Marco acha que o solo atual "parece um quadro de areia com
   bolha, daqueles de exposição" (só areia, terreno de textura repetida, água que é "areia azul") e
@@ -1338,6 +1340,60 @@ Outros:
   `cargas-e-reacoes.md`, seção 7.4).
 - A pintura da raiz viva, rejeitada no primeiro teste, não foi tratada nesta aprovação: continua
   como registrado acima, à espera do texto do Marco.
+
+## 2026-12-06 — Cargas e reações: o que o colêmbolo carrega e como o mundo responde
+
+Decisões do Marco, com o texto completo em `docs/cargas-e-reacoes.md` (cópia de
+`deep-roots-arte\cargas-e-reacoes.md`). É a base das etapas J1, C1, J2 e Q1. Licença de sempre:
+causa e direção verdadeiras; tempo, escala, intensidade e brilho do jogo.
+
+- **Substitui "o colêmbolo não atira bactérias"** (entrada do pivô para o plano v2, acima, e plano
+  v2, seção 5): ele **dispara, com mira, o que carrega nos órgãos do corpo**. Salto com descarga,
+  esfregar e fezes como mina continuam, agora como modos de usar a mesma carga (jato ou bolha
+  mirados, esfregar, gota-mina, salto com descarga).
+- **O princípio:** mundo de materiais que reagem entre si, como o Noita. O colêmbolo é o único bicho
+  controlado; a munição é o que ele coleta no mundo (o recife e os bolsões viram o arsenal). O que o
+  jogador faz: abrir caminho para a água chegar à raiz, selar, destruir, acender, apagar, inocular.
+  **A água é o quebra-cabeça central.** Minhoca, nematoides, ácaros e raiz seguem autônomos; o
+  Miguelito fica fora.
+- **Três órgãos:** **colóforo** guarda líquidos (água, suspensões de bactérias; aspira em água
+  livre, filme d'água ou colônia do recife; uma carga por vez, em doses); **plastrão** guarda gases
+  (enche de ar sozinho fora da água; num bolsão troca pelo gás dele: metano, fosfina ou CO₂; um gás
+  por vez); **fúrcula** não guarda nada: é a mola do salto (propulsão, mira, impacto). Esvaziar um
+  órgão é uma ação. Misturar cargas no mesmo órgão, não por enquanto.
+- **Cargas biológicas** (colóforo), todas como partículas de microcolônia do M3 que viram colônia
+  ao assentar: solubilizadora de fosfato (ácido em volta: dissolve óxido e solta P e Fe, dissolve
+  calcário; fere a minhoca, desbota o recife, o Fe alimenta o Fusarium); Pseudomonas fluorescente
+  (pioverdina verde luminosa que captura o Fe e apaga ao capturar; combo depois da solubilizadora);
+  Bacillus (surfactina espalha a água; EPS cola grãos; inibe fungos); Trichoderma (cresce sobre o
+  Fusarium e o consome); desnitrificante (só no encharcado: consome nitrato, solta N₂O, acelerante
+  do fogo; o frasco de N cai); rizóbio (da semente tratada; esfregado no pelo radicular vira nódulo;
+  ácido forte por perto mata).
+- **Gases** (plastrão): **ar comprimido** com o mesmo visual do tiro de ar comprimido do M3 (não
+  queima); **metano** do bolsão anóxico (combustível); **fosfina** do mesmo bolsão (a faísca química,
+  acende sozinha no ar; substitui a faísca do lançador); **CO₂** (apaga o fogo, pesado, escorre para
+  baixo). Fogo = combustível (metano, palha, matéria orgânica seca) + faísca (fosfina) + acelerante
+  (N₂O). **Fogo-fátuo** é o evento natural ao abrir um bolsão anóxico; **queimada** é evento de
+  superfície do agricultor. O colêmbolo não aspira fogo.
+- **Como o mundo responde** (seção 5 do documento): minhoca, recife, Fusarium (ganha funções:
+  respingo dos conídios, infecção pela ferida do nematoide, favorecido por Fe solto e solo úmido e
+  compactado), nematoides, colêmbolo (flutua, a corrente carrega, não se afoga, desidrata no seco e
+  bebe pelo colóforo, ácido e explosão ferem, fogo mata, minhoca empurra e esmaga) e materiais
+  (agregado sem EPS desmancha e sela; com EPS resiste).
+- **Origem dos materiais:** natural (o gerador coloca), insumo (evento do agricultor: calcário,
+  superfosfato, semente tratada, queimada, depois irrigação) e vida (os organismos produzem). O loop
+  do P é o mais didático. Manejo (plantio direto ou convencional) vira parâmetro da fase.
+- **Clima:** água entra só pela chuva por enquanto e sai por drenagem, evaporação e pela planta
+  bebendo (ainda não existe no motor). Intensidades garoa, moderada, forte e temporal; a duração
+  conta. A safra segue um roteiro de chuvas e veranicos com sorteio, com previsão na interface; o
+  jogador não controla a chuva e **o botão de chuva vira depuração**.
+- **A minhoca vira evento** (aviso com tremor e som grave, passagem que destrói, túnel e coprólitos
+  depois; o gatilho é a umidade; só pesa no processamento enquanto passa).
+- **Ordem das etapas:** J1 (colêmbolo jogável) → C1 (clima) → J2 (cargas biológicas e gases) → Q1
+  (origem dos materiais, manejo, matriz de respostas, Fusarium) → planta e objetivo → ameaças →
+  slice vertical; depois o M6 e o desempenho.
+- **Pendências:** irrigação, misturar cargas, galha e fêmea do nematoide, ISR pelo grafo da raiz,
+  som.
 
 ## Em aberto
 
