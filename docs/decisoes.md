@@ -1964,7 +1964,8 @@ esquerda, controle à direita; os botões só enfileiram ações; a medição s�
 
 O Marco aprovou o E1 ("O E1 foi aprovado por mim"), com a Parte A como entregue acima; os pontos
 marcados "(confirmar)" ficam como estão. A Parte B do handoff (ácaro, colêmbolo que come, fezes) não
-foi feita: fica pendente da decisão dele (fazer antes do E2 ou passar adiante). Antes do E2, ele quer
+foi feita ainda: vem antes do E2 (decisão do Marco, 07/12/2026: perguntado se a Parte B entra antes do
+E2 ou fica para depois, respondeu "Antes"). Antes do E2, ele quer
 testar tudo na fase principal, não só na bancada; o que isso pede está na seção seguinte.
 
 ## 2026-12-07 — Regra: etapa aprovada vai para a main e funciona na fase
