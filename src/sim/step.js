@@ -20,6 +20,8 @@ import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
 import { Alca } from './alca.js';
 import { Protozoarios } from './protozoarios.js';
+import { Acaros } from './acaro.js';
+import { Fezes } from './fezes.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -61,11 +63,16 @@ export class Simulation {
     // E1: a alça microbiana (exsudato, bactérias, N) e os protozoários (na fase, perto das raízes).
     this.alca = this.particles ? new Alca(world) : null;
     this.protozoarios = world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
+    // E1 (Parte B): as fezes (de quem tem intestino) e, na fase, os ácaros predadores, longe do colêmbolo.
+    this.fezes = this.particles ? new Fezes() : null;
+    const c = this.colembolo;
+    this.acaros = world.g4 && this.particles ? new Acaros(world, { fase: true, longe: c ? { x: c.cx, y: c.cy } : null }) : null;
     this.ligarAlca();
     // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
     // nematoides (arremessados) e as minhocas (recuam).
     if (this.particles) this.particles.aoExplodir = (x, y, e, r) => {
       this.colembolo?.explosao(x, y, e, r); this.nematoides?.explosao(x, y, e, r); this.minhocas?.explosao(x, y, e, r);
+      this.acaros?.explosao(x, y, e, r);
     };
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
@@ -89,20 +96,36 @@ export class Simulation {
   colocarColembolo(op = {}) {
     if (!this.particles) return null;
     this.colembolo = new Colembolo(this.world, op);
+    this.ligarAlca();
     return this.colembolo;
   }
-  // E1: quem guarda N e a quem a alça avisa.
+  // E1: quem guarda N e a quem a alça avisa. Parte B: quem solta fezes e quem o ácaro caça.
   ligarAlca() {
+    if (this.fezes) {
+      this.fezes.corpos = () => this.acaros ? (this.colembolo ? [this.colembolo, ...this.acaros.corpos()] : this.acaros.corpos()) : this.colembolo ? [this.colembolo] : [];
+      if (this.colembolo) this.colembolo.fezes = this.fezes;
+      if (this.nematoides) this.nematoides.fezes = this.fezes;
+    }
+    if (this.acaros) { this.acaros.colembolo = this.colembolo; this.acaros.nematoides = this.nematoides; this.acaros.fezes = this.fezes; this.acaros.alca = this.alca; }
     if (!this.alca) return;
     this.colony.alca = this.alca;
     this.alca.raizes = this.raizes;
     if (this.nematoides) this.nematoides.alca = this.alca;
     if (this.protozoarios) this.protozoarios.alca = this.alca;
-    this.alca.pastadores = [this.protozoarios, this.nematoides].filter(Boolean);
+    this.alca.pastadores = [this.protozoarios, this.nematoides, this.acaros].filter(Boolean);
   }
   // Pincéis da bancada do E1 que põem um pastador em (x, y), num poro (um por pincelada: nada se já há
-  // um do mesmo tipo a até 6 células).
+  // um do mesmo tipo a até 6 células). Parte B: ACARO põe um ácaro na posição boa mais perto (nada se
+  // já há um a até 16 células).
   pastador(w, tool, x, y) {
+    if (tool === 'ACARO') {
+      if (!w.inside(x, y)) return true;
+      if (this.acaros?.lista.some(a => Math.abs((a.x >> 8) - x) <= 16 && Math.abs((a.y >> 8) - y) <= 16)) return true;
+      this.acaros ??= new Acaros(w, { lista: [] });
+      this.acaros.novo(w, x, y);
+      this.ligarAlca();
+      return true;
+    }
     const tipos = { AMEBA: 0, CILIADO: 1, TESTACEA: 2 };
     if (!(tool in tipos) && tool !== 'RABDITIDEO') return false;
     if (!w.inside(x, y) || (w.mat[w.index(x, y)] !== M.AR && w.mat[w.index(x, y)] !== M.AGUA)) return true;
@@ -122,7 +145,8 @@ export class Simulation {
   // de raiz viva (nenhum morre sozinho); b.feridas: células de raiz já feridas por nematoide;
   // b.crescem: colônias do recife que crescem (como as da fase); b.colembolo: {x, y} do colêmbolo do
   // jogador. E1: b.nematoides e b.protozoarios ([{tipo, x, y}]); b.drenos (ralos: {x0, x1, y0, y1});
-  // b.depositadas (colônias de carga já agindo: {especie, sol, celulas: [[x, y]]}).
+  // b.depositadas (colônias de carga já agindo: {especie, sol, celulas: [[x, y]]}). Parte B: b.acaros
+  // ([{x, y}]).
   bancada(b) {
     const w = this.world;
     if (b.raizes) {
@@ -134,6 +158,7 @@ export class Simulation {
     if (b.colembolo) this.colocarColembolo(b.colembolo);
     if (b.nematoides) this.nematoides = new Nematoides(w, this.raizes, { lista: b.nematoides });
     if (b.protozoarios) this.protozoarios = new Protozoarios(w, { lista: b.protozoarios });
+    if (b.acaros) this.acaros = new Acaros(w, { lista: b.acaros });
     if (b.drenos && this.alca) this.alca.drenos = b.drenos.map(d => ({ ...d, n: 0, agua: 0 }));
     if (b.depositadas && this.cargas) for (const d of b.depositadas) {
       const c = this.cargas.nova(w, d.especie, d.sol ?? 255, 'descarga');
@@ -167,6 +192,7 @@ export class Simulation {
     this.alca?.run(w);
     this.cargas?.run(w);
     this.colembolo?.run(w);
+    this.acaros?.run(w);
     w.account();
   }
 }

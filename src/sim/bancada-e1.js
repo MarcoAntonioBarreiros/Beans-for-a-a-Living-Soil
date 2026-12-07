@@ -1,7 +1,11 @@
-import { M, CAP } from './params.js';
+import { M, CAP, FEZES as KF } from './params.js';
 import { hash } from './rng.js';
-import { ESPECIE } from './recife.js';
-import { cena, caixa as caixaJ2, moldura, copo, fechar, raiz, area, chuva, conta } from './bancada-j2.js';
+import { ESPECIE, NOME_ESPECIE } from './recife.js';
+import { PALHA } from './water.js';
+import { cena, caixa as caixaJ2, moldura, copo, fechar, raiz, area, chuva, conta, colonia, colembolo, terreno } from './bancada-j2.js';
+import { CARGA } from './particles.js';
+import { NOME_ESTADO_ACARO, MORTO as ACARO_MORTO } from './acaro.js';
+import { NOME_MODO } from './colembolo.js';
 import { AMEBA, CILIADO, TESTACEA, ATIVO, CISTO } from './protozoarios.js';
 import { BACTERIVORO, COMENDO, ENROLADO, NADANDO } from './nematoide.js';
 
@@ -19,6 +23,8 @@ import { BACTERIVORO, COMENDO, ENROLADO, NADANDO } from './nematoide.js';
 const TERRA = [[72, 47, 31], [92, 61, 40], [80, 44, 30], [101, 57, 39], [86, 55, 36]];
 const caixa = (s, x0, x1, y0, y1, m, o) => caixaJ2(s, x0, x1, y0, y1, m, m !== M.AGREGADO ? o
   : typeof o === 'function' ? (x, y) => ({ ...o(x, y), cores: TERRA }) : { ...o, cores: TERRA });
+// O chão da bancada do J2 (agregado sobre pedra), com o agregado nas cores de terra.
+const chaoDeTerra = (s, chao) => { terreno(s, chao); caixa(s, 1, s.width - 2, chao, chao + 3, M.AGREGADO); };
 const COPOS = [[8, 74], [86, 152]];
 const POROS = 4; // 1 em POROS células do solo poroso é poro
 // Solo poroso: agregado com poros (ar, ou água no encharcado) sorteados por hash.
@@ -238,6 +244,140 @@ function desnitrificacao() {
   };
 }
 
+
+// ——— Parte B (docs/alca-microbiana-e1.md, B1–B3): o ácaro predador, o colêmbolo que come e as fezes ———
+const ESTADO_ACARO = a => !a ? 'nenhum' : `${NOME_ESTADO_ACARO[a.estado]}, integridade ${Math.round(a.integ / 100)}%`;
+const pelotas = (w, x0, x1, y0, y1) => (conta(w, x0, x1, y0, y1, i => w.mat[i] === M.ORGANICA) / (KF.TAM * KF.TAM)) | 0;
+// Pelota pintada (a mesma das fezes: matéria orgânica escura com exsudato e um pouco de amônio), com o
+// canto de cima à esquerda em (x, y).
+const pelota = (s, x, y) => caixa(s, x, x + KF.TAM - 1, y, y + KF.TAM - 1, M.ORGANICA, { agua: 0, exs: KF.EXS, nh4: 1, cores: KF.CORES });
+
+// 8. Caça: dois copos iguais, com o chão de agregado e uma poça funda no canto. As bactérias ficam na
+// parede da poça, logo abaixo da beira do chão; os quatro rabditídeos começam do outro lado, nadam até
+// elas e comem com a cabeça encostada na parede. Na esquerda há um ácaro: ele patrulha, sente os
+// nematoides que se mexem, vai até a beira da poça, para, tateia (o par I da frente) e dá o bote no
+// que passa perto (pega por qualquer parte do corpo); come o nematoide inteiro e fica um tempo
+// saciado. Ele nunca entra na água. Na direita, sem ácaro, os nematoides ficam.
+const CACA = { topo: 24, chao: 48, fundo: 61, poca: 24, agua: 9, parede: [2, 5], nematoides: [[38, 50], [41, 53], [44, 51], [40, 55]] };
+function caca() {
+  const s = cena(), F = CACA, [pl, pa] = F.parede;
+  moldura(s);
+  COPOS.forEach(([x0, x1]) => {
+    copo(s, x0, x1, F.topo, F.fundo);
+    caixa(s, x0, x1, F.chao, F.fundo, M.AGREGADO, { agua: CAP[M.AGREGADO] });
+    caixa(s, x0 + F.poca, x1, F.chao, F.chao + F.agua - 1, M.AGUA);
+    biofilme(s, x0 + F.poca - pl, x0 + F.poca - 1, F.chao, F.chao + pa);
+  });
+  // Rumo inicial para a esquerda (meia volta): o corpo nasce reto atrás, dentro da poça.
+  const nematoides = COPOS.flatMap(([x0]) => F.nematoides.map(([dx, y]) => ({ tipo: BACTERIVORO, x: x0 + dx, y, ang: 512 })));
+  return {
+    scene: fechar(s), nematoides, acaros: [{ x: COPOS[0][0] + 8, y: F.chao - 5 }],
+    acoes: [],
+    medir(sim, w) {
+      const a = sim.acaros?.lista[0], nm = sim.nematoides?.lista ?? [];
+      const n = k => nm.filter(o => ladoDe(o.x) === k).length;
+      return `com ácaro: ${ESTADO_ACARO(a)}; comeu ${sim.acaros?.contas.nematoides ?? 0} nematoides, botes ${sim.acaros?.contas.botes ?? 0}, N guardado ${a?.n ?? 0}; ${n(0)} nematoides`
+        + ` · sem ácaro: ${n(1)} nematoides — pelotas de fezes ${sim.fezes?.contas.acaro ?? 0}`;
+    },
+  };
+}
+
+// 9. Fuga: o colêmbolo (o jogador) à esquerda e um ácaro na toca, à direita, no mesmo chão de agregado,
+// com uma prateleira no meio. Andar faz vibrar o chão: o ácaro sente, vem, para perto e tateia; se o
+// colêmbolo encostar, ele dá o bote (tira integridade) e segura, mordendo. Saltar solta (e o bote em
+// quem está no ar erra). Parado longe, o ácaro não acha o colêmbolo e volta a patrulhar.
+const FUGA = { chao: 54, inicio: 14, toca: [128, 154, 40], prateleira: [62, 98, 36] };
+function fuga() {
+  const s = cena(), F = FUGA, G = F.chao;
+  chaoDeTerra(s, G);
+  const [p0, p1, py] = F.prateleira;
+  caixa(s, p0, p1, py, py + 2, M.AGREGADO);
+  // Toca: um teto de agregado sobre o canto direito.
+  const [t0, t1, ty] = F.toca;
+  caixa(s, t0, t1, ty, ty + 2, M.AGREGADO);
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), acaros: [{ x: t0 + 14, y: G - 5 }],
+    acoes: [],
+    medir(sim, w) {
+      const c = sim.colembolo, a = sim.acaros?.lista[0], k = sim.acaros?.contas ?? {};
+      const col = !c ? '' : `colêmbolo ${NOME_MODO[c.modo]}, integridade ${Math.round(c.integ / 100)}%${c.preso ? ', PRESO (salte!)' : ''}, mortes ${c.mortes}`;
+      return `${col} · ácaro: ${ESTADO_ACARO(a)} — botes ${k.botes ?? 0}, mordidas ${k.mordidas ?? 0}`;
+    },
+  };
+}
+
+// 10. Defesa: três baias, um ácaro em cada. "Água ácida" derrama ácido na metade esquerda da primeira:
+// o ácido fere e ele foge (ou morre). "Acender a palha" põe fogo na palha da segunda: ele foge do calor
+// (o fogo no corpo mata). "Ar comprimido" lança na terceira o mesmo projétil do plastrão: a explosão o
+// arremessa, ele fica atordoado e depois foge.
+const DEF = { topo: 26, chao: 56, fundo: 60, baias: [[4, 50], [56, 102], [108, 154]], palha: 12 };
+function defesa() {
+  const s = cena(), F = DEF;
+  moldura(s);
+  for (const [x0, x1] of F.baias) {
+    copo(s, x0, x1, F.topo, F.fundo);
+    caixa(s, x0, x1, F.chao, F.fundo, M.AGREGADO, { agua: 40 });
+  }
+  const [b0, b1] = F.baias[1];
+  caixa(s, b0, b0 + F.palha, F.chao - 2, F.chao - 1, M.ORGANICA, { agua: 0, cores: PALHA });
+  const acaros = F.baias.map(([x0, x1], k) => ({ x: k === 1 ? x1 - 10 : (x0 + x1) >> 1, y: F.chao - 5 }));
+  const [a0, a1] = F.baias[0], [c0] = F.baias[2];
+  return {
+    scene: fechar(s), acaros,
+    acoes: [
+      { rotulo: 'Água ácida', gerar: t => area('ACIDO', a0 + 2, (a0 + a1) >> 1, F.topo + 2, F.topo + 4, t) },
+      { rotulo: 'Acender a palha', gerar: t => [{ tique: t, ferramenta: 'FOGO', x: b0 + 1, y: F.chao - 2, raio: 0 }] },
+      { rotulo: 'Ar comprimido', gerar: t => [{ tique: t, ferramenta: 'LANCAR', x: c0 + 4, y: F.topo + 6, vx: 1400, vy: 1100, carga: CARGA.AR, raio: 0 }] },
+    ],
+    medir(sim, w) {
+      const l = sim.acaros?.lista ?? [], baia = k => l.find(a => (a.x >> 8) >= F.baias[k][0] - 2 && (a.x >> 8) <= F.baias[k][1] + 2);
+      const k = sim.acaros?.contas ?? {};
+      return `ácido: ${ESTADO_ACARO(baia(0))} · fogo: ${ESTADO_ACARO(baia(1))} · ar: ${ESTADO_ACARO(baia(2))} — fugas ${k.fugas ?? 0}, mortos ${k.mortos ?? 0}`;
+    },
+  };
+}
+
+// 11. Comer: o colêmbolo num chão com colônias que ele come (micélio, levedura, Fusarium) e uma do
+// arsenal (Pseudomonas). Comer enche a energia; o Fusarium rende pouco; comer o arsenal gasta munição.
+const COMER = { chao: 50, inicio: 10, colonias: [[24, ESPECIE.MICELIO, 1], [50, ESPECIE.LEVEDURA, 1], [76, ESPECIE.FUSARIUM, 1], [104, ESPECIE.PSEUDOMONAS, 2]] };
+function comer() {
+  const s = cena(), F = COMER, G = F.chao;
+  chaoDeTerra(s, G);
+  for (const [x, e, sol] of F.colonias) colonia(s, x, x + 9, G - 4, G - 1, e, sol);
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5),
+    acoes: [],
+    medir(sim, w) {
+      const c = sim.colembolo, viva = e => conta(w, 0, w.width - 1, 0, G, i => w.mat[i] === M.VIDA && w.solk[i] === e);
+      return `${F.colonias.map(([, e]) => `${NOME_ESPECIE[e]} ${viva(e)}`).join(' · ')} — colêmbolo: integridade ${c ? Math.round(c.integ / 100) : 0}%`;
+    },
+  };
+}
+
+// 12. Fezes e ciclo: dois copos com o mesmo chão de agregado seco. Na esquerda, quatro pelotas de fezes
+// e um ácaro que acabou de comer (solta mais algumas). "Chuva" (curta) molha tudo: em volta das pelotas
+// as bactérias acordam e florescem (o exsudato da pelota é o carbono delas). Na direita, sem pelotas,
+// nada.
+const FEZ = { topo: 30, chao: 54, fundo: 60, pelotas: [10, 26, 42, 58], chuva: 90 };
+function fezes() {
+  const s = cena(), F = FEZ;
+  moldura(s);
+  COPOS.forEach(([x0, x1], k) => {
+    copo(s, x0, x1, F.topo, F.fundo);
+    caixa(s, x0, x1, F.chao, F.fundo, M.AGREGADO, { agua: 0 });
+    if (!k) for (const dx of F.pelotas) pelota(s, x0 + dx, F.chao - KF.TAM);
+  });
+  const x0 = COPOS[0][0];
+  return {
+    scene: fechar(s), acaros: [{ x: x0 + 34, y: F.chao - 5, n: 6, intestino: 3072 }],
+    acoes: [{ rotulo: 'Chuva', gerar: t => chuva(t, F.chuva) }],
+    medir(sim, w) {
+      const lado = k => `${pelotas(w, COPOS[k][0], COPOS[k][1], F.topo, F.fundo)} pelotas, bactérias ${noCopo(w, k, F.topo, F.fundo, i => w.bio.bioInt[i] > 0)} células, exsudato ${noCopo(w, k, F.topo, F.fundo, i => w.bio.exs[i])}`;
+      return `com fezes: ${lado(0)} (o ácaro soltou ${sim.fezes?.contas.acaro ?? 0}) · sem: ${lado(1)}`;
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'exsudato', nome: 'Exsudato: úmido × seco', montar: exsudato,
     observar: 'A mesma raiz viva nos dois copos; a ponta está no meio. Esquerda (agregado úmido): a ponta solta exsudato (âmbar fraco) que se espalha pela umidade, e as bactérias acordam e florescem em volta dela (os bastonetes). Direita (seco): nada. "Chuva forte" molha o seco de cima para baixo; quando a água chega na ponta, o exsudato e as bactérias começam ali também.' },
@@ -253,5 +393,15 @@ export const EXPERIMENTOS = [
     observar: 'Agregado poroso com nitrato (esquerda, véu verde-limão) e com amônio (direita, pontinhos), e um ralo no fundo de cada copo. Toque logo em "Chuva forte": a água desce, o nitrato vai com ela e sai pelo ralo (veja os números); o amônio fica preso. Parado no ar, o amônio da direita vira nitrato devagar (nitrificação), e aí a próxima chuva o leva.' },
   { id: 'desnitrificacao', nome: 'Desnitrificante: com × sem nitrato', montar: desnitrificacao,
     observar: 'A mesma colônia desnitrificante no fundo de duas bacias encharcadas. Esquerda (água e solo com nitrato): ela consome o nitrato e solta N₂O, um gás rosado que sobe. Direita (sem nitrato): nada.' },
+  { id: 'caca', nome: 'Ácaro: caça', montar: caca,
+    observar: 'Dois copos com uma poça no canto; as bactérias ficam na parede da poça, logo abaixo da beira, e os quatro nematoides nadam até elas para comer. Na esquerda há um ácaro predador: ele patrulha devagar, sente os nematoides que se mexem, vai até a beira da poça, para e tateia com as pernas da frente, e dá o bote no que passa perto (pega por qualquer parte do corpo, come inteiro e fica um tempo saciado; depois solta pelotas de fezes ali). Ele nunca entra na água. Na direita, sem ácaro, os nematoides ficam.' },
+  { id: 'fuga', nome: 'Ácaro: fuga (saltar salva)', montar: fuga,
+    observar: 'Você é o colêmbolo. O ácaro está na toca, à direita. Ande para lá: os passos fazem vibrar o chão e ele sente, vem, para perto e tateia. Se ele encostar, dá o bote (você perde integridade) e segura, mordendo: salte para soltar (o bote em quem está no ar erra). Fique parado longe e ele não o acha, e volta a patrulhar.' },
+  { id: 'defesa', nome: 'Ácaro: ácido, fogo e ar comprimido', montar: defesa,
+    observar: 'Três baias com um ácaro em cada. "Água ácida": o ácido fere o ácaro da primeira, que foge (ou morre). "Acender a palha": na segunda, ele foge do fogo (o fogo no corpo mata). "Ar comprimido": o mesmo tiro do plastrão explode na terceira; ele é arremessado, fica atordoado um instante e depois foge.' },
+  { id: 'comer', nome: 'Colêmbolo: comer', montar: comer,
+    observar: 'O colêmbolo num chão com micélio, levedura, Fusarium e uma colônia do arsenal (Pseudomonas). Comer enche a energia (micélio e levedura rendem mais; Fusarium rende pouco e fica controlado); comer o arsenal gasta a munição.' },
+  { id: 'fezes', nome: 'Fezes e ciclo', montar: fezes,
+    observar: 'Dois copos com o mesmo chão de agregado seco. Na esquerda há quatro pelotas de fezes (pequenas e escuras) e um ácaro que acabou de comer: ele solta mais algumas atrás de si. Toque em "Chuva": molhadas, as pelotas acordam as bactérias em volta, que florescem (o carbono da pelota as alimenta). Na direita, sem pelotas, nada.' },
 ];
 export const experimento = id => EXPERIMENTOS.find(e => e.id === id) ?? EXPERIMENTOS[0];

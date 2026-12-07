@@ -25,6 +25,7 @@ import { experimento,EXPERIMENTOS } from './sim/bancada-j2.js';
 import { experimento as experimentoE1,EXPERIMENTOS as EXPERIMENTOS_E1 } from './sim/bancada-e1.js';
 import { painelBancada } from './ui/bancada-j2.js';
 import { pintarAlca,carregarProtozoarios } from './render/alca.js';
+import { pintarAcaros,carregarAcaro } from './render/acaro.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -128,6 +129,8 @@ async function start() {
   if(fase || sim.nematoides || bancadaE1) await carregarNematoides(pixels).catch(e=>console.warn(e));
   // E1: protozoários (lote 23).
   if(fase || sim.protozoarios || bancadaE1) await carregarProtozoarios(pixels).catch(e=>console.warn(e));
+  // E1 (Parte B): o ácaro predador (lote 17).
+  if(fase || sim.acaros || bancadaE1) await carregarAcaro(pixels).catch(e=>console.warn(e));
   // O colêmbolo do jogador (J1): a textura reta deformada pela corrente, pernas e antenas em linhas.
   if(fase || sim.colembolo) await carregarColembolo(pixels).catch(e=>console.warn(e));
   // Nódulos do rizóbio (J2, Parte B): sprites do lote 13.
@@ -174,7 +177,7 @@ async function start() {
     ANOXICO:'Orgânica encharcada',CALCARIO:'Calcário',SUPERFOSFATO:'Superfosfato',OXIDO:'Óxido de ferro',OXIDO_P:'Óxido com P',
     SOLUBILIZADORA:'Solubilizadora',PSEUDOMONAS:'Pseudomonas',BACILLUS:'Bacillus',DESNITRIFICANTE:'Desnitrificante',RIZOBIO:'Rizóbio'};
   // E1 (Parte A): solutos, bactérias e os pastadores.
-  const e1={AMONIO:'Água com amônio',NITRATO:'Água com nitrato',EXSUDATO:'Água com exsudato',BACTERIAS:'Bactérias',AMEBA:'Ameba',CILIADO:'Ciliado',TESTACEA:'Testácea',RABDITIDEO:'Rabditídeo'};
+  const e1={AMONIO:'Água com amônio',NITRATO:'Água com nitrato',EXSUDATO:'Água com exsudato',BACTERIAS:'Bactérias',AMEBA:'Ameba',CILIADO:'Ciliado',TESTACEA:'Testácea',RABDITIDEO:'Rabditídeo',ACARO:'Ácaro'};
   // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
   const input=bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
     : bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
@@ -230,6 +233,7 @@ async function start() {
     if(sim.cargas)pintarNodulos(view,sim.cargas.nodulos);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     if(sim.alca)pintarAlca(view,sim,w.tick);
+    if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     // A área em volta do colêmbolo fica iluminada (luz.js).
     view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;

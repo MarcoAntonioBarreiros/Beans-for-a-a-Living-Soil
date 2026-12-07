@@ -1,10 +1,11 @@
-import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE } from './params.js';
+import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
 import { release } from './materials.js';
 import { recolorir, corEspecie, NOME_ESPECIE } from './recife.js';
 import { especieCarga, substrato } from './cargas.js';
 import { FOGO } from './fogo.js';
+import { atras } from './fezes.js';
 
 // J1 — o colêmbolo jogável (docs/colembolo-j1.md; base em docs/cargas-e-reacoes.md, seções 2, 4 e
 // 5.5). É um agente, como a minhoca e os nematoides: não ocupa células. O casco é um disco de raio
@@ -26,6 +27,8 @@ import { FOGO } from './fogo.js';
 export const CHAO = 0, PAREDE = 1, AR = 2, AGUA = 3, MORTO = 4, TETO = 5;
 export const NOME_MODO = ['chão', 'parede', 'ar', 'água', 'morto', 'teto'];
 export const COLOFORO = 1, PLASTRAO = 2;
+// E1 (Parte B): a vibração que ele faz no tique (o ácaro sente; ACARO.VIBRA dá o alcance de cada uma).
+export const VIBRA_PASSO = 1, VIBRA_SALTO = 2, VIBRA_POUSO = 3, VIBRA_TIRO = 4;
 // Conteúdo dos órgãos.
 export const VAZIO = 0, C_AGUA = 1, C_AR = 2, C_VIDA = 3, C_METANO = 4, C_FOSFINA = 5, C_CO2 = 6;
 export const NOME_CARGA = ['vazio', 'água', 'ar', 'colônia', 'metano', 'fosfina', 'CO₂'];
@@ -89,6 +92,9 @@ export class Colembolo {
     this.plastrao = { carga: C_AR, ar: K.AR_DOSE * K.AR_DOSES, gas: 0 };
     this.jato = null; this.esfrego = null;
     this.mortes = 0; this.saltos = 0;
+    // E1 (Parte B): vibração do tique (VIBRA_*), preso pelo ácaro (tiques), ferido (tiques, para o
+    // desenho), intestino (1/1024 de pelota) e as fezes (fezes.js; ligadas pela simulação).
+    this.vibra = 0; this.preso = 0; this.ferido = 0; this.intestino = 0; this.ultimaFezes = 0; this.fezes = null;
     const p = op.x !== undefined ? [op.x, op.y] : this.inicio(w);
     this.colocar(w, p[0], p[1]);
   }
@@ -173,7 +179,7 @@ export class Colembolo {
   get cy() { return this.y >> 8; }
   ir(x, y, anda = true) {
     this.x = x * ONE + HALF; this.y = y * ONE + HALF;
-    if (anda) this.odo += ONE;
+    if (anda) { this.odo += ONE; if (this.vibra < VIBRA_PASSO) this.vibra = VIBRA_PASSO; }
     return true;
   }
   colocar(w, x, y) {
@@ -224,6 +230,7 @@ export class Colembolo {
     if (this.coloforo.agua) { w.ledger.coloforo -= this.coloforo.agua; w.ledger.absorvida += this.coloforo.agua; this.coloforo.agua = 0; }
     this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES; this.plastrao.gas = 0;
     this.jato = null; this.esfrego = null; this.descarga = false; this.morto = 0; this.causa = '';
+    this.preso = 0; this.ferido = 0;
     this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
   }
 
@@ -339,20 +346,30 @@ export class Colembolo {
   }
   // Explosão (avisada pelas partículas, no mesmo tique).
   explosao(x, y, energia, raio) { if (this.modo !== MORTO) this.explosoes.push(x, y, energia, raio); }
+  // E1 (Parte B): o ácaro morde (o bote e cada mordida enquanto ele está preso).
+  mordida(w, dano) {
+    if (this.modo === MORTO) return;
+    this.integ -= dano; this.causa = 'ácaro'; this.ferido = 12;
+  }
 
   // ---------- Tique ----------
   run(w) {
     const cx = this.cx, cy = this.cy;
+    this.vibra = 0;
+    if (this.ferido > 0) this.ferido--;
     // Fora da região ativa, fica parado, como o resto do mundo.
     if (!w.inside(cx, cy)) { this.explosoes.length = 0; return; }
     if (this.modo === MORTO) {
-      this.fila.length = 0; this.explosoes.length = 0;
+      this.fila.length = 0; this.explosoes.length = 0; this.preso = 0;
       if (--this.morto <= 0) this.renascer(w);
       return;
     }
     for (const a of this.fila) this.executar(w, a);
     this.fila.length = 0;
     this.ambiente(w);
+    // Preso pelo ácaro: não anda nem escala (saltar solta).
+    const entrada = this.entrada;
+    if (this.preso > 0) { this.preso--; if (this.modo !== AR) this.entrada = { ...entrada, mx: 0, my: 0 }; }
     // O contorno do beiral (ver pendurar) acaba quando ele cai, boia ou morre.
     if (this.modo !== PAREDE && this.modo !== TETO && this.modo !== CHAO) this.contorno = null;
     if (this.modo !== MORTO) {
@@ -363,10 +380,12 @@ export class Colembolo {
       else if (this.modo === AGUA) this.boiar(w);
       this.desencaixar(w);
     }
+    this.entrada = entrada;
     if (this.modo !== MORTO) {
       this.jatoPasso(w);
       this.orgaos(w);
       this.hidratar(w);
+      this.digerir(w);
       if (this.integ <= 0) this.morrer(w, this.causa || 'ferimentos');
     }
     this.explosoes.length = 0;
@@ -605,6 +624,8 @@ export class Colembolo {
     if (vx) this.face = sign(vx);
     this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
     this.furcula = K.FURCULA; this.descarga = descarga; this.subiu = vy < 0;
+    if (this.vibra < VIBRA_SALTO) this.vibra = VIBRA_SALTO;
+    this.preso = 0;
     // O salto é potente e meio caótico: o corpo gira, no sentido do salto e com um acaso.
     const h = hash(w.seed, w.tick, this.saltos++, 502), f = Math.max(Math.abs(vx), Math.abs(vy));
     this.giro = Math.trunc((this.face * K.GIRO[0] * f) / K.SALTO_V) + (h % (2 * K.GIRO[1] + 1)) - K.GIRO[1];
@@ -677,6 +698,7 @@ export class Colembolo {
   }
   pouso(modo, lado) {
     this.modo = modo; this.lado = lado; this.vx = this.vy = 0; this.giro = 0; this.passo = 0;
+    if (this.vibra < VIBRA_POUSO) this.vibra = VIBRA_POUSO;
   }
   // Encostou na água em voo: rápido, quica nela; devagar, boia. Verdadeiro se parou o voo.
   tocarAgua(w) {
@@ -888,6 +910,17 @@ export class Colembolo {
     }
     this.umidade = umidade;
   }
+  // ---------- Fezes (E1, Parte B) ----------
+  // O intestino enche devagar (e mais depois de comer); cheio, sai uma pelota atrás e embaixo, com
+  // FEZES.N_COL de N (que entra no livro: vem do corpo dele). No ar ou na água, espera.
+  digerir(w) {
+    this.intestino += KF.BASE_COL;
+    if (this.intestino < 1024 || w.tick - this.ultimaFezes < KF.MIN || !this.fezes) return;
+    if (this.modo !== CHAO && this.modo !== PAREDE && this.modo !== TETO) return;
+    if (this.fezes.soltar(w, this.cx, this.cy, atras(R, this.face), w.nitro ? KF.N_COL : 0, 'colembolo', true)) {
+      this.intestino -= 1024; this.ultimaFezes = w.tick;
+    }
+  }
   // A célula d'água pura (sem soluto) mais alta no casco ou encostada nele (a poça baixa de cima).
   aguaMaisAlta(w, pura) {
     const cx = this.cx, cy = this.cy;
@@ -1033,12 +1066,14 @@ export class Colembolo {
         // Jato de microcolônias: uma dose da carga, que assenta e vira colônia.
         [vx, vy] = limitar(vx, vy, K.VIDA_V);
         this.jato = { vx, vy, celulas: Math.min(c.celulas, K.DOSE_CEL), tiques: K.JATO, n: 0, colonia: w.cargas.nova(w, c.especie, c.sol, 'jato') };
+        this.vibra = VIBRA_TIRO;
         return;
       }
       if (c.carga !== C_AGUA || !c.agua) return;
       [vx, vy] = limitar(vx, vy, K.JATO_V);
       const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
       this.jato = { vx, vy, agua, tiques: K.JATO, n: 0 };
+      this.vibra = VIBRA_TIRO;
     } else if (orgao === PLASTRAO) {
       const p = this.plastrao;
       if (p.carga >= C_METANO && p.gas) { this.dispararGas(w, vx, vy); return; }
@@ -1048,13 +1083,14 @@ export class Colembolo {
       const [x, y] = this.boca(w, vx, vy);
       // O mesmo projétil de ar comprimido do lançador do M3 (explosão, clarão, tremor, dureza).
       w.parts.launch(w, x, y, vx, vy, CARGA.AR);
+      this.vibra = VIBRA_TIRO;
     }
   }
   // Uma dose de gás: metano e CO₂ saem em bolha (estoura em nuvem no ar, onde bater); a fosfina
   // acende ao sair e estoura em faíscas na boca (o gás dela queima ali).
   dispararGas(w, vx, vy) {
     const p = this.plastrao, n = Math.min(p.gas, K.GAS_DOSE);
-    p.gas -= n; w.gasLedger.plastrao -= n;
+    p.gas -= n; w.gasLedger.plastrao -= n; this.vibra = VIBRA_TIRO;
     [vx, vy] = limitar(vx, vy, K.GAS_V);
     const [x, y] = this.boca(w, vx, vy);
     if (p.carga === C_FOSFINA) { w.gasLedger.queimado += n; this.faiscas(w, x, y, vx, vy, n * K.FOSFINA_FAISCAS); }

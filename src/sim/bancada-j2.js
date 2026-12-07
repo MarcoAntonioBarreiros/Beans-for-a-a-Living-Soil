@@ -92,9 +92,9 @@ export function fechar(s) {
 
 // Parte B. Colônia pintada (do arsenal ou do recife): células vivas da espécie e, da colônia `sol`
 // (a variante da cor). Ficam presas, como as da fase; as do arsenal são munição (não agem sozinhas).
-const colonia = (s, x0, x1, y0, y1, e, sol) => caixa(s, x0, x1, y0, y1, M.VIDA, { solk: e, sol });
+export const colonia = (s, x0, x1, y0, y1, e, sol) => caixa(s, x0, x1, y0, y1, M.VIDA, { solk: e, sol });
 // Colônia do recife que cresce (como as da fase, recife.js): o Fusarium avança pela superfície.
-function cresce(s, id, x0, x1, y0, y1, e, sol) {
+export function cresce(s, id, x0, x1, y0, y1, e, sol) {
   colonia(s, x0, x1, y0, y1, e, sol);
   const celulas = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) celulas.push(y * s.width + x);
@@ -119,10 +119,10 @@ export function raiz(s, id, x0, x1, y, raio) {
   return { id, ordem: 0, pai: -1, base: 0, raio, eixo, celulas, filhos: [] };
 }
 // O colêmbolo do jogador começa em (x, y) (o centro, 5 linhas acima do chão) e renasce ali.
-const colembolo = (x, y) => ({ x, y, abrigos: [{ x: x - 4, y: y - 6, w: 8, h: 8 }] });
+export const colembolo = (x, y) => ({ x, y, abrigos: [{ x: x - 4, y: y - 6, w: 8, h: 8 }] });
 // Chão da Parte B: agregado úmido de `chao` até a pedra (o colêmbolo anda nele; na pedra seca, ele
 // resseca), com a moldura de pedra.
-function terreno(s, chao) {
+export function terreno(s, chao) {
   moldura(s);
   caixa(s, 1, s.width - 2, chao, chao + 3, M.AGREGADO);
   caixa(s, 1, s.width - 2, chao + 4, PISO - 1, M.PEDRA);

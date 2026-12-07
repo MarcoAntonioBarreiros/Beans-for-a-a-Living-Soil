@@ -865,6 +865,60 @@ export const COLEMBOLO = Object.freeze({
   // colóforo tem a cor KIT_SOL (a mesma 255 das colônias dos pincéis).
   IR_R: 48, IR_LONGE: 240, KIT_SOL: 255,
 });
+
+// E1 (Parte B) — o ácaro predador Gaeolaelaps (acaro.js; corpo do lote 17). Anda pelos poros e não
+// nada: o casco é o do colêmbolo (disco de COLEMBOLO.RAIO, nunca em sólido), e só fica onde está seco
+// (até AGUA_MAX células d'água no casco, nenhuma no centro) e apoiado (chão de qualquer sólido;
+// parede e teto só ásperos: ele anda pela parede e de cabeça para baixo). Caminho: busca em largura
+// pelas posições boas numa caixa de CAIXA células em volta dele (até BUSCA posições), refeita a cada
+// ROTA tiques. Velocidades em 1/256 de célula por tique: patrulha PATRULHA_V, caça CACA_V, bote
+// BOTE_V, fuga FOGE_V (o colêmbolo anda a 384).
+// Sente vibração: VIBRA[tipo] é o alcance, em células, de cada coisa que o colêmbolo faz (1 passo,
+// 2 salto, 3 pouso, 4 tiro); parado (fora do ar), o colêmbolo só é achado encostado, a até ENCOSTA
+// (o par I toca nele); a explosão ele sente de longe e foge (EXPLO_SENTE vezes o raio dela); os
+// nematoides que se mexem, a até NEMA_SENTE. Patrulha (um ponto a PATRULHA_R pelos poros, trocado a
+// cada PATRULHA_T tiques), vai à última vibração e, a até CHEGA células dela, para e tateia com o par
+// I (TATEIA tiques; esquece a vibração depois de ESQUECE). Tateando, sente a presa encostada a até
+// TOQUE células e, depois de TATEIA_MIN tiques, dá o bote (até BOTE_T tiques). Pega o colêmbolo a até
+// CONTATO células (centro a centro) se ele não estiver no ar: o bote tira BOTE_DANO de integridade e
+// ele fica preso; preso, a cada MORDE tiques, MORDE_DANO. Saltar solta (e o bote no ar erra). Errou ou
+// a presa escapou: recua RECUA tiques. Pega o nematoide por qualquer parte do corpo a até PEGA_NEMA células.
+// Comeu: fica COME tiques comendo e SACIADO (colêmbolo) ou SACIADO_NEMA (nematoide) tiques sem caçar.
+// Comer o colêmbolo traz N_COLEMBOLO de N (entra no livro); o nematoide traz o N dele.
+// Perigos (0 a VIDA_MAX): ácido encostado tira ACIDO_DANO por tique e ele foge (FOGE tiques); calor
+// acima de FOGO_MATA no casco mata; calor acima de FOGO_CALOR a até FOGO_SENTE células, foge. Depois
+// de fugir, lembra do lugar por MEDO tiques: a patrulha não volta a até MEDO_R células dele. Explosão
+// como no colêmbolo (EXPLO_*), com dano só acima de EXPLO_DANO_MIN (o tiro de ar comprimido arremessa e atordoa: fica
+// ATORDOA tiques parado depois de pousar, e foge). No ar: gravidade G, teto VMAX. Morto, o corpo fica
+// MORTO tiques e o N dele sai em faíscas. Na fase: N ácaros (1 a 3), nascendo a pelo menos LONGE
+// células do colêmbolo; morto um, outro nasce RENASCE tiques depois, longe do colêmbolo.
+export const ACARO = Object.freeze({
+  N: 2, LONGE: 360, RENASCE: 2700,
+  AGUA_MAX: 2, CAIXA: 72, BUSCA: 7000, ROTA: 12,
+  PATRULHA_V: 80, CACA_V: 300, BOTE_V: 768, FOGE_V: 340,
+  VIBRA: [0, 72, 110, 130, 150], ENCOSTA: 12, EXPLO_SENTE: 3, NEMA_SENTE: 40,
+  PATRULHA_R: 56, PATRULHA_T: 300, CHEGA: 14, TATEIA: 75, TATEIA_MIN: 14, ESQUECE: 240,
+  TOQUE: 20, BOTE_T: 12, CONTATO: 10, BOTE_DANO: 1800, MORDE: 15, MORDE_DANO: 1200, RECUA: 36,
+  PEGA_NEMA: 9, COME: 60, SACIADO: 900, SACIADO_NEMA: 240, N_COLEMBOLO: 8,
+  VIDA_MAX: 10000, ACIDO_DANO: 140, FOGE: 120, FOGO_MATA: 40, FOGO_SENTE: 14, FOGO_CALOR: 8, MEDO: 900, MEDO_R: 44,
+  EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 10, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 200, EXPLO_DANO: 12,
+  ATORDOA: 60, G: 64, VMAX: 3072, MORTO: 150,
+});
+
+// E1 (Parte B) — fezes (fezes.js). Pelota de TAM × TAM células de matéria orgânica escura (CORES),
+// solta no poro atrás e abaixo do bicho (cai pela física: no ar desce, na água boia). Cada célula leva
+// EXS de exsudato (o carbono que acorda as bactérias quando molha: ALCA.EXS_ACORDA) e a pelota leva o N
+// do bicho em amônio. O intestino enche (em 1/1024 de pelota) BASE por tique e mais o que ele come;
+// cheio (1024), sai uma pelota, com pelo menos MIN tiques entre duas. Colêmbolo: BASE_COL, N_COL de N
+// por pelota (entra no livro: vem do corpo dele). Ácaro: BASE_ACARO; comer o colêmbolo enche
+// COME_COL, o nematoide COME_NEMA; o N sai do que ele guarda. Rabditídeo: só depois de comer
+// (BOCADO_NEMA por bocado de bactérias), até N_NEMA do N dele, com MIN_NEMA tiques entre duas.
+// O painel do mapa lembra as últimas LEMBRA pelotas.
+export const FEZES = Object.freeze({
+  TAM: 2, CORES: [[46, 34, 26], [38, 28, 22], [56, 42, 30], [42, 31, 24]], EXS: 40,
+  MIN: 150, BASE_COL: 1, N_COL: 1, BASE_ACARO: 1, COME_COL: 3072, COME_NEMA: 1024,
+  BOCADO_NEMA: 48, N_NEMA: 1, MIN_NEMA: 600, LEMBRA: 40,
+});
 // Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás e as
 // colônias do recife, que são vegetação e munição: ele passa por elas); 1 = áspera (anda e escala:
 // agregado, raiz, coprólito, palha e matéria orgânica, argila seca, compactado, concreção); 2 = lisa

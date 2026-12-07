@@ -2028,6 +2028,101 @@ estilingue). Ele autorizou o merge da `ecossistema-e1` (com o J2) na `main`, par
   água segurado em cima do cisto por cerca de 1 segundo (45 tiques com água a até 2 células), e ele
   desencista e sai andando.
 
+## 2026-12-07 — E1 Parte B: ácaro predador, fezes e a bancada (para o teste do Marco)
+
+Branch `ecossistema-e1`; handoff em `docs/alca-microbiana-e1.md` (Parte B). Sem merge na `main` até
+o Marco aprovar. Os números ficam em `params.js` (`ACARO` e `FEZES`), com a regra no comentário;
+"(confirmar)" marca o que decidi sem ele. Tempos em tiques (um por quadro, ~60 por segundo).
+
+**Esperando o Marco (B2, o colêmbolo que come):** a tecla ou o botão de comer e como mostrar
+hidratação, energia e integridade. A proposta (1A/1B, 2A/2B) foi levada a ele; nada do B2 foi
+desenhado. A bancada "Comer" por enquanto só monta as colônias e o colêmbolo.
+
+### B1. Ácaro predador (`src/sim/acaro.js`, `src/render/acaro.js`)
+- **Corpo e passo:** o casco é o do colêmbolo (o mesmo disco de raio 4, nunca em sólido). Anda pelos
+  poros por busca em largura (chão de qualquer sólido; parede e teto só ásperos), não nada: no casco
+  cabem até 2 células de água e nenhuma no centro; molhado, vai para o seco mais perto; caído na água,
+  boia e sai.
+- **Sente vibração (confirmar):** cada coisa que o colêmbolo faz tem um alcance em linha reta: passo
+  72 células, salto 110, pouso 130, tiro 150. O handoff fala em vibração que se espalha pelo sólido e
+  enfraquece; ficou um raio por evento (mais simples e barato). Parado, o colêmbolo só é achado
+  encostado (a até 12 células: o par I toca nele). Os nematoides que se mexem, a até 40. A explosão,
+  de longe (3 vezes o raio dela): ele foge.
+- **Agenda:** patrulha devagar (um ponto a 28–56 células pelos poros, trocado a cada 300 tiques; num
+  canto pequeno, o mais longe que houver) → vai à última vibração → a até 14 células, para e tateia
+  (o par I bate à frente) → presa a até 20 células e 14 tiques tateando: bote (quelíceras abertas).
+- **Colêmbolo:** o bote tira 18% de integridade e o prende; preso, ele não anda e leva 12% a cada 15
+  tiques; **saltar solta** (e o bote em quem está no ar erra). Morto, o ácaro o come (8 de N entram no
+  livro) e fica 900 tiques saciado.
+- **Nematoides (confirmar):** pega por qualquer parte do corpo, a até 9 células, e come inteiro (o N
+  do nematoide passa para ele); 240 tiques saciado. Sente os que nadam ou comem, de qualquer tipo.
+- **Perigos:** ácido encostado tira 1,4% por tique e ele foge; calor acima de 8 a até 14 células, foge;
+  chama no casco, morre; explosão arremessa (e fere acima de um limiar); o tiro de ar comprimido o
+  arremessa e o deixa 60 tiques atordoado, e ele foge. **Depois de fugir, evita o lugar** (44 células)
+  por 900 tiques (confirmar): sem isso a patrulha o levava de volta ao fogo. Morto: de costas por 150
+  tiques e o N dele sai em faíscas.
+- **Na fase (confirmar os números):** 2 ácaros (o parâmetro vai de 1 a 3), a pelo menos 360 células
+  do colêmbolo e 160 um do outro, no chão, abaixo da superfície. Morto um, outro nasce 2700 tiques
+  depois, longe de onde o colêmbolo estiver. Fora da região ativa ele fica parado (como os outros
+  bichos). Custo medido: ~0,05 ms por tique com os 2.
+- **Desenho:** idiossoma e gnatossoma do lote 17 (`assets/sprites/acaro/`, cópia de
+  `A2\oficiais\lote17-acaro\`), girados em ângulo reto conforme o apoio (chão, parede, teto) e
+  espelhados conforme o lado; gnatossoma aberto no bote, segurando e comendo. Pernas II–IV em linhas de
+  1 px com dois ossos e o pé procurando o apoio, passada presa ao odômetro da simulação; par I como
+  antena; morto, de costas com as pernas encolhidas. Só desenho.
+
+### B3. Fezes (`src/sim/fezes.js`)
+- **Pelota:** 2 × 2 células de matéria orgânica escura e solta (4 tons), no poro atrás e abaixo do
+  bicho. Só nasce em ar (nunca dentro de água, gás, sólido ou de um casco) (confirmar); a física faz
+  o resto (no ar cai; na água boia, e boiando é chão, como a palha).
+- **Ciclo:** cada célula leva 40 de exsudato e a pelota leva o N do bicho em amônio. Molhada, o
+  exsudato acorda as bactérias e elas florescem; a matéria orgânica fica (teto médio, como a palha).
+- **Ritmo (confirmar):** colêmbolo, uma pelota a cada ~1024 tiques, com 1 de N (entra no livro: vem
+  do corpo dele). Ácaro, ~1024 tiques de base, mais 3 pelotas depois de comer um colêmbolo e 1 depois
+  de um nematoide, levando o N que ele guarda. Rabditídeo, só depois de comer (48/1024 de pelota por
+  bocado de bactérias), perto da cauda, até 1 de N, no mínimo 600 tiques entre duas. **J2 e macho não
+  soltam** (estão na raiz ou vivem pouco tempo soltos) (confirmar). Mínimo de 150 tiques entre duas
+  pelotas do colêmbolo ou do ácaro.
+
+### Painel do mapa da fase (`src/ui/e1.js`)
+- **"ácaros predadores":** primeiro os que estão no bote, segurando ou comendo; depois caçando ou
+  tateando; depois patrulhando. O "ir" leva o colêmbolo a 24 células atrás do ácaro (ou ao lugar livre
+  mais perto disso), não em cima dele: ali ele ainda não é tocado e dá para ver o ácaro patrulhar. A
+  linha mostra os estados e as contas da partida (botes, nematoides e colêmbolos comidos, mortos).
+- **"fezes (pelotas)":** as últimas 40, da mais nova; o "ir" vai ao lugar onde a pelota nasceu (ela
+  pode ter caído um pouco). A linha conta as pelotas de cada bicho e diz há quanto tempo saiu a última.
+- **Pincel "Ácaro"** (modo depuração e Pincéis): põe um ácaro (não perto de outro).
+
+### Bancada da Parte B (`?cena=e1&exp=<id>`)
+- **caca:** dois copos com chão de agregado e uma poça funda; as bactérias na parede da poça, logo
+  abaixo da beira; quatro rabditídeos nadam até elas. Na esquerda, um ácaro. A poça tem 9 de fundo e o
+  solo em volta é encharcado (senão a água afundava no agregado e a poça secava); os nematoides nascem
+  com o corpo reto, deitado dentro da poça (na rasa, o corpo de 28 células saía da água).
+- **fuga:** o colêmbolo à esquerda e um ácaro na toca, à direita; uma prateleira no meio.
+- **defesa:** três baias, um ácaro em cada; botões "Água ácida", "Acender a palha" e "Ar comprimido"
+  (o tiro do lançador com a carga de ar). Botões em vez do colêmbolo atirando, para ver as três
+  respostas lado a lado (confirmar); na fase, o colêmbolo usa o arsenal dele. A palha é curta (12
+  células, no canto): com 22, o calor enchia a baia fechada e ele morria mesmo depois de fugir.
+- **comer:** micélio, levedura, Fusarium e uma Pseudomonas, com o colêmbolo (esperando o B2).
+- **fezes:** chão seco; na esquerda, quatro pelotas e um ácaro que acabou de comer; "Chuva" (curta).
+
+### Mudanças em coisas já aprovadas
+- **Colêmbolo:** guarda o que fez no tique (`vibra`, para o ácaro), pode ser preso e mordido, e solta
+  fezes. Fora isso, igual.
+- **Rabditídeo:** solta fezes e pode ser comido; na bancada, a lista aceita o rumo inicial (`ang`); na
+  fase, nada muda.
+- **Bancadas:** o chão da bancada do J2 (`terreno`) usado no E1 ganha as cores de terra (saía preto);
+  funções da bancada do J2 exportadas, sem mudança.
+
+### Testes
+`tests/bancada-e1.test.js`: os 5 experimentos novos entram nos testes gerais (cena válida, livro do N
+a cada 150 tiques, água, nenhum bicho no sólido, agora com o casco dos ácaros); caça (come pelo menos
+2, os nematoides da esquerda somem e os da direita ficam, o ácaro nunca entra na água, solta fezes);
+fuga (andando é mordido, saltar solta e não leva mais mordida; parado longe, nenhum bote); defesa
+(ácido fere e faz fugir, fogo faz fugir ou mata, ar comprimido arremessa e atordoa e ele sobrevive);
+fezes (secas nada cresce; molhadas as bactérias florescem só onde há pelotas); determinismo; na fase,
+os ácaros nascem longe do colêmbolo, fora do sólido, e o livro do N fecha.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

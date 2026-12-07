@@ -1,17 +1,23 @@
 import { ATIVO, ENCISTANDO, CISTO, DESENCISTANDO } from '../sim/protozoarios.js';
 import { BACTERIVORO, NADANDO, ENROLADO, COMENDO } from '../sim/nematoide.js';
+import { NOME_ESTADO_ACARO, MORTO as ACARO_MORTO, PATRULHA, CACA, TATEIA, BOTE, SEGURA, COME } from '../sim/acaro.js';
 
 // Depuração do E1 (alça microbiana, Parte A) no painel da fase: os protozoários ativos e os em cisto,
 // os rabditídeos (bacterívoros), as pontas de raiz viva soltando exsudato e o nitrogênio (amônio e
 // nitrato na grade, absorvido pela raiz, lixiviado, N₂O). O "ir" leva a câmera e o colêmbolo ao
 // próximo de cada lista (tocar de novo vai para o seguinte). Só lê; nada aqui muda a simulação.
-// A Parte B do E1 (ácaro, colêmbolo que come, fezes) não foi feita: não há entrada para ela.
+// Parte B: os ácaros predadores (os que estão caçando primeiro) e as últimas pelotas de fezes (a mais
+// nova primeiro). O colêmbolo que come (B2) ainda não tem entrada.
 
 const BLOCO = 32, ALVOS_N = 8;
 const ativo = p => p.estado === ATIVO || p.estado === DESENCISTANDO;
 const cisto = p => p.estado === CISTO || p.estado === ENCISTANDO;
 // Rabditídeos: comendo primeiro, depois nadando, depois enrolados.
 const ORDEM_RABD = { [COMENDO]: 0, [NADANDO]: 1, [ENROLADO]: 2 };
+// Ácaros: os que estão no bote, segurando ou comendo primeiro; depois caçando e tateando; depois o resto.
+const ORDEM_ACARO = { [BOTE]: 0, [SEGURA]: 0, [COME]: 0, [TATEIA]: 1, [CACA]: 1, [PATRULHA]: 2 };
+const PERTO_ACARO = 24;
+const QUEM_FEZ = { colembolo: 'do colêmbolo', acaro: 'de ácaro', nematoide: 'de rabditídeo' };
 const pl = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
 export function painelE1(fase, sim, aside, ir) {
@@ -57,6 +63,14 @@ export function painelE1(fase, sim, aside, ir) {
   item('ativos', 'protozoários ativos', () => protos().filter(ativo).sort((a, b) => a.id - b.id).map(p => [p.x, p.y]));
   item('cistos', 'protozoários em cisto', () => protos().filter(cisto).sort((a, b) => a.id - b.id).map(p => [p.x, p.y]));
   item('rabd', 'rabditídeos (bacterívoros)', () => rabds().sort((a, b) => (ORDEM_RABD[a.estado] ?? 3) - (ORDEM_RABD[b.estado] ?? 3) || a.id - b.id).map(n => [n.x, n.y]));
+  // O "ir" leva o colêmbolo para PERTO_ACARO células atrás do ácaro (ou o lugar livre mais perto disso),
+  // e não para cima dele: ali ele ainda não é tocado e pode ver o ácaro patrulhar.
+  const acaros = () => (sim.acaros?.lista ?? []).filter(a => a.estado !== ACARO_MORTO);
+  item('acaros', 'ácaros predadores', () => acaros().sort((a, b) => (ORDEM_ACARO[a.estado] ?? 3) - (ORDEM_ACARO[b.estado] ?? 3) || a.id - b.id)
+    .map(a => [(a.x >> 8) - PERTO_ACARO * (a.lado || 1), a.y >> 8]));
+  // Fezes: as pelotas lembradas, da mais nova para a mais velha (o centro do bloco).
+  const pelotas = () => (sim.fezes?.lista ?? []).slice().reverse().map(f => [f.x + 1, f.y + 1]);
+  item('fezes', 'fezes (pelotas)', pelotas);
   item('pontas', 'pontas de raiz viva', () => { const s = ultPontas.filter(p => p[2]); return (s.length ? s : ultPontas).map(p => [p[0], p[1]]); });
   // Nitrogênio: somado por blocos de BLOCO × BLOCO (com o centro de massa), de tempos em tempos.
   const somaNh4 = new Float64Array(gw * gh), somaNo3 = new Float64Array(gw * gh);
@@ -100,6 +114,12 @@ export function painelE1(fase, sim, aside, ir) {
     ultPontas = pontas(w);
     const soltando = ultPontas.filter(p => p[2]).length;
     por('pontas', `${pl(ultPontas.length, 'viva', 'vivas')}, ${soltando} soltando exsudato agora (o "ir" vai a elas primeiro; só solta a ponta perto da câmera, com água ou solo úmido)`);
+    const ac = acaros(), conta2 = {}, k = sim.acaros?.contas ?? {};
+    for (const a of ac) conta2[a.estado] = (conta2[a.estado] ?? 0) + 1;
+    const estados = Object.keys(conta2).map(Number).sort((a, b) => a - b).map(e => `${conta2[e]} ${NOME_ESTADO_ACARO[e]}`).join(', ');
+    por('acaros', `${ac.length}${estados ? ` (${estados})` : ''}; na partida: ${pl(k.botes ?? 0, 'bote', 'botes')}, ${pl(k.nematoides ?? 0, 'nematoide comido', 'nematoides comidos')}, ${pl(k.colembolos ?? 0, 'colêmbolo comido', 'colêmbolos comidos')}, ${pl(k.mortos ?? 0, 'morto', 'mortos')}`);
+    const fz = sim.fezes, ult = fz?.lista.at(-1);
+    por('fezes', fz ? `${fz.contas.colembolo} do colêmbolo, ${fz.contas.acaro} de ácaros e ${fz.contas.nematoide} de rabditídeos na partida${ult ? `; a última ${QUEM_FEZ[ult.quem] ?? ''}, há ${w.tick - ult.tique} tiques` : ''} (pelota escura 2 × 2; molhada, as bactérias crescem em volta)` : '—');
   }
   function estadoN(w) {
     medirN(w);

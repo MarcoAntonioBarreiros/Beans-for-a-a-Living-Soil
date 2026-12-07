@@ -1,0 +1,98 @@
+{
+  "organismo": "acaro predador Mesostigmata (p. ex. Gaeolaelaps), de perfil",
+  "escala": "1 px = 1 celula (~30 um)",
+  "orientacao": "virado para a direita; o motor espelha",
+  "raiz": "idiossoma",
+  "pecas": {
+    "idiossoma": {
+      "arquivo": "acaro-idiossoma.png",
+      "tamanho": [
+        16,
+        9
+      ],
+      "pivo": [
+        8,
+        5
+      ],
+      "juntas": {
+        "gnatossoma": [
+          15,
+          5
+        ],
+        "perna_I": [
+          13,
+          7
+        ],
+        "perna_II": [
+          11,
+          7
+        ],
+        "perna_III": [
+          8,
+          7
+        ],
+        "perna_IV": [
+          6,
+          7
+        ]
+      },
+      "nota": "escudo holodorsal (linhas 0-5), margem do escudo na linha 6, cuticula ventral na 7"
+    },
+    "gnatossoma": {
+      "estados": {
+        "fechado": {
+          "arquivo": "acaro-gnatossoma-fechado.png",
+          "tamanho": [
+            6,
+            4
+          ],
+          "pivo": [
+            0,
+            2
+          ]
+        },
+        "aberto": {
+          "arquivo": "acaro-gnatossoma-aberto.png",
+          "tamanho": [
+            6,
+            4
+          ],
+          "pivo": [
+            0,
+            2
+          ]
+        }
+      },
+      "juntas": {
+        "palpo": [
+          2,
+          3
+        ]
+      },
+      "sheet": "acaro-gnatossoma-sheet-2x6.png"
+    }
+  },
+  "encaixe": "pivo do gnatossoma sobre idiossoma.juntas.gnatossoma; sobreposicao de 1 px",
+  "pernas": {
+    "pares": 4,
+    "segmentos_px": [
+      3,
+      3,
+      4
+    ],
+    "nota": "par I sem funcao locomotora, levado a frente e para cima como antena (sensorial); II-IV andam"
+  },
+  "palpos": {
+    "segmentos_px": [
+      2,
+      2
+    ],
+    "nota": "curtos, ao lado das queliceras"
+  },
+  "ordem_de_desenho": [
+    "pernas_lado_distante",
+    "idiossoma",
+    "gnatossoma",
+    "pernas_lado_proximo"
+  ]
+}

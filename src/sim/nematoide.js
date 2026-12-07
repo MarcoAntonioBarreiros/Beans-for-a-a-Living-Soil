@@ -1,6 +1,7 @@
-import { M, P, CAP, HARD, SOL, NEMATOIDE as K, CARGAS as CG } from './params.js';
+import { M, P, CAP, HARD, SOL, NEMATOIDE as K, CARGAS as CG, FEZES as KF } from './params.js';
 import { hash } from './rng.js';
 import { porosDaPonta } from './raizviva.js';
+import { VOLTA_PONTO } from './fezes.js';
 
 // G4 — nematoides vivos. Cada um é a cabeça (posição em 1/256 de célula) com um rumo contínuo
 // (1024 passos por volta) e o rastro dela: o corpo (NEMATOIDE.COMPRIMENTO células) segue o rastro e é
@@ -27,23 +28,44 @@ export const COS = new Int32Array(VOLTA), SEN = new Int32Array(VOLTA);
 for (let a = 0; a < VOLTA; a++) { COS[a] = Math.round(Math.cos(a * 2 * Math.PI / VOLTA) * 4096); SEN[a] = Math.round(Math.sin(a * 2 * Math.PI / VOLTA) * 4096); }
 // Rastro da cabeça: RASTRO pontos, um a cada 2 células (o corpo usa os primeiros COMPRIMENTO / 2).
 export const RASTRO = 16, ELO = 512;
+// E1 (Parte B): o ponto do corpo (a cabeça e os pontos do rastro que o corpo cobre) mais perto de
+// (x, y), em células: [x, y, distância²]. O ácaro pega o nematoide por qualquer parte do corpo.
+const PONTOS_CORPO = Math.min(RASTRO, (K.COMPRIMENTO >> 1) + 1);
+export function pontoDoCorpo(nm, x, y) {
+  let bx = nm.x, by = nm.y, bd = (nm.x - x) ** 2 + (nm.y - y) ** 2;
+  const r = nm.rastro;
+  for (let k = 0; k < PONTOS_CORPO; k++) {
+    const j = (nm.rk - k + RASTRO) % RASTRO, px = r[2 * j] >> 8, py = r[2 * j + 1] >> 8, d = (px - x) ** 2 + (py - y) ** 2;
+    if (d < bd) { bd = d; bx = px; by = py; }
+  }
+  return [bx, by, bd];
+}
 const FLUIDO = m => m === M.AR || m === M.AGUA;
 const SEM = 0xffff;
 const SONDAS = [64, 128, 192, 256, 320, 384, 448];
 const perto = (v, alvo, k) => { const d = alvo - v; if (!d) return v; const p = (d * k) >> 8; return v + (p || Math.sign(d)); };
 
 export class Nematoides {
-  // op.lista (bancada): [{ tipo, x, y }], no lugar do povoamento da fase.
+  // op.lista (bancada): [{ tipo, x, y, ang? }], no lugar do povoamento da fase (ang: o rumo inicial, em
+  // 1/VOLTA de volta; o corpo nasce reto atrás da cabeça, para o lado oposto).
   constructor(w, raizes, op = {}) {
     this.raizes = raizes;
     this.lista = [];
     this.explosoes = []; this.mortos = 0; this.causas = { acido: 0, fogo: 0 };
     this.campos = new Map();
     this.poros = [];
-    this.alca = null; this.serial = 0; this.contas = { comidas: 0, juvenis: 0 };
+    this.alca = null; this.serial = 0; this.contas = { comidas: 0, juvenis: 0, comidos: 0 };
+    // E1 (Parte B): as fezes do rabditídeo (fezes.js; ligadas pela simulação).
+    this.fezes = null;
     const W = w.width;
     const novo = (tipo, i) => this.novo(w, tipo, i % W, Math.floor(i / W));
-    if (op.lista) { for (const p of op.lista) this.novo(w, p.tipo, p.x, p.y); return; }
+    if (op.lista) {
+      for (const p of op.lista) {
+        const nm = this.novo(w, p.tipo, p.x, p.y);
+        if (p.ang != null) { nm.ang = p.ang & (VOLTA - 1); nm.dir = ((nm.ang + 64) >> 7) & 7; this.esticar(nm); }
+      }
+      return;
+    }
     // Pontas vivas acessíveis (com poro encostado): o exsudato sai delas.
     const pontas = raizes ? raizes.ramos.filter(r => r.ordem > 0 && porosDaPonta(w.mat, W, r, this.poros).length) : [];
     // J2 perto das pontas (a uma distância de PERTO pelos poros), encostados em alguma coisa.
@@ -320,6 +342,7 @@ export class Nematoides {
       const j = this.comidaPerto(w, nm);
       if (j < 0) break;
       nm.digere.push({ t: w.tick + K.DIGERE, n: this.alca.comer(w, j) });
+      nm.intestino = (nm.intestino ?? 0) + KF.BOCADO_NEMA;
       this.contas.comidas++;
     }
     nm.prox = w.tick + K.COME;
@@ -358,6 +381,7 @@ export class Nematoides {
       nm.digere.length = k;
     }
     if (nm.n && (w.tick + nm.id * 5) % K.RESPIRA === 0 && this.alca) { nm.n--; this.alca.excretar(w, nm.fx, nm.fy, 1, nm.id); }
+    if (nm.intestino >= 1024 && w.tick - (nm.ultimaFezes ?? -KF.MIN_NEMA) >= KF.MIN_NEMA) this.defecar(w, nm);
     if (nm.n < K.DIVIDE) return;
     let perto = nascidos.length;
     for (const o of this.lista) if (o.tipo === BACTERIVORO && !o.morto && Math.abs(o.x - nm.x) <= K.TETO_R && Math.abs(o.y - nm.y) <= K.TETO_R) perto++;
@@ -370,6 +394,24 @@ export class Nematoides {
     f.ang = (nm.ang + VOLTA / 2) & (VOLTA - 1); f.prox = w.tick + K.COME;
     this.esticar(f);
     this.contas.juvenis++;
+  }
+  // E1 (Parte B): pelota de fezes perto da cauda (o fim do corpo, no rastro), com até FEZES.N_NEMA do
+  // N guardado.
+  defecar(w, nm) {
+    if (!this.fezes) return;
+    const k = (nm.rk - (K.COMPRIMENTO >> 1) + 1 + 2 * RASTRO) % RASTRO, r = nm.rastro;
+    const n = Math.min(nm.n, KF.N_NEMA);
+    if (this.fezes.soltar(w, r[2 * k] >> 8, r[2 * k + 1] >> 8, VOLTA_PONTO, n, 'nematoide')) {
+      nm.n -= n; nm.intestino -= 1024; nm.ultimaFezes = w.tick;
+    }
+  }
+  // E1 (Parte B): o ácaro comeu o nematoide: sai da lista na hora e o N dele vai para o ácaro.
+  comido(w, nm) {
+    const n = this.guardado(nm), i = this.lista.indexOf(nm);
+    if (i >= 0) this.lista.splice(i, 1);
+    nm.n = 0; nm.digere = []; nm.morto = true;
+    this.contas.comidos++;
+    return n;
   }
   guardado(nm) { let t = nm.n ?? 0; for (const d of nm.digere ?? []) t += d.n; return t; }
   // N dos bacterívoros (com o que estão digerindo), para o livro do N.
