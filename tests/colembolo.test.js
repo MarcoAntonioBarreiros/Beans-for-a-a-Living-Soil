@@ -203,6 +203,33 @@ test('E1 — teto da galeria: sobe a parede, anda de cabeça para baixo o teto i
   assert.ok(c.cx >= 140 && c.cy > 85, `desceu fora do lugar (${c.cx}, ${c.cy})`);
 });
 
+test('E1 — andando sob o beiral com colônia, o grudar leva células dela sem desmanchar o beiral', () => {
+  // Como a laje clara da fase (semente 3): beiral fino de matéria orgânica, ancorado, preso a uma
+  // parede, com colônia pendurada embaixo. No c7531ea, cada célula que grudava soltava a âncora do
+  // solo em volta e o beiral se desfazia em grãos.
+  const w = tanque();
+  fill(w, 1, 96, 222, 126, M.AGREGADO);
+  fill(w, 150, 40, 160, 95, M.AGREGADO);
+  fill(w, 90, 40, 149, 42, M.ORGANICA);
+  for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.AGREGADO || w.mat[i] === M.ORGANICA) w.anchor[i] = 1;
+  for (let x = 92; x <= 146; x += 2) { const i = w.index(x, 43); w.mat[i] = M.VIDA; w.anchor[i] = 1; w.sol[i] = 9; w.solk[i] = 1; w.touch(x, 43); }
+  const beiral = [];
+  for (let y = 40; y <= 42; y++) for (let x = 90; x <= 149; x++) beiral.push(w.index(x, y));
+  const colonia = () => { let n = 0; for (let x = 90; x <= 149; x++) n += w.mat[w.index(x, 43)] === M.VIDA; return n; };
+  const n0 = colonia();
+  const sim = iniciar(w, 100, 91), c = sim.colembolo;
+  acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+  let noTeto = 0;
+  for (let t = 0; t < 900; t++) {
+    sim.step();
+    if (c.modo === TETO) noTeto++;
+    const solta = beiral.find(i => w.mat[i] !== M.ORGANICA || !w.anchor[i]);
+    assert.equal(solta, undefined, `t${w.tick}: o beiral se soltou em (${solta % w.width}, ${w.top + Math.floor(solta / w.width)})`);
+  }
+  assert.ok(noTeto > 30, `não andou sob o beiral (${noTeto} tiques no teto)`);
+  assert.ok(colonia() < n0, `o grudar não levou nada da colônia (${n0} → ${colonia()})`);
+});
+
 test('E1 — partícula solta menor que o corpo não barra nem vira degrau: ele a empurra e ela cai; nada se cria', () => {
   // Chão firme (ancorado) e, no caminho, uma pedrinha solta de quartzo (3 × 5, mais alta que o
   // degrau) e um montinho de areia solta (2 × 2).

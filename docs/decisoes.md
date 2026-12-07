@@ -2373,6 +2373,40 @@ Sem teste automático, conferidos à mão:
 - a câmera, em vídeo quadro a quadro na fase;
 - o botão, em fotos na tela do notebook e do celular deitado.
 
+## 2026-12-07 — E1: o grudar não desmancha mais o beiral (regressão do `c7531ea`)
+
+Achado pela sessão principal no vídeo do teto: na fase (semente 3), andando para a direita desde o
+começo, o beiral da laje clara da superfície se desfazia em grãos brancos e sobrava um pedaço
+solto.
+- **Comparação.** Mesmo caminho, sem teclado (a entrada "andar para a direita" no mesmo tique), no
+  `ac8bc72` e no `c7531ea`, em cópias temporárias.
+  - No `ac8bc72` o beiral fica inteiro (507 células sólidas, todas ancoradas): ele para no canto da
+    parede, porque o teto comprido barrava.
+  - No `c7531ea` sobram 286 sólidas e 122 ancoradas. É regressão.
+- **Causa.** Quando o colêmbolo tira uma célula de colônia da grade (grudar, comer ou aspirar),
+  `tirarVida` soltava a âncora de tudo em volta, solo incluído (`release`, raio 1).
+  - No `c7531ea` ele passou a andar de cabeça para baixo sob o beiral, que tem colônia pendurada
+    embaixo, e o grudar (limite agora de 40) leva células dela.
+  - O solo do beiral, fino e sem apoio embaixo, solto da âncora, cai. Cada grão que se mexe solta a
+    âncora dos vizinhos (o desabamento da fase pintada se propaga), e o beiral inteiro se desfaz.
+  - Não foi o empurrão de partícula (nenhum no trajeto) nem a superfície da ponta: com o grudar
+    desligado, ou com a correção, o beiral fica inteiro.
+- **Correção (menor ajuste).** Tirar uma célula de colônia solta só a colônia vizinha (presa ao que
+  encosta, ela fica; solta no vazio, vira detrito, como antes). O solo pintado em volta continua
+  ancorado: tirar uma bactéria não é golpe no solo. Vale para o grudar, o comer e o aspirar (comer ou
+  aspirar pendurado no beiral também o desmancharia).
+- **O que muda no que observar.**
+  - No mesmo trajeto, ele anda de cabeça para baixo sob o beiral inteiro até a ponta, contorna,
+    sobe por cima e segue para a direita. Não cai mais na ponta: a queda vinha do beiral se
+    desmanchando.
+  - O grudar continua levando células da colônia do beiral (8 nesse trajeto).
+- **Mudança em coisa aprovada (B2):** comer ou aspirar uma colônia não solta mais a âncora do solo em
+  volta dela (confirmar).
+- **Teste:** em `tests/colembolo.test.js`, "andando sob o beiral com colônia…". Um beiral fino ancorado
+  preso a uma parede, com colônia pendurada; ele sobe e anda embaixo dele com o grudar.
+  - No `c7531ea` o teste falha ("o beiral se soltou" no tique 81); com a correção, passa.
+  - Ele confere também que o grudar levou células da colônia.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

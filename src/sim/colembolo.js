@@ -1,7 +1,6 @@
 import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
-import { release } from './materials.js';
 import { recolorir, corEspecie, NOME_ESPECIE, ESPECIE as E } from './recife.js';
 import { especieCarga, substrato } from './cargas.js';
 import { FOGO } from './fogo.js';
@@ -1220,7 +1219,10 @@ export class Colembolo {
     }
     return -1;
   }
-  // A célula de colônia sai da grade para o colóforo.
+  // A célula de colônia sai da grade (para o colóforo, a boca ou o corpo). Só a colônia vizinha passa
+  // a depender do próprio apoio (presa ao que encosta, fica; solta no vazio, vira detrito); o solo
+  // pintado em volta continua ancorado. Tirar uma célula de colônia não é golpe no solo (E1,
+  // 07/12/2026: andando no teto, o grudar soltava a âncora do beiral, que se desfazia em grãos).
   tirarVida(w, i) {
     const W = w.width, x = i % W, y = w.top + Math.floor(i / W);
     if (w.cargas) w.cargas.marca[i] = 0;
@@ -1228,7 +1230,11 @@ export class Colembolo {
     w.cr[i] = w.cg[i] = w.cb[i] = 0;
     recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
     w.poreVersion++; w.touch(x, y);
-    release(w, x, y, 1);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!w.inside(x + dx, y + dy)) continue;
+      const j = w.index(x + dx, y + dy);
+      if (w.anchor[j] && w.mat[j] === M.VIDA) { w.anchor[j] = 0; w.touch(x + dx, y + dy); }
+    }
   }
   // Plastrão: o gás do bolsão em que o corpo está (célula de gás no casco ou encostada) ou do ar
   // (densidade acima de GAS_AR_MIN na célula de ar do corpo). Um gás por vez: com ar (ou vazio),
