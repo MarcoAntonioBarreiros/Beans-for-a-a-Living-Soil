@@ -645,7 +645,7 @@ export const COLEMBOLO = Object.freeze({
   RAIO: 4, DEGRAU: 3, ANDA: 384, SOBE: 256, LENTO: 128, PISADA: 6,
   SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
   QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
-  MONTA: [256, -384],
+  MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24,
   VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,
   EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 9, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 120, EXPLO_DANO: 8,
@@ -653,9 +653,10 @@ export const COLEMBOLO = Object.freeze({
   DOSE: 120, DOSES: 3, ASPIRA: 6, JATO: 6, JATO_V: 2560, JATO_ESPALHA: 180,
   AR_DOSE: 60, AR_DOSES: 3, AR_V: 4096, DESCARGA_V: 640,
 });
-// Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás: ele
-// passa); 1 = áspera (anda e escala: agregado, raiz, coprólito, recife, palha e matéria orgânica,
-// argila seca, compactado, concreção); 2 = lisa ou solta (anda, não escala: areia, pedra, quartzo,
-// calcário, superfosfato, gesso); 3 = escorrega (mucilagem, o corpo da minhoca; a argila molhada,
-// acima de MUD_WATER, também, no código).
-export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2, 3, 1, 2, 1, 3);
+// Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás e as
+// colônias do recife, que são vegetação e munição: ele passa por elas); 1 = áspera (anda e escala:
+// agregado, raiz, coprólito, palha e matéria orgânica, argila seca, compactado, concreção); 2 = lisa
+// ou solta (anda, não escala: areia, pedra, quartzo, calcário, superfosfato, gesso); 3 = escorrega
+// (mucilagem, o corpo da minhoca; a argila molhada, acima de MUD_WATER, também, no código). Grão em
+// queda não é chão (no código: COLEMBOLO.QUEDA_SONDA).
+export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2, 3, 1, 2, 0, 3);

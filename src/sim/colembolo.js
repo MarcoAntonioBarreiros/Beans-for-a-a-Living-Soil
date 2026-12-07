@@ -67,7 +67,29 @@ export class Colembolo {
   // ---------- Geometria ----------
   bloq(w, x, y) {
     if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) return true;
-    return SUPERFICIE[w.mat[w.index(x, y)]] !== 0;
+    const i = w.index(x, y);
+    return SUPERFICIE[w.mat[i]] !== 0 && !this.caindo(w, i);
+  }
+  // Grão em queda (não é chão): solto, de material que cai, e sem apoio embaixo. Desce a coluna de
+  // grãos soltos até QUEDA_SONDA células: chegou a poro, gás, mucilagem ou água (onde o grão afunda),
+  // está caindo; chegou a algo firme, está apoiado. O agregado solto cai quando a falta de apoio
+  // (bits altos de `flags`) chega ao vão.
+  caindo(w, i) {
+    if (w.anchor[i]) return false;
+    const W = w.width, fim = w.mat.length;
+    for (let n = 0; n <= K.QUEDA_SONDA; n++, i += W) {
+      if (i >= fim) return false;
+      const m = w.mat[i];
+      if (n) {
+        if (m === M.AR || m === M.GAS || m === M.MUCILAGEM) return true;
+        if (m === M.AGUA) return w.mat[i - W] !== M.ORGANICA;
+        if (w.anchor[i]) return false;
+      }
+      if (m === M.AGREGADO) { if ((w.flags[i] >> 2) >= w.span) return true; if (n) return false; continue; }
+      if (m === M.AREIA || m === M.ORGANICA || (m === M.ARGILA && w.wat[i] >= P.MUD_WATER) || (m === M.GESSO && w.sol[i])) continue;
+      return false;
+    }
+    return false;
   }
   ocupa(w, cx, cy) {
     for (let k = 0; k < DISCO.length; k += 2) if (this.bloq(w, cx + DISCO[k], cy + DISCO[k + 1])) return true;
@@ -294,16 +316,17 @@ export class Colembolo {
         if (this.ocupa(w, cx + L * k, cy)) break;
         if (this.ocupa(w, cx + L * (k + 1), cy)) { this.ir(cx + L * k, cy, false); ok = true; }
       }
-      if (!ok) { if (this.apoio(w, cx, cy) === 1) this.modo = CHAO; else this.cair(0, 0); return; }
+      if (!ok) { if (this.apoio(w, cx, cy) === 1) this.descer(); else this.cair(0, 0); return; }
     }
     // Parede que não é áspera (molhou, virou lama): escorrega.
-    if (this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.modo = CHAO; else this.cair(0, 0); return; }
+    if (this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.descer(); else this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
     let v = my;
     if (!v && mx === L) v = -1;
     if (!v && mx === -L) {
       // Para o outro lado: no pé da parede, anda; no alto, solta.
-      if (this.apoio(w, this.cx, this.cy) === 1) { this.modo = CHAO; this.face = mx; } else { this.face = mx; this.cair(mx * 128, 0); }
+      // Solta virando de costas para a parede (o corpo deita de uma vez).
+      if (this.apoio(w, this.cx, this.cy) === 1) { this.modo = CHAO; this.face = mx; } else { this.cair(mx * 128, 0); this.face = mx; }
       return;
     }
     if (!v) { this.passo = 0; return; }
@@ -315,6 +338,9 @@ export class Colembolo {
       if (this.modo !== PAREDE) break;
     }
   }
+  // Da parede para o chão sem virar o corpo do avesso: descendo, segue de cabeça para fora da
+  // parede; subindo, para ela.
+  descer() { this.face = this.vert < 0 ? this.lado : -this.lado; this.modo = CHAO; }
   passoParede(w, v) {
     const L = this.lado, cx = this.cx, cy = this.cy, ny = cy + v;
     if (!this.ocupa(w, cx, ny)) {
@@ -337,7 +363,7 @@ export class Colembolo {
       return true;
     }
     // Chegou ao chão.
-    if (v > 0) { this.modo = CHAO; return false; }
+    if (v > 0) { this.descer(); return false; }
     // Em cima, a parede inclina para dentro: afasta e sobe. Teto: não anda de cabeça para baixo.
     for (let k = 1; k <= K.DEGRAU; k++) {
       if (this.ocupa(w, cx - L * k, cy)) break;
@@ -347,17 +373,28 @@ export class Colembolo {
   }
 
   // ---------- No ar ----------
+  // Cai. Saindo da parede, o corpo começa na pose dela (de pé na parede) e endireita no ar (voar);
+  // do chão, já está deitado.
   cair(vx, vy) {
-    this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
-    this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0;
+    this.orientar();
+    this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0; this.giro = 0;
+  }
+  // Ângulo e espelho do corpo na pose do modo atual (o desenho gira a partir dela). Na parede: a
+  // cabeça para onde ele vai (vert), o ventre na parede; e o lado para onde ele vai olhar ao
+  // endireitar (subindo, para a parede; descendo, para fora), sem virar o corpo do avesso.
+  orientar() {
+    if (this.modo === PAREDE) {
+      this.ang = this.vert < 0 ? 3 * VOLTA / 4 : VOLTA / 4; this.espelho = this.vert < 0 ? this.lado < 0 : this.lado > 0;
+      this.face = this.vert < 0 ? this.lado : -this.lado;
+    } else if (this.modo !== AR) { this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
   }
   saltar(w, vx, vy, descarga) {
     if (this.modo === AR || this.modo === MORTO || this.submerso) return;
     [vx, vy] = limitar(vx, vy, K.SALTO_V);
     if (!vx && !vy) return;
     // Orientação na saída (o desenho gira a partir dela).
-    if (this.modo === PAREDE) { this.ang = this.vert < 0 ? 3 * VOLTA / 4 : VOLTA / 4; this.espelho = this.vert < 0 ? this.lado < 0 : this.lado > 0; }
-    else { if (vx) this.face = sign(vx); this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
+    if (this.modo !== PAREDE && vx) this.face = sign(vx);
+    this.orientar();
     if (vx) this.face = sign(vx);
     this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
     this.furcula = K.FURCULA; this.descarga = descarga; this.subiu = vy < 0;
@@ -370,10 +407,20 @@ export class Colembolo {
     this.vy += K.G;
     this.vx -= (this.vx * K.ARRASTO) >> 8; this.vy -= (this.vy * K.ARRASTO) >> 8;
     this.vx = Math.max(-K.VMAX, Math.min(K.VMAX, this.vx)); this.vy = Math.max(-K.VMAX, Math.min(K.VMAX, this.vy));
-    this.ang = (this.ang + this.giro + VOLTA) & (VOLTA - 1);
+    if (this.giro) this.ang = (this.ang + this.giro + VOLTA) & (VOLTA - 1);
+    else this.endireitar();
     // Ápice do salto: o corpo se sacode e solta uma dose do colóforo em nuvem.
     if (this.descarga && vyAntes < 0 && this.vy >= 0) { this.descarga = false; this.descarregar(w); }
     this.varrer(w, true);
+  }
+  // Sem giro (caiu da parede ou da borda), o corpo endireita até ficar deitado, olhando para `face`,
+  // até ENDIREITA por tique, pelo lado mais curto. Com o espelho trocado, deita de uma vez.
+  endireitar() {
+    const alvo = this.face > 0 ? 0 : VOLTA / 2;
+    if (this.espelho !== this.face < 0) { this.ang = alvo; this.espelho = this.face < 0; return; }
+    let d = (alvo - this.ang) & (VOLTA - 1);
+    if (d > VOLTA / 2) d -= VOLTA;
+    this.ang = (this.ang + Math.max(-K.ENDIREITA, Math.min(K.ENDIREITA, d)) + VOLTA) & (VOLTA - 1);
   }
   // Anda (vx, vy) em passos de no máximo uma célula, sem atravessar parede fina. `voo`: trata o
   // pouso; sem ele, só para no eixo que bateu.
@@ -568,7 +615,7 @@ export class Colembolo {
       const v = e * K.EXPLO_EMPURRA, len = Math.max(16, d16);
       const h = hash(w.seed, w.tick, k, 503);
       const ux = d2 ? Math.trunc(dx * 16 * v / len) : 0, uy = d2 ? Math.trunc(dy * 16 * v / len) : 0;
-      if (this.modo !== AR) { this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
+      this.orientar();
       this.modo = AR; this.passo = 0;
       [this.vx, this.vy] = limitar(this.vx + ux, this.vy + uy - K.EXPLO_SOBE, K.VMAX);
       this.giro = Math.max(-80, Math.min(80, this.giro + (h % 81) - 40 + sign(ux) * 20));

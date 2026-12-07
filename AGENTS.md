@@ -9,11 +9,12 @@ Este arquivo vale para qualquer agente (Codex, Claude Code e outros). `CLAUDE.md
 
 ## Leitura obrigatória, nesta ordem
 
-1. `docs/colembolo-j1.md` — o que fazer agora nesta branch (`colembolo-j1`): o colêmbolo jogável.
-   A base de design dele e das etapas seguintes é `docs/cargas-e-reacoes.md`. O gerador de fase
-   (`docs/gerador-fase.md` e os `gerador-fase-*.md`, G1 a G4 aprovados) e a cena de teste
-   (`docs/cena-teste.md` e os `cena-teste-m*.md`) são a base do motor e continuam valendo onde o J1
-   não diz outra coisa. O `docs/handoff-codex.md` é do E1a e fica como histórico.
+1. `docs/cargas-j2.md` — o que fazer agora nesta branch (`cargas-j2`): as cargas do colêmbolo e os
+   elementos que faltam no mundo. A base de design é `docs/cargas-e-reacoes.md`; o colêmbolo jogável
+   é o do `docs/colembolo-j1.md` (J1 aprovado). O gerador de fase (`docs/gerador-fase.md` e os
+   `gerador-fase-*.md`, G1 a G4 aprovados) e a cena de teste (`docs/cena-teste.md` e os
+   `cena-teste-m*.md`) são a base do motor e continuam valendo onde o J2 não diz outra coisa. O
+   `docs/handoff-codex.md` é do E1a e fica como histórico.
 2. `docs/arquitetura.md` — como o motor é estruturado.
 3. `docs/e1-prototipo.md` — escopo e regras de conteúdo da etapa.
 4. `docs/testes-e-benchmarks.md` — como o trabalho é verificado.

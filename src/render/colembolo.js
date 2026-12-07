@@ -92,7 +92,21 @@ function sonda(col, w, x, y, dx, dy, max, agua) {
 function montar(col, w, st) {
   const cx = col.x / 256, cy = col.y / 256, vs = T.vs, sc = T.L / 2, R = 4;
   let F, c, apoio = true, agua = false;
-  if (col.modo === PAREDE) { F = [0, col.vert || -1]; c = -col.lado * (col.vert || -1); }
+  if (col.modo === PAREDE) {
+    const v = col.vert || -1, L = col.lado;
+    F = [0, v]; c = -L * v;
+    // Quina de cima: subindo, quando o topo da parede chega perto, o corpo dobra sobre ela aos
+    // poucos (a cabeça passa por cima e a cauda sai da parede), e já está deitado quando o casco
+    // passa para o chão de cima. `e`: altura do topo acima do centro do casco.
+    if (v < 0) {
+      const X = Math.floor(cx), Y = Math.floor(cy);
+      const parede = y => { for (let k = R - 1; k <= R + 2; k++) if (col.bloq(w, X + L * k, y)) return true; return false; };
+      let e = sc + 1;
+      for (let t = -R; t <= sc; t++) if (!parede(Y - t)) { e = t; break; }
+      const q = Math.max(0, Math.min(1, (sc - e) / (sc + R)));
+      if (q > 0) { const a = -Math.PI / 2 + L * q * Math.PI / 2; F = [Math.cos(a), Math.sin(a)]; }
+    }
+  }
   else if (col.modo === AR || (col.modo === AGUA && col.submerso)) {
     const a = col.modo === AR ? col.ang * 2 * Math.PI / VOLTA : (col.face > 0 ? 0 : Math.PI);
     F = [Math.cos(a), Math.sin(a)]; c = col.modo === AR ? (col.espelho ? -1 : 1) : (col.face > 0 ? 1 : -1); apoio = false;
@@ -129,7 +143,10 @@ function montar(col, w, st) {
   la[meio] = -(sc - vs[meio]) * Math.cos(ang[meio]); lb[meio] = bc - (sc - vs[meio]) * Math.sin(ang[meio]);
   for (let k = meio; k < NV - 1; k++) { la[k + 1] = la[k] + (vs[k + 1] - vs[k]) * Math.cos(ang[k]); lb[k + 1] = lb[k] + (vs[k + 1] - vs[k]) * Math.sin(ang[k]); }
   for (let k = meio - 1; k >= 0; k--) { la[k] = la[k + 1] - (vs[k + 1] - vs[k]) * Math.cos(ang[k]); lb[k] = lb[k + 1] - (vs[k + 1] - vs[k]) * Math.sin(ang[k]); }
-  // Encostado: a cabeça (ou a cauda) não entra no sólido; o desenho recua o corpo ao longo de F.
+  // Encostado: a cabeça (ou a cauda) não entra no sólido; o desenho recua o corpo ao longo de F. O
+  // recuo é suavizado no mundo (x, y), não ao longo de F: na quina, quando F gira 90°, o recuo de
+  // antes (contra a parede) passa aos poucos para o de agora (contra o chão), em vez de virar um
+  // recuo na direção nova e enfiar a cauda no chão.
   let recuo = 0;
   if (apoio) {
     const fr = sonda(col, w, cx + nx * nominal, cy + ny * nominal, fx, fy, sc + 1, agua);
@@ -137,10 +154,11 @@ function montar(col, w, st) {
     if (fr >= 0 && fr < sc) recuo = -Math.min(10, sc - fr);
     if (tr >= 0 && tr < sc) recuo += Math.min(10, sc - tr);
   }
-  st.recuo += Math.max(-2, Math.min(2, recuo - st.recuo));
+  st.rx += Math.max(-2, Math.min(2, fx * recuo - st.rx));
+  st.ry += Math.max(-2, Math.min(2, fy * recuo - st.ry));
   for (let i = 0; i < NV; i++) {
-    const A = la[i] + st.recuo, B = lb[i];
-    vx[i] = cx + fx * A + nx * B; vy[i] = cy + fy * A + ny * B;
+    const A = la[i], B = lb[i];
+    vx[i] = cx + st.rx + fx * A + nx * B; vy[i] = cy + st.ry + fy * A + ny * B;
   }
 }
 
@@ -171,7 +189,7 @@ export function pintarColembolo(view, col, w, tick) {
     if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
   };
   let st = estados.get(col);
-  if (!st) { st = { ang: null, c: 0, recuo: 0 }; estados.set(col, st); }
+  if (!st) { st = { ang: null, c: 0, rx: 0, ry: 0 }; estados.set(col, st); }
   if (col.modo === MORTO) { morto(col, w, pintar); st.ang = null; return; }
   compor(col.furcula);
   montar(col, w, st);

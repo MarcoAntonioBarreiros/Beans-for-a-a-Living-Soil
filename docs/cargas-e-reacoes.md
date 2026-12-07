@@ -64,7 +64,7 @@ são vivas: quando assentam, viram colônia que continua agindo por um tempo.
 | **Bacillus** | Colônia nova do recife | **Surfactina:** espuma que espalha a água, infiltra e desaloja grãos. **EPS:** onde assenta, cola grãos (pontes, paredes, agregado firme que resiste à chuva). Inibe fungos | Gasta a carga devagar | Lipopeptídeos e biofilme reais |
 | **Trichoderma** | Já existe no recife | Esporos viram micélio verde que **cresce sobre o Fusarium** e o consome | Compete com o micélio bom | Micoparasitismo. Colêmbolos carregam esporos de fungo de verdade |
 | **Desnitrificante** | Colônia nova, em zona úmida | Só age em solo **encharcado**: consome **nitrato** e solta **N₂O**, o **acelerante do fogo** (seção 4) | O **frasco de N cai** | Desnitrificação real. Concentração do jogo |
-| **Rizóbio** | **Semente tratada** (inoculante) | Não briga. Esfregado no pelo radicular, vira **nódulo** | Ácido forte por perto mata | É a carga que ganha a safra |
+| **Rizóbio** | Faixa de colônias no **sulco de plantio** (inoculação no sulco; a germinação é epígea e a semente sobe) | Não briga. Esfregado no pelo radicular, vira **nódulo** | Ácido forte por perto mata | É a carga que ganha a safra |
 
 ---
 
@@ -74,8 +74,8 @@ são vivas: quando assentam, viram colônia que continua agindo por um tempo.
 |---|---|---|
 | **Ar comprimido** | Qualquer lugar fora da água | Estouro seco, **com o mesmo visual do tiro de ar comprimido do M3** (explosão de partículas, clarão, tremor). Empurra grãos e água, é mais forte em poro fechado, arrebenta conforme a dureza do material. Não queima. Debaixo d'água a bolha sobe e desloca a água |
 | **Metano** (gás do pântano) | Bolsão **anóxico**: encharcado e com matéria orgânica | **Combustível.** Nuvem que sobe e espalha. Com faísca, queima; sob pressão, detona (reações `combustao` e `detonacao` que já existem) |
-| **Fosfina** | O mesmo bolsão anóxico | **A faísca química.** A mistura de fosfina com difosfano **acende sozinha no ar**. A bolha disparada estoura em faíscas: substitui a faísca do lançador |
-| **CO₂** | Efervescência do calcário, respiração (raiz, bolsões de decomposição) | **Apaga o fogo** (sufoca). Pesado: escorre para baixo e enche poros |
+| **Fosfina** | Bolsão anóxico **com P por perto** (pluma de P, superfosfato, óxido com P) | **A faísca química.** A mistura de fosfina com difosfano **acende sozinha no ar**. A bolha disparada estoura em faíscas: substitui a faísca do lançador |
+| **CO₂** | Efervescência do calcário, respiração (raiz, bolsões de decomposição) | **Apaga o fogo** (sufoca). Mais pesado que o ar: escorre para baixo e enche poros |
 
 ### 4.1 O fogo
 - **Combustível:** metano (e palha, matéria orgânica seca, peças do lote 21).
@@ -154,7 +154,7 @@ Três origens:
 - **Natural (o gerador coloca):** óxido de ferro (Latossolo), concreções, quartzo, basalto, bolsões
   anóxicos nas zonas que acumulam água.
 - **Insumo (evento do agricultor):** **calcário** (calagem, lentes perto da superfície), **superfosfato**
-  (grânulos no sulco de plantio), **semente tratada** com rizóbio, queimada, (depois) irrigação.
+  (grânulos no sulco de plantio), **rizóbio inoculado no sulco**, queimada, (depois) irrigação.
 - **Vida (os organismos produzem):** ácido, pioverdina, EPS, gás do pântano, coprólito, N₂O, CO₂.
 
 **O loop do P (o mais didático do jogo):** o superfosfato dissolve com a água e vira a pluma de P
@@ -210,7 +210,8 @@ A minhoca tem ~2300 células (maior que a fase). Para o colêmbolo, é um fenôm
    entre escalas). Ver `planta.md`. Vem antes do clima porque é a planta que bebe a água.
 3. **C1:** clima (roteiro de safra, intensidades, água que entra e sai, raiz bebendo, minhoca como
    evento, queimada).
-4. **J2:** cargas biológicas e gases (seções 3 e 4), colônias novas no recife, fogo-fátuo.
+4. **J2:** cargas biológicas e gases (seções 3 e 4), colônias novas no recife, fogo-fátuo, e os elementos da
+   seção 6 (o Q1 vem junto). Ver `handoff-j2-cargas.md`.
 5. **Q1:** origem dos materiais (seção 6), manejo da fase, matriz de respostas (seção 5), Fusarium
    com funções.
 6. Objetivo da safra (frascos, fim da safra, laudo).

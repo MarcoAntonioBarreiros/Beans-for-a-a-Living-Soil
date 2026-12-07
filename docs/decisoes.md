@@ -1536,6 +1536,51 @@ e deixou para depois:
 - ele anda sobre as partículas soltas que caem (grãos em queda contam como chão);
 - não deveria andar sobre a vegetação (as colônias do recife contam como superfície áspera).
 
+## 2026-12-07 — J2: cargas e elementos do mundo (branch `cargas-j2`, a partir da `colembolo-j1`)
+
+Pedido do Marco: implementar o `docs/cargas-j2.md` (cópia de `deep-roots-arte\handoff-j2-cargas.md`),
+primeiro os três ajustes do J1, depois a Parte A, com parada para ele testar; a Parte B só depois da
+aprovação.
+
+Documentos:
+- `docs/cargas-e-reacoes.md` atualizado com a versão nova de `deep-roots-arte`: o **rizóbio** vem de
+  uma faixa de colônias no **sulco de plantio** (inoculação no sulco; a germinação do feijoeiro é
+  epígea e a semente sobe com os cotilédones), não da semente tratada; a **fosfina** aparece no
+  bolsão anóxico **com P por perto** (pluma de P, superfosfato ou óxido com P); o **CO₂** é **mais
+  pesado que o ar**; o J2 passa a incluir os elementos da seção 6 (o Q1 vem junto).
+- `docs/cargas-j2.md` é o handoff desta etapa; `AGENTS.md` passa a apontar para ele.
+- Divergências, avisadas e não escolhidas em silêncio:
+  - **Ordem das etapas:** a entrada "Cargas e reações" (06/12) diz J1 → C1 → J2 → Q1, e a seção 8
+    do documento novo põe planta (P1/P2) e C1 antes do J2. O J2 vem agora, antes da planta e do C1,
+    a pedido do Marco. O `planta.md` citado na seção 8 não existe no repositório.
+  - **"No máximo cinco famílias por tela"** (handoff, A5): o recife aprovado usa sete
+    (`RECIFE.FAMILIAS`). Ficam as sete do jardim aprovado; as colônias do arsenal entram por fora
+    dessa conta (abaixo).
+
+Ajustes do J1 (o que o Marco apontou ao aprovar):
+- **Vegetação não é chão** (o que mais atrapalhava, nas palavras dele: o recife "é pra reagir como
+  vegetação ou não reagir"): as colônias vivas do recife (`VIDA`) saem da tabela de superfície
+  (`SUPERFICIE[VIDA] = 0`). Ele passa por elas e anda no substrato embaixo; pernas e antenas também
+  não encostam nelas. As peças minerais do recife (agulhas de gesso, concreções, coprólitos)
+  continuam sólidas.
+- **Grão em queda não é chão:** a célula solta (não ancorada) de material que cai (areia, matéria
+  orgânica, argila molhada, estilhaço de gesso e agregado sem apoio) cuja coluna de grãos soltos
+  chega, em até `COLEMBOLO.QUEDA_SONDA` células, a poro, gás, mucilagem ou água não bloqueia o
+  colêmbolo. Quando o grão assenta, volta a ser chão.
+- **Orientação na parede e na quina:**
+  - Na quina de cima, subindo, o corpo ficava em pé, metade acima do topo da parede, até o casco
+    passar para cima, e então deitava de uma vez. Agora o desenho dobra o corpo sobre a quina aos
+    poucos, pela altura do topo acima do casco: a cabeça passa por cima e a cauda sai da parede.
+  - O recuo que impede a cabeça e a cauda de entrar no sólido era suavizado ao longo da direção do
+    corpo; na quina de baixo (do chão para a parede) o recuo contra a parede virava, no giro, um
+    recuo para baixo e enfiava a cauda no chão por alguns quadros. Agora ele é suavizado no mundo
+    (x, y).
+  - Caindo da parede (parede que molhou ou recuou, pulinho no topo, beiral), o corpo deitava de uma
+    vez: agora começa na pose da parede e endireita no ar (`COLEMBOLO.ENDIREITA` por tique), sem
+    virar do avesso. Da parede para o chão, segue de cabeça para fora dela (descendo) ou para ela
+    (subindo). Soltar a parede para o lado de fora continua virando o corpo de uma vez (ele dá as
+    costas para a parede).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
