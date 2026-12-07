@@ -11,6 +11,10 @@ import { Fluids } from './fluid.js';
 import { Particles } from './particles.js';
 import { Reactions } from './reacoes.js';
 import { Recife } from './recife.js';
+import { Minhocas } from './minhoca.js';
+import { Raizes } from './raizviva.js';
+import { Nematoides } from './nematoide.js';
+import { Argila } from './argila.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -32,6 +36,12 @@ export class Simulation {
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
     // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida.
     this.recife = world.recifeDados ? new Recife(world.recifeDados) : null;
+    // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
+    this.minhocas = world.g4 ? new Minhocas(world, world.g4) : null;
+    // G4: a raiz viva (ramos morrem e viram canal), os nematoides e a argila que incha com a chuva.
+    this.raizes = world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0) : null;
+    this.nematoides = world.g4 ? new Nematoides(world, this.raizes) : null;
+    this.argila = world.g4?.rede ? new Argila(world, world.g4) : null;
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
     world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
@@ -61,6 +71,10 @@ export class Simulation {
     this.colony.run(w,this.root,this.swarm,this.fungus);
     this.worms.run(w);
     this.recife?.run(w);
+    this.minhocas?.run(w);
+    this.raizes?.run(w);
+    this.argila?.run(w);
+    this.nematoides?.run(w);
     w.account();
   }
 }

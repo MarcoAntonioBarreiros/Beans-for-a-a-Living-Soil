@@ -10,6 +10,7 @@ import { showcase } from './render/showcase.js';
 import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
+import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
 import { stampTrials } from './sim/ensaios.js';
@@ -87,6 +88,8 @@ async function start() {
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
   // A prova de arte não tem raiz: nada ali é simulado.
   const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte' && !painted);
+  // Nematoides vivos (G4): a textura reta, deformada pela corrente na hora de pintar.
+  if(fase) await carregarNematoides(pixels).catch(e=>console.warn(e));
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
@@ -127,7 +130,7 @@ async function start() {
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas')) : null;
+  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
   // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
   let focoPendente=-1;
@@ -166,6 +169,7 @@ async function start() {
     }
     seguirCamera();
     view.snapshot(sim.root);
+    if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     const sprites=renderer.sprites;
     sprites.clear();
     if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);

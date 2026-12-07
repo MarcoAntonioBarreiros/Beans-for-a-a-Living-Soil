@@ -1,0 +1,308 @@
+import { M, P, NEMATOIDE as K } from './params.js';
+import { hash } from './rng.js';
+import { porosDaPonta } from './raizviva.js';
+
+// G4 — nematoides vivos. Cada um é a cabeça (posição em 1/256 de célula) com um rumo contínuo
+// (1024 passos por volta) e o rastro dela: o corpo (NEMATOIDE.COMPRIMENTO células) segue o rastro e é
+// desenhado pela corrente, como na janela de teste do lote 20 (render/nematoide.js). Só nadam na
+// água (célula de água, ou ar encostado nela: a borda da água); sem água enrolam aos poucos e esperam
+// (pedido do Marco: a umidade invisível da parede não conta). Viram aos poucos (nada de saltar de
+// rumo) e, diante da parede, para o lado livre mais perto. A água que corre os leva. O J2 desce o
+// campo de exsudato até a ponta da raiz viva e se fixa; o macho vaga.
+
+export const J2 = 0, MACHO = 1;
+export const NADANDO = 0, ENROLADO = 1, FIXO = 2;
+export const NOME_ESTADO_NEMATOIDE = ['nadando', 'enrolado', 'fixo'];
+// Rumos de célula: 0 = direita, 1 = baixo-direita, 2 = baixo, ... (sentido horário na tela, y para baixo).
+export const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
+// Rumo contínuo: 1024 passos por volta; cosseno e seno em 1/4096.
+export const VOLTA = 1024;
+export const COS = new Int32Array(VOLTA), SEN = new Int32Array(VOLTA);
+for (let a = 0; a < VOLTA; a++) { COS[a] = Math.round(Math.cos(a * 2 * Math.PI / VOLTA) * 4096); SEN[a] = Math.round(Math.sin(a * 2 * Math.PI / VOLTA) * 4096); }
+// Rastro da cabeça: RASTRO pontos, um a cada 2 células (o corpo usa os primeiros COMPRIMENTO / 2).
+export const RASTRO = 16, ELO = 512;
+const FLUIDO = m => m === M.AR || m === M.AGUA;
+const SEM = 0xffff;
+const SONDAS = [64, 128, 192, 256, 320, 384, 448];
+const perto = (v, alvo, k) => { const d = alvo - v; if (!d) return v; const p = (d * k) >> 8; return v + (p || Math.sign(d)); };
+
+export class Nematoides {
+  constructor(w, raizes) {
+    this.raizes = raizes;
+    this.lista = [];
+    this.campos = new Map();
+    this.poros = [];
+    const W = w.width;
+    // Pontas vivas acessíveis (com poro encostado): o exsudato sai delas.
+    const pontas = raizes ? raizes.ramos.filter(r => r.ordem > 0 && porosDaPonta(w.mat, W, r, this.poros).length) : [];
+    let n = 0;
+    const novo = (tipo, i) => {
+      const x = i % W, y = Math.floor(i / W), h = hash(w.seed, n, 0, 420);
+      const nm = { id: n, tipo, x, y, fx: (x << 8) + 128, fy: (y << 8) + 128, ang: h & (VOLTA - 1), dir: 0, giro: 0, lado: (h >>> 10) & 1 ? 1 : -1,
+        fase: 0, vigor: K.PARADO, enrola: 256, estado: ENROLADO, alvo: -1, ferida: -1,
+        rastro: new Int32Array(2 * RASTRO), rk: 0 };
+      nm.dir = ((nm.ang + 64) >> 7) & 7;
+      this.esticar(nm);
+      this.lista.push(nm);
+      n++;
+    };
+    // J2 perto das pontas (a uma distância de PERTO pelos poros), encostados em alguma coisa.
+    for (let k = 0; k < K.J2_PERTO && pontas.length; k++) {
+      const r = pontas[(k * 7) % pontas.length], c = this.campo(w, r);
+      const cand = [];
+      for (let j = 0; j < c.dist.length; j++) {
+        const d = c.dist[j];
+        if (d < K.PERTO[0] || d > K.PERTO[1]) continue;
+        const i = (c.y0 + Math.floor(j / c.lw)) * W + c.x0 + j % c.lw;
+        if (w.mat[i] === M.AGUA || this.apoio(w, i)) cand.push(i);
+      }
+      if (cand.length) novo(J2, cand[hash(w.seed, k, 1, 421) % cand.length]);
+    }
+    // J2 no ar seco da camada de cima (anidrobiose até a chuva) e o resto em poros do solo.
+    const fx = w.g4.faixas;
+    for (let t = 0, k = 0; k < K.J2_SECO && t < 4000; t++) {
+      const x = 8 + hash(w.seed, t, 2, 421) % (W - 16), y = fx.superficie[x] + 4 + hash(w.seed, t, 3, 421) % 50, i = y * W + x;
+      if (w.mat[i] === M.AR && this.apoio(w, i) && !this.molhado(w, i)) { novo(J2, i); k++; }
+    }
+    const resto = (tipo, quantos) => {
+      for (let t = 0, k = 0; k < quantos && t < 20000; t++) {
+        const x = 8 + hash(w.seed, t, 4 + tipo, 421) % (W - 16), y = fx.superficie[x] + 10 + hash(w.seed, t, 6 + tipo, 421) % (w.height - fx.superficie[x] - 30);
+        const i = y * W + x;
+        if ((w.mat[i] === M.AR && this.apoio(w, i)) || w.mat[i] === M.AGUA) { novo(tipo, i); k++; }
+      }
+    };
+    resto(J2, K.J2_N - this.lista.length);
+    resto(MACHO, K.MACHO_N);
+  }
+  // Ar encostado em alguma coisa (parede ou água): o nematoide não flutua no ar.
+  apoio(w, i) {
+    const W = w.width;
+    for (const j of [i - 1, i + 1, i - W, i + W]) if (w.mat[j] !== M.AR && w.mat[j] !== M.GAS) return true;
+    return false;
+  }
+  // Na água: célula de água, ou ar encostado em água (a borda dela).
+  molhado(w, i) {
+    const m = w.mat[i];
+    if (m === M.AGUA) return true;
+    if (m !== M.AR) return false;
+    const W = w.width;
+    return w.mat[i - 1] === M.AGUA || w.mat[i + 1] === M.AGUA || w.mat[i - W] === M.AGUA || w.mat[i + W] === M.AGUA;
+  }
+  // Campo de exsudato de uma ponta: distância pelos poros (ar e água) até CHEIRO, numa caixa em
+  // volta da ponta. Refeito a cada CAMPO tiques, só quando algum J2 o usa.
+  campo(w, r) {
+    let c = this.campos.get(r.id);
+    if (c && w.tick - c.t < K.CAMPO) return c;
+    const W = w.width, H = w.height, e = r.eixo, n = e.length >> 1;
+    const ax = e[2 * n - 2], ay = e[2 * n - 1], C = K.CHEIRO;
+    const x0 = Math.max(1, ax - C), y0 = Math.max(1, ay - C), x1 = Math.min(W - 2, ax + C), y1 = Math.min(H - 2, ay + C);
+    const lw = x1 - x0 + 1, lh = y1 - y0 + 1;
+    if (!c || c.lw !== lw || c.lh !== lh) c = { dist: new Uint16Array(lw * lh), fila: new Int32Array(lw * lh), lw, lh };
+    c.x0 = x0; c.y0 = y0; c.t = w.tick; c.dist.fill(SEM);
+    const { dist, fila } = c;
+    let a = 0, b = 0;
+    if (this.raizes.viva(r.id)) for (const i of porosDaPonta(w.mat, W, r, this.poros)) {
+      const x = i % W - x0, y = Math.floor(i / W) - y0;
+      if (x < 0 || y < 0 || x >= lw || y >= lh || dist[y * lw + x] === 0) continue;
+      dist[y * lw + x] = 0; fila[b++] = y * lw + x;
+    }
+    while (a < b) {
+      const j = fila[a++], d = dist[j] + 1;
+      if (d > C) break;
+      const x = j % lw, y = (j - x) / lw;
+      if (x > 0) b = this.passo(w, c, j - 1, x0 + x - 1, y0 + y, d, b);
+      if (x < lw - 1) b = this.passo(w, c, j + 1, x0 + x + 1, y0 + y, d, b);
+      if (y > 0) b = this.passo(w, c, j - lw, x0 + x, y0 + y - 1, d, b);
+      if (y < lh - 1) b = this.passo(w, c, j + lw, x0 + x, y0 + y + 1, d, b);
+    }
+    this.campos.set(r.id, c);
+    return c;
+  }
+  passo(w, c, j, x, y, d, b) {
+    if (c.dist[j] !== SEM || !FLUIDO(w.mat[y * w.width + x])) return b;
+    c.dist[j] = d; c.fila[b] = j;
+    return b + 1;
+  }
+  lerCampo(c, w, i) {
+    const x = i % w.width - c.x0, y = Math.floor(i / w.width) - c.y0;
+    return x < 0 || y < 0 || x >= c.lw || y >= c.lh ? SEM : c.dist[y * c.lw + x];
+  }
+  // O J2 escolhe a ponta viva de menor distância pelos poros (entre as que estão a até CHEIRO).
+  procurar(w, nm) {
+    nm.alvo = -1;
+    if (!this.raizes) return;
+    let melhor = SEM;
+    for (const r of this.raizes.ramos) {
+      if (r.ordem === 0 || !this.raizes.viva(r.id)) continue;
+      const e = r.eixo, n = e.length >> 1;
+      if (Math.abs(e[2 * n - 2] - nm.x) > K.CHEIRO || Math.abs(e[2 * n - 1] - nm.y) > K.CHEIRO) continue;
+      const d = this.lerCampo(this.campo(w, r), w, nm.y * w.width + nm.x);
+      if (d < melhor) { melhor = d; nm.alvo = r.id; }
+    }
+  }
+  // Posição da cabeça (em 1/256 de célula); o rastro ganha um ponto a cada 2 células andadas.
+  por(nm, fx, fy) {
+    nm.fx = fx; nm.fy = fy; nm.x = fx >> 8; nm.y = fy >> 8;
+    const r = nm.rastro, k = 2 * nm.rk, dx = fx - r[k], dy = fy - r[k + 1];
+    if (dx * dx + dy * dy >= ELO * ELO) { nm.rk = (nm.rk + 1) % RASTRO; r[2 * nm.rk] = fx; r[2 * nm.rk + 1] = fy; }
+  }
+  // Rastro reto atrás da cabeça, no rumo atual (ao nascer, ao ser levado longe e enrolado de vez).
+  esticar(nm) {
+    const r = nm.rastro, c = COS[nm.ang], s = SEN[nm.ang];
+    nm.rk = 0;
+    for (let k = 0; k < RASTRO; k++) {
+      const j = (RASTRO - k) % RASTRO, d = k * ELO;
+      r[2 * j] = nm.fx - ((c * d) >> 12); r[2 * j + 1] = nm.fy - ((s * d) >> 12);
+    }
+  }
+  enrolar(nm) {
+    nm.estado = ENROLADO;
+    nm.enrola = perto(nm.enrola, 256, K.ENROLA);
+    nm.vigor = perto(nm.vigor, K.PARADO, 24);
+    if (nm.enrola === 256) this.esticar(nm);
+  }
+  run(w) {
+    const W = w.width;
+    for (const nm of this.lista) {
+      let i = nm.y * W + nm.x;
+      // Dentro de sólido (a minhoca passou, a argila inchou): sai para o poro mais perto.
+      if (!FLUIDO(w.mat[i])) { if (!this.resgatar(w, nm)) { this.enrolar(nm); continue; } i = nm.y * W + nm.x; }
+      // A água que corre leva o nematoide.
+      if (w.mat[i] === M.AGUA && (w.vx[i] || w.vy[i])) { this.arrastar(w, nm, i); i = nm.y * W + nm.x; }
+      // Sem apoio nenhum (no meio do ar): cai, enrolado.
+      if (w.mat[i] === M.AR && !this.apoio(w, i)) {
+        if (FLUIDO(w.mat[i + W])) this.por(nm, nm.fx, nm.fy + 256);
+        this.enrolar(nm);
+        continue;
+      }
+      if (!this.molhado(w, i)) { if (nm.estado === FIXO) this.soltar(nm); this.enrolar(nm); continue; }
+      // Na água: desenrola e nada.
+      nm.enrola = perto(nm.enrola, 0, K.ENROLA);
+      if (nm.estado === FIXO) {
+        if (this.raizes?.viva(nm.alvo) && w.mat[nm.ferida] === M.RAIZ) { nm.vigor = perto(nm.vigor, K.PARADO, 24); continue; }
+        this.soltar(nm);
+      }
+      nm.estado = NADANDO;
+      if (nm.enrola > 128) continue;
+      let alvo = -1, giro = K.GIRO;
+      if (nm.tipo === J2) {
+        if (nm.alvo < 0 || !this.raizes?.viva(nm.alvo) || (w.tick + nm.id) % 180 === 0) this.procurar(w, nm);
+        if (nm.alvo >= 0) alvo = this.rumoDoCampo(w, nm, i);
+        if (nm.estado === FIXO) continue;
+      }
+      if (alvo < 0) {
+        // À deriva: a curva muda devagar (passeio do giro), como na janela de teste.
+        const h = hash(w.seed, w.tick, nm.id, 422);
+        if ((h & 15) === 0) nm.giro = Math.max(-K.DERIVA, Math.min(K.DERIVA, nm.giro + ((h >>> 4) & 1 ? 1 : -1)));
+        if ((h >>> 5) % 600 === 0) nm.lado = -nm.lado;
+        alvo = (nm.ang + nm.giro) & (VOLTA - 1); giro = VOLTA;
+      }
+      const andou = this.nadar(w, nm, i, alvo, giro);
+      nm.vigor = perto(nm.vigor, andou ? 256 : K.PARADO, 24);
+      if (andou) nm.fase = (nm.fase + K.ONDA) & (VOLTA - 1);
+    }
+  }
+  pode(w, j) { return FLUIDO(w.mat[j]) && this.molhado(w, j) && (w.mat[j] === M.AGUA || this.apoio(w, j)); }
+  // Caminho livre no rumo a, até OLHA células à frente da cabeça (amostras a cada meia célula).
+  livre(w, nm, a, i) {
+    const W = w.width;
+    for (let d = 1; d <= 2 * K.OLHA; d++) {
+      const j = ((nm.fy + SEN[a] * d / 32) >> 8) * W + ((nm.fx + COS[a] * d / 32) >> 8);
+      if (j !== i && !this.pode(w, j)) return false;
+    }
+    return true;
+  }
+  // Vira para o rumo alvo (no máximo giro por tique; diante da parede, para o lado livre mais perto,
+  // mais depressa) e anda, se a célula seguinte deixa.
+  nadar(w, nm, i, alvo, giro) {
+    const W = w.width, v = w.mat[i] === M.AGUA ? K.VELOC : K.VELOC >> 1;
+    const passo = a => ((nm.fy + ((SEN[a] * v) >> 12)) >> 8) * W + ((nm.fx + ((COS[a] * v) >> 12)) >> 8);
+    const anda = a => { const j = passo(a); return j === i || this.pode(w, j); };
+    if (!anda(nm.ang) || !this.livre(w, nm, nm.ang, i)) {
+      let a = -1;
+      for (const t of SONDAS) {
+        for (const s of [nm.lado, -nm.lado]) {
+          const b = (nm.ang + s * t + VOLTA) & (VOLTA - 1);
+          if (anda(b) && this.livre(w, nm, b, i)) { a = b; nm.lado = s; break; }
+        }
+        if (a >= 0) break;
+      }
+      alvo = a >= 0 ? a : (nm.ang + VOLTA / 2) & (VOLTA - 1);
+      giro = K.GIRO_PAREDE;
+    }
+    const d = ((alvo - nm.ang + VOLTA + VOLTA / 2) & (VOLTA - 1)) - VOLTA / 2;
+    nm.ang = (nm.ang + Math.max(-giro, Math.min(giro, d)) + VOLTA) & (VOLTA - 1);
+    nm.dir = ((nm.ang + 64) >> 7) & 7;
+    if (!anda(nm.ang)) return false;
+    this.por(nm, nm.fx + ((COS[nm.ang] * v) >> 12), nm.fy + ((SEN[nm.ang] * v) >> 12));
+    return true;
+  }
+  // Rumo que desce o campo de exsudato (o vizinho de menor distância); na ponta (distância ≤ 1) se
+  // fixa e fere a raiz.
+  rumoDoCampo(w, nm, i) {
+    const r = this.raizes.ramos[nm.alvo], c = this.campo(w, r), W = w.width, d0 = this.lerCampo(c, w, i);
+    if (d0 === SEM) return -1;
+    if (d0 <= 1 && this.fixar(w, nm, r, i)) return -1;
+    let melhor = -1, md = d0;
+    for (let k = 0; k < 8; k++) {
+      const d = this.lerCampo(c, w, i + DX[k] + DY[k] * W);
+      if (d < md) { md = d; melhor = k; }
+    }
+    return melhor < 0 ? -1 : melhor * (VOLTA / 8);
+  }
+  fixar(w, nm, r, i) {
+    const W = w.width, x = i % W, y = Math.floor(i / W), dono = this.raizes.dono;
+    let alvo = -1, md = 1e9;
+    for (let dy = -r.raio - 3; dy <= r.raio + 3; dy++) for (let dx = -r.raio - 3; dx <= r.raio + 3; dx++) {
+      const j = (y + dy) * W + x + dx;
+      if (w.mat[j] === M.RAIZ && dono[j] === r.id + 1 && dx * dx + dy * dy < md) { md = dx * dx + dy * dy; alvo = j; }
+    }
+    if (alvo < 0) return false;
+    const ax = alvo % W - x, ay = Math.floor(alvo / W) - y;
+    nm.dir = DIR(ax, ay); nm.ang = Math.round(Math.atan2(ay, ax) * VOLTA / (2 * Math.PI) + VOLTA) & (VOLTA - 1);
+    nm.estado = FIXO; nm.ferida = alvo;
+    this.raizes.feridas.add(alvo);
+    return true;
+  }
+  soltar(nm) { nm.ferida = -1; nm.alvo = -1; }
+  // Arrasto pela água: a velocidade do fluido (1/8 de célula por subpasso), pelo caminho livre.
+  arrastar(w, nm, i) {
+    const W = w.width, s = P.FLUID_SUBSTEPS * K.ARRASTO;
+    let dx = Math.trunc(w.vx[i] * s / 64), dy = Math.trunc(w.vy[i] * s / 64);
+    dx = Math.max(-K.ARRASTO_MAX, Math.min(K.ARRASTO_MAX, dx)); dy = Math.max(-K.ARRASTO_MAX, Math.min(K.ARRASTO_MAX, dy));
+    while (dx || dy) {
+      const sx = Math.sign(dx), sy = Math.sign(dy), j = (nm.y + sy) * W + nm.x + sx;
+      if (!FLUIDO(w.mat[j])) break;
+      this.por(nm, nm.fx + sx * 256, nm.fy + sy * 256); dx -= sx; dy -= sy;
+    }
+  }
+  // Para o poro mais perto (anéis de raio crescente, até RESGATE), de preferência molhado.
+  resgatar(w, nm) {
+    const W = w.width, H = w.height;
+    for (let r = 1; r <= K.RESGATE; r++) {
+      let seco = -1;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx += (Math.abs(dy) === r ? 1 : 2 * r)) {
+        const x = nm.x + dx, y = nm.y + dy;
+        if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+        const j = y * W + x;
+        if (!FLUIDO(w.mat[j])) continue;
+        if (this.molhado(w, j) || w.mat[j] === M.AGUA) { this.levar(nm, x, y); return true; }
+        if (seco < 0 && this.apoio(w, j)) seco = j;
+      }
+      if (seco >= 0) { this.levar(nm, seco % W, Math.floor(seco / W)); return true; }
+    }
+    return false;
+  }
+  levar(nm, x, y) { nm.fx = (x << 8) + 128; nm.fy = (y << 8) + 128; nm.x = x; nm.y = y; this.esticar(nm); }
+  // Para o painel e os testes.
+  contagem() {
+    const c = [0, 0, 0];
+    for (const nm of this.lista) c[nm.estado]++;
+    return c;
+  }
+}
+export const DIR = (dx, dy) => {
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  for (let k = 0; k < 8; k++) if (DX[k] === sx && DY[k] === sy) return k;
+  return 0;
+};

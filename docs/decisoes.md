@@ -1214,6 +1214,119 @@ desérticas.
   - Os canais finos de raiz recebem pouco: não cabe planta.
 - Sem arte do Retro Diffusion: tudo procedural.
 
+## 2026-12-06 — G3 aprovado (recife do solo, G3 a G3c)
+
+O Marco testou o G3c (sementes 3 e 7) e aprovou o recife: "tá muito bom, tá excelente", "vamos
+manter assim por enquanto"; amou a semente 7. A pedido dele, a `main` foi avançada até o G3c
+(`842b85d`) e o GitHub Pages passou a mostrar o recife.
+
+Ressalvas dele, para quando voltarmos ao recife (sem mexer agora):
+- os esporângios amarelos pendurados sob as prateleiras roxas estão geométricos demais (fileira
+  regular, cabeças iguais); o que agrada é o orgânico, irregular, que se cruza;
+- não gostou do sinêmio de coroa azul nascendo em cima da prateleira verde de Trichoderma (planta
+  grande em cima de outra colônia de outra cor);
+- gostou do "flamboyant": a Cladonia curva (forma "ramificada em J", que sai da borda e sobe), que
+  hoje é rara (sementes 6, 7 e 9). Candidata a ficar mais frequente e mais alta.
+
+Próxima etapa: G4, o espaço vivo (`docs/gerador-fase-g4.md`, cópia de
+`deep-roots-arte\handoff-g4.md`).
+
+## 2026-12-06 — G4: o espaço vivo (minhocas, raiz que morre, nematoides, argila)
+
+Pedido do Marco: implementar o `docs/gerador-fase-g4.md` e parar para ele testar. Escolhas dele
+antes de começar: **minhoca em escala real** (o corpo do lote 18b com ~2300 células de comprimento,
+maior que a fase de 2080 × 1312: a endógica atravessa como um trem e a cauda da anécica fica abaixo
+do fundo) e **nematoide de 56 × 7** (como aprovado na trilha A2; depois de ver no jogo, ele pediu
+metade disso, ver abaixo).
+
+No primeiro teste do Marco: **a minhoca ficou aprovada ("perfeita")**; **a pintura da raiz viva foi
+rejeitada ("fake, horrível")**, decisão de como refazer pendente (o texto dele sobre a raiz se perdeu
+e ele vai mandar de novo); o nematoide se debatia de um lado para o outro e andava no seco. Refeito
+(abaixo), **o nematoide ficou aprovado ("perfeito")**.
+
+Minhocas (`src/sim/minhoca.js`, parâmetros em `MINHOCA`):
+- O corpo é material novo, `M.CORPO` (sólido para a física, 1 célula = 1 pixel), pintado com a tira
+  reta do lote 18b (`ferramentas/minhoca-tira.py` gera `src/sim/minhoca-tira.js`) deformada pela
+  linha do corpo, com o contorno refeito. Peristaltismo como no teste aprovado; a velocidade sai da
+  onda (≈ 0,9 célula por tique). Redesenho parcial perto da região ativa e inteiro a cada 8 passos.
+- Endógica: come o solo à frente da cabeça (túnel de raio 36; o intestino guarda células, água e
+  cor), empurra o que está solto (o úmido gruda e vai junto), solta torrões e poeira e treme a tela
+  perto da câmera. O coprólito, em bolotas com a cor da terra comida, volta **só nas células que
+  ela comeu**, 90 células atrás da cauda: em escala real a passagem fica aberta enquanto o corpo
+  está nela e fecha depois. Segue matéria orgânica e umidade, evita seco, luz (a boca e as galerias
+  anécicas) e pedra. Sai pela borda, espera 20 s e volta no sentido contrário; a primeira entrada é
+  pelo lado oposto à galeria da anécica.
+- Anécica: sobe, puxa palha, desce e espera no fundo da galeria; se a endógica a bloqueia, desiste
+  de subir e desce. A palha puxada (até 300 células) vai no tufo da cabeça e é largada humificada na
+  parede, lá embaixo; o que ela come da parede sai na boca. Não aprofunda a galeria: a galeria já
+  atravessa o fundo da fase.
+- **A galeria da anécica viva é alargada depois do recife** (raio 46, aberta pelo fundo;
+  `galeriaDaMinhoca` em `fase.js`). Alargar no gerador mudava o recife de todas as sementes (semente
+  3: de 591 para 417 colônias); depois do recife, a fase fica idêntica à aprovada fora dessa
+  galeria. As colônias da parede dela andam junto com a parede (linha a linha, o quanto a parede
+  andou); as que ficaram sem apoio saem: semente 7, 1062 células vivas de 44 943 (2%); semente 3,
+  541 de 31 306.
+- A água comida ou carregada fica no balanço como `ledger.engolida`.
+
+Raiz que morre (`src/sim/raizviva.js`, `RAIZ_VIVA`):
+- A raiz viva da safra atual (3 plantas, pivotante, laterais e sublaterais, cor creme) é plantada
+  pelo gerador depois do recife e da galeria. Só ocupa matriz do solo e poros pequenos: galerias,
+  câmaras, corredores, canais de raiz morta, o caminho com folga e os abrigos ficam livres (a raiz
+  passa "por trás" das galerias). A ponta procura poro.
+- Na partida, 4 laterais (as mais velhas, mais rasas, primeiro) morrem com as sublaterais delas: aos
+  15 s, depois a cada 45 s. Começam pela planta mais longe de onde a endógica entra: se ela passa
+  antes do canal abrir, come a raiz morta e o canal não se vê. A raiz morta escurece em 15 s, o micélio branco do recife anda por ela
+  (fios, até 1/4 das células; a água delas entra no balanço como absorvida) e, 50 s depois da morte,
+  vira canal: o miolo abre e a borda que encosta no solo vira película de matéria orgânica.
+
+Nematoides (`src/sim/nematoide.js`, `NEMATOIDE`; desenho em `src/render/nematoide.js`):
+- 20 (14 J2 e 6 machos). **Só nadam na água** (célula de água, ou ar encostado nela: a borda da
+  água); a umidade da parede, que não se vê, não conta (pedido do Marco: "ele tem que se enrolar se
+  não tiver água, e só nadar se tiver água"). Sem água enrolam aos poucos e esperam. Na água que
+  corre são levados pela velocidade do fluido. Sem nada encostado, caem. Dentro de sólido (a minhoca
+  passou, a argila inchou) saem para o poro mais perto.
+- **Nado como na janela de teste do lote 20** (`previa-4-corrente.html`). A primeira versão usava
+  uma folha de 8 quadros girada de 45 em 45°, com espelho: a cada parede o corpo saltava de rumo e a
+  onda trocava de fase, e o Marco viu "se debatendo". Agora a cabeça anda em 1/256 de célula
+  (≈ 4,7 células/s na água, metade na borda) num rumo contínuo de 1024 passos, que vira aos poucos
+  (até 3,5°/tique seguindo o campo, deriva lenta vagando, 10°/tique diante da parede, sempre para o
+  lado livre mais perto). O corpo segue o rastro da cabeça (ele passa pelos poros por onde ela
+  passou), e a onda em S corre da cabeça para a cauda e só anda quando ele anda. Desenho: a textura
+  reta (miolo) deformada pela corrente, pixel a pixel na camada de células, com o contorno de 1 px
+  refeito; sem água, cada junta vai curvando até 30° e o corpo fecha num anel. Fixo, o estilete pisca
+  na boca.
+- **Metade do tamanho da arte** (pedido do Marco): 28 células de comprimento, cerca de 4 de
+  espessura (cada texel é a média de um bloco 2 × 1,75 da textura de 56 × 7).
+- J2: o exsudato sai das pontas vivas com poro encostado e se espalha pelos poros (campo de
+  distância até 180 células); o J2 desce o campo, se fixa atrás do ápice e marca a célula da raiz
+  como ferida (`raizes.feridas`, ainda sem efeito). Seis nascem a 50–150 células de uma ponta, três
+  no ar seco da superfície (esperam a chuva), o resto em poros molhados. Machos vagam.
+
+Argila expansiva (`src/sim/argila.js`, `ARGILA_EXP`): nas fendas dos bolsões do B. Enquanto chove,
+a água entra pela fenda (fluxo preferencial: pula a matriz; conta como água adicionada) e molha a
+parede; a argila molhada incha para dentro da fenda, da parede para o meio. Dez segundos depois da
+chuva parar, encolhe na ordem inversa e a água evapora. A semente 3 fecha 78% das fendas com chuva
+8 por 40 s e reabre tudo ao secar.
+
+Painel da fase: bloco "G4: espaço vivo" com o estado de cada sistema e botões "ir" (endógica, boca
+da anécica, raiz que vai morrer, nematoide fixo, bolsão de argila) e a conectividade no tempo (área
+aberta do solo e se existe caminho do céu ao fundo, numa grade 4 × 4, uma amostra a cada 2 s). Só
+mede.
+
+Outros:
+- A minhoca antiga de 8 px não entra na fase (a ferramenta não aparece; a lista fica vazia).
+- O colêmbolo fica fora (etapa própria).
+- Os testes de repouso do G1 e de crescimento do G3 rodam sem o G4 (as minhocas e a raiz mexem na
+  fase inteira de propósito); o G4 tem os seus em `tests/g4.test.js`: conservação de matéria e de
+  água, galeria anécica aberta, canal no tempo, nenhum nematoide em sólido nem andando no seco,
+  argila que fecha e reabre, determinismo.
+- Custo: as minhocas levam de 1,5 a 2,3 ms por tique (o resto do G4, menos de 0,1 ms).
+- Zoom da fase aberto para **340 a 1440 células de largura** (pedido do Marco; antes, 460 a 1040).
+  A escala de pixel continua inteira, então o valor exato depende da tela: numa tela de 2880 pixels
+  de largura, vai de 1440 (2 pixels por célula) a 360 (8). Mais longe, a região ativa cresce junto e
+  a simulação custa mais.
+- Sem vídeo: o Marco prefere testar no navegador.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

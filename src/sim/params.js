@@ -38,10 +38,11 @@ export const P = Object.freeze({
   ZOOM_MAX: 16,
   // Tela da fase (decidida pelo Marco em 06/12/2026): a janela com cerca de CAMERA_LARGURA células
   // de largura, em todo aparelho, pela escala inteira de pixel mais próxima disso. O zoom vale dentro
-  // da faixa CAMERA_MIN a CAMERA_MAX células de largura (fora dela, só a distância padrão).
+  // da faixa CAMERA_MIN a CAMERA_MAX células de largura (fora dela, só a distância padrão; faixa
+  // aberta para 340–1440 pelo Marco no G4).
   // TELA_ALTURA: altura de referência da tela (CAMERA_LARGURA na proporção 16:10 do notebook), usada
   // só para medir a fase em telas.
-  CAMERA_LARGURA: 692, CAMERA_MIN: 460, CAMERA_MAX: 1040, TELA_ALTURA: 432,
+  CAMERA_LARGURA: 692, CAMERA_MIN: 340, CAMERA_MAX: 1440, TELA_ALTURA: 432,
   // Região ativa da fase: a janela mais REGIAO_MARGEM células de cada lado (arredondada aos pedaços
   // de 32), para o que está logo fora da tela também ser simulado. Custo medido em decisoes.md.
   REGIAO_MARGEM: 64,
@@ -224,23 +225,25 @@ export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4 });
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
-export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90, 12, 3);
+export const HARD = Uint8Array.of(0, 4, 26, 10, 2, 255, 60, 255, 14, 20, 255, 0, 70, 40, 6, 90, 12, 3, 255);
 
 // GESSO (G1b, 16): cristal dos veios do horizonte B; quebradiço (ver GESSO_* acima).
 // VIDA (G3, 17): crescimento de superfície do "recife do solo" (recife.js). A espécie vai em `solk` e
 // a colônia em `sol` (viajam com a célula); não guarda água, não abriga bactéria e não emite luz.
+// CORPO (G4, 18): o corpo da minhoca na grade (minhoca.js). Sólido ancorado que a física não move nem
+// cava; a cor de cada célula é a da textura aprovada deformada pelo corpo. Não guarda água.
 export const M = Object.freeze({ AR: 0, AREIA: 1, ARGILA: 2, ORGANICA: 3, AGUA: 4, PEDRA: 5, COMPACTADO: 6, RAIZ: 7, AGREGADO: 8, COPROLITO: 9,
-  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15, GESSO: 16, VIDA: 17 });
-export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0, 0, 0);
+  QUARTZO: 10, GAS: 11, CALCARIO: 12, SUPERFOSFATO: 13, MUCILAGEM: 14, OXIDO: 15, GESSO: 16, VIDA: 17, CORPO: 18 });
+export const CAP = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 120, 160, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 // Referência da água disponível para a raiz e para a colônia. O agregado guarda mais água,
 // mas a mesma quantidade vale o mesmo que na areia de origem.
-export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0, 0, 0);
-export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0);
-export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0);
-export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0, 0, 9);
+export const AVAIL = Uint8Array.of(0, 60, 150, 220, 0, 0, 30, 40, 60, 160, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+export const INTAKE =Uint8Array.of(0, 18, 3, 10, 0, 0, 1, 3, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+export const CONDUCT = Uint8Array.of(0, 10, 3, 6, 0, 0, 1, 3, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0, 0, 0, 0, 0, 9, 0);
 // Ferramenta Cavar (G1b): chance 1/CAVA de tirar a célula a cada passada do pincel; 0 = não cava.
 // O compactado é muito duro de cavar; quartzo e concreção, mais ainda; o coprólito é firme.
-export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1, 1);
+export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1, 1, 0);
 
 // Luz da cena pintada (M5). Só desenho: nada aqui é lido pela simulação, e mudar estes valores não
 // muda o hash. Ficam aqui para serem ajustados junto com os outros parâmetros (pedido do Marco).
@@ -325,6 +328,9 @@ export const FASE = Object.freeze({
   // Minhoca anécica: galerias, raio (mín + variação), desvio lento e tremor (amplitude, ±) e o fim:
   // uma delas desce até o fundo; as outras param no horizonte B. A câmara terminal é RAIO × 1,4.
   ANEC_N: 3, ANEC_R: 22, ANEC_R_VAR: 12, ANEC_SERPENTE: 70, ANEC_TREMOR: 7, ANEC_REVESTE: 4,
+  // G4: a galeria que desce até o fundo é a da minhoca anécica viva: raio ANEC_R_MINHOCA (o corpo em
+  // escala real tem ~80 células de grossura) e atravessa o fundo da fase (o resto do corpo fica abaixo).
+  ANEC_R_MINHOCA: 46,
   // Minhoca endógica antiga: galerias no A e no B, raio, comprimento, trechos (abertos ou
   // entupidos de coprólito, com chance ENDO_ENTUPIDO/100) e quanto a direção pode inclinar (de 64).
   ENDO_A: 5, ENDO_B: 2, ENDO_R: 9, ENDO_R_VAR: 6, ENDO_COMP: 320, ENDO_COMP_VAR: 760,
@@ -487,4 +493,111 @@ export const RECIFE = Object.freeze({
   // soltam PO_PARTICULAS de pó (esporos da cor deles, sem brilho) a até PO_V (/256 de célula por
   // tique) e se desfazem com chance PO_DESFAZ/100.
   GRUDA_MAX: 700, PO_PARTICULAS: 3, PO_V: 260, PO_DESFAZ: 45, PO_VIDA: 40,
+});
+
+// G4 — o espaço vivo (docs/gerador-fase-g4.md). Minhocas em escala real (1 célula = 1 px da arte do
+// lote 18b, anéis ANEIS vezes mais compridos e ESPESSURA da grossura desenhada, como o Marco escolheu
+// no teste de peristaltismo): o corpo é material CORPO na grade, pintado com a textura deformada.
+// O corpo anda a cada PERIODO tiques, com um vértice da linha do corpo a cada VERTICE células. Onda
+// de contração: CONTRACAO de amplitude, ONDA de comprimento em pixels da arte, RITMO em ciclos por
+// segundo; o anel contraído engrossa ENGROSSA × CONTRACAO. Não há velocidade à parte: cada anel fica
+// parado quando contraído e avança quando se estica, e a média sai da onda (ANEIS × CONTRACAO × ONDA
+// × RITMO / TICK_HZ = 0,92 célula por tique). MEIA: meia grossura máxima do corpo (com o contorno);
+// CUNHA: quanto o trecho passa do vértice, do lado de fora da curva. Perto da região ativa (até
+// REDESENHO células dela) o corpo é redesenhado a cada passo; inteiro, a cada CHEIO passos.
+// Túnel: a cabeça come um disco de raio TUNEL (a grossura dos segmentos com a onda); o clitelo, mais
+// grosso, come a parede por onde passa (o aterro vai até TUNEL + ALARGA). O que está solto no caminho
+// do corpo é empurrado até EMPURRA células para a parede; o solo com água acima de GRUDA% da
+// capacidade gruda e vai junto, para a frente.
+// Endógica: entra pela borda (a cabeça a -ENTRADA células fora) na faixa de profundidade
+// [FAIXA[0], FAIXA[1]] abaixo da superfície; na partida, já está com a cabeça INICIO células dentro.
+// A cada RUMO células de avanço olha à frente (OLHA, em células) em cinco direções (até DESVIO graus
+// do rumo da travessia) e vira no máximo CURVA graus por 100 células. PESOS do rumo, por ponto olhado:
+// matéria orgânica, umidade (× fração da capacidade), seco (abaixo de SECO% da capacidade), poro
+// aberto, compactado, mineral duro (quartzo, concreção, gesso, calcário), raiz, bloqueio (pedra, a
+// outra minhoca), fora da faixa (por 50 células), luz (0 a 1), seguir reto e acaso. Luz: perto da
+// superfície (até LUZ_DIST) e perto da boca das galerias anécicas (até LUZ_DIST delas e LUZ_FUNDO
+// abaixo da superfície). Ao sair da fase inteira, espera PAUSA tiques e volta pelo mesmo lado,
+// no sentido contrário, noutra profundidade.
+// Coprólito: o que ela come sai pela cauda e fecha o túnel ABERTO células atrás dela, só nas células
+// que ela comeu, em bolotas de raio ~BOLOTA (cor da terra comida, borda mais escura).
+// Perturbação (perto da câmera): a cada SOLTA células de avanço solta a ancoragem da parede de cima
+// (raio SOLTA_R), derruba um torrão (partícula), levanta POEIRA grãos de poeira; e treme a tela
+// (TREMOR de energia) a cada TREMOR_TIQUES.
+// Anécica: na galeria que desce até o fundo, começa com a cabeça INICIO_ANEC abaixo da superfície e
+// subindo; sobe até FORA células acima da superfície, fica PUXA tiques puxando até PALHA_N células de
+// palha (orgânica acima da superfície) a até PALHA_R da boca, desce até a cabeça ficar FUNDO células
+// abaixo da superfície (a palha, carregada num tufo de raio TUFO_R na ponta da cabeça, fica na
+// parede, já como matéria orgânica, depois de PALHA_SOLTA células de descida) e espera ESPERA tiques.
+// O pedaço de palha é arrastado inteiro; se trava, vêm as FIOS células da ponta, uma a uma.
+// O pouco que o corpo come da parede sai na boca, BOCA_POR_PASSO bolotas por passo, até BOCA_R dela.
+export const MINHOCA = Object.freeze({
+  ANEIS: 1.6, ESPESSURA: 0.75, VERTICE: 16, PERIODO: 2, CONTRACAO: 0.12, ONDA: 240, RITMO: 0.6, ENGROSSA: 0.7,
+  MEIA: 44, CUNHA: 16, REDESENHO: 64, CHEIO: 8,
+  TUNEL: 36, ALARGA: 10, EMPURRA: 8, GRUDA: 70,
+  ENTRADA: -40, FAIXA: [150, 520], INICIO: 700, RUMO: 24, OLHA: [70, 120, 170], DESVIO: 50, CURVA: 30,
+  PESOS: Object.freeze({ ORGANICA: 3, UMIDO: 2, SECO: 2, ABERTO: 1, DURO: 1, MINERAL: 4, RAIZ: 6, BLOQUEIO: 20, FAIXA: 8, LUZ: 12, RETO: 1, ACASO: 2 }),
+  SECO: 30, LUZ_DIST: 120, LUZ_FUNDO: 300, PAUSA: 600,
+  ABERTO: 90, BOLOTA: 7, SOLTA: 26, SOLTA_R: 3, POEIRA: 4, TREMOR: 22, TREMOR_TIQUES: 45,
+  INICIO_ANEC: 300, FORA: 40, PUXA: 150, PALHA_N: 300, PALHA_R: 110, TUFO_R: 16, FUNDO: 1000, PALHA_SOLTA: 260, ESPERA: 450,
+  BOCA_POR_PASSO: 2, BOCA_R: 40, FIOS: 6,
+});
+
+// G4 — raiz viva da safra atual (gerador, depois do recife; raizviva.js). PLANTAS plantas, longe
+// (ANEC_LONGE) da galeria da anécica; a pivotante (ordem 0) desce PIVO células (sorteio até
+// PIVO_VAR a mais), com laterais (ordem 1) a cada LAT_PASSO (± LAT_VAR) células a partir de
+// LAT_INICIO, de LAT_COMP (+ LAT_COMP_VAR) células, e sublaterais (ordem 2) a cada SUB_PASSO, de
+// SUB_COMP (+ SUB_COMP_VAR). RAIO: raio do disco de cada ordem. A ponta procura o poro: a cada
+// passo, entre três rumos (± GIRO, em 1/64 de volta), vale mais o que tem ar até OLHA células à
+// frente (POROS), e sorteia um tremor de até TREMOR. A raiz só ocupa matriz do solo e poros
+// pequenos: galeria, câmara, corredor e canal de raiz morta do gerador ficam abertos.
+// Morte (raizviva.js, na partida): MORTE_N laterais, as mais velhas (mais rasas) primeiro, a partir
+// do tique MORTE_INICIO, uma a cada MORTE_PASSO tiques (as sublaterais morrem junto). A raiz morta
+// escurece ao longo de ESCURECE tiques, o micélio branco do recife cresce nela (MICELIO_PONTAS fios,
+// um passo a cada MICELIO_PASSO tiques) e, DECOMPOE tiques depois da morte, vira canal: o miolo
+// abre (ar) e a borda que encosta no solo vira película de matéria orgânica. PONTA: as últimas
+// células do ramo, onde sai o exsudato (o nematoide J2 se fixa ali).
+export const RAIZ_VIVA = Object.freeze({
+  PLANTAS: 3, ANEC_LONGE: 140, BORDA: 160, PIVO: 520, PIVO_VAR: 220,
+  LAT_INICIO: 26, LAT_PASSO: 46, LAT_VAR: 24, LAT_COMP: 120, LAT_COMP_VAR: 140,
+  SUB_PASSO: 34, SUB_COMP: 26, SUB_COMP_VAR: 40, RAIO: [5, 3, 2],
+  GIRO: 4, OLHA: 6, POROS: 3, TREMOR: 2,
+  MORTE_N: 4, MORTE_INICIO: 450, MORTE_PASSO: 1350, ESCURECE: 450, DECOMPOE: 1500,
+  MICELIO_PONTAS: 5, MICELIO_PASSO: 6, PONTA: 14,
+});
+
+// G4 — nematoides (nematoide.js). J2 (juvenis que procuram raiz) e machos (vagam), num total entre
+// 10 e 30. Só nadam na água: numa célula de água ou encostados nela (a borda da água); a umidade da
+// parede, que não se vê, não conta. Sem água enrolam aos poucos (ENROLA/256 do que falta, por tique;
+// anidrobiose) e esperam a água voltar. Nado contínuo, como na janela de teste do lote 20 (pedido do
+// Marco: no jogo ele se debatia): a cabeça anda VELOC/256 de célula por tique na água (metade na
+// borda), num rumo de 1024 passos por volta, e vira no máximo GIRO por tique seguindo o campo (J2), à
+// deriva até DERIVA por tique, ou GIRO_PAREDE quando a sonda (OLHA células à frente) acha parede. O
+// corpo tem COMPRIMENTO células (metade da arte de 56, pedido do Marco) e segue o rastro da cabeça; a
+// onda anda ONDA/1024 de volta por tique, só quando ele anda, da cabeça para a cauda, com
+// AMPLITUDE/16 células (parado ou fixo, PARADO/256 disso). A água que corre leva o nematoide: a
+// velocidade do fluido (em 1/8 de célula por subpasso) vezes ARRASTO/8, no máximo ARRASTO_MAX células
+// por tique. J2: o exsudato da ponta de raiz viva acessível (com poro até 2 células da ponta) se
+// espalha pelos poros até CHEIRO células (campo de distância refeito a cada CAMPO tiques, enquanto
+// algum J2 o usa); o J2 desce o campo e se fixa atrás do ápice (distância ≤ 1), marcando a célula da
+// raiz como ferida, e pica com o estilete (a cada ESTILETE tiques). Nascem J2_PERTO J2 a uma
+// distância de PERTO[0]–PERTO[1] da ponta, J2_SECO no ar seco da superfície e o resto em poros do solo
+// (enrolados até chegar água). Dentro de sólido (a minhoca passou), o nematoide sai para o poro mais
+// perto, até RESGATE células.
+export const NEMATOIDE = Object.freeze({
+  J2_N: 14, MACHO_N: 6, J2_PERTO: 6, J2_SECO: 3, PERTO: [50, 150],
+  VELOC: 40, GIRO: 10, DERIVA: 2, GIRO_PAREDE: 28, OLHA: 3,
+  COMPRIMENTO: 28, ONDA: 26, AMPLITUDE: 36, PARADO: 90, ENROLA: 13,
+  ARRASTO: 2, ARRASTO_MAX: 3, CHEIRO: 180, CAMPO: 240, RESGATE: 48, ESTILETE: 20,
+});
+
+// G4 — argila expansiva (argila.js): nos bolsões do horizonte B, as fendas de contração (poros
+// estreitos do gerador) fecham com a chuva e reabrem ao secar. Enquanto chove, a cada PERIODO
+// tiques entra água pela fenda: AGUA_CHUVA unidades em ENTRA células de argila encostadas na fenda
+// (entra no balanço como água adicionada). Célula de fenda encostada em argila com pelo menos
+// INCHA/256 da capacidade vira argila inchada (a água vem dessa vizinha, metade); FECHA células
+// por vez. SECA tiques depois da chuva parar, a argila inchada volta a ser fenda, ABRE por vez,
+// e a água dela e a da argila vizinha acima de SECO_ATE/256 da capacidade evaporam.
+export const ARGILA_EXP = Object.freeze({
+  PERIODO: 6, AGUA_CHUVA: 40, ENTRA: 60, INCHA: 170, FECHA: 40, SECA: 300, ABRE: 30, SECO_ATE: 120,
 });

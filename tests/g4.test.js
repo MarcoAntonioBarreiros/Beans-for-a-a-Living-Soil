@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { World } from '../src/sim/world.js';
+import { Simulation } from '../src/sim/step.js';
+import { M, P, RAIZ_VIVA, ARGILA_EXP } from '../src/sim/params.js';
+import { gerarFase, faseOptions } from '../src/sim/fase.js';
+import { balance } from '../src/sim/water.js';
+import { NADANDO, ENROLADO, FIXO, J2 } from '../src/sim/nematoide.js';
+
+// G4 — o espaço vivo: minhocas que cavam e devolvem o solo em coprólito, raiz que morre e vira
+// canal, nematoides que só andam molhados e argila que fecha as fendas com a chuva.
+
+const estado = (w, sim) => {
+  const h = createHash('sha256');
+  for (const layer of [w.mat, w.wat, w.cr, w.cg, w.cb, w.anchor]) h.update(layer);
+  h.update(JSON.stringify(sim.nematoides.lista.map(n => [n.x, n.y, n.dir, n.estado])));
+  h.update(JSON.stringify([...sim.raizes.feridas]));
+  return h.digest('hex');
+};
+
+test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo, nematoides só na água, argila', () => {
+  const fase = gerarFase(3);
+  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+  const b0 = balance(w), mh = sim.minhocas, rz = sim.raizes, nm = sim.nematoides, ar = sim.argila;
+  assert.ok(nm.lista.length >= 10 && nm.lista.length <= 30, `${nm.lista.length} nematoides`);
+  assert.ok(ar.fendas.length > 0, 'a semente 3 tem bolsão de argila expansiva');
+  const primeira = rz.agenda[0].ramo, canal = RAIZ_VIVA.MORTE_INICIO + RAIZ_VIVA.DECOMPOE + 3;
+  const CHUVA = 600, FIM = 2100;
+  let fechadas = 0;
+  // Sem água, todo nematoide está enrolado.
+  sim.step();
+  for (const n of nm.lista) if (!nm.molhado(w, n.y * w.width + n.x)) assert.equal(n.estado, ENROLADO);
+  for (let t = 1; t <= FIM; t++) {
+    if (t === 1) w.rain = 8;
+    if (t === CHUVA) { w.rain = 0; fechadas = ar.fechadas(); }
+    sim.step();
+    if (t % 50 === 0) for (const n of nm.lista) {
+      const i = n.y * w.width + n.x, m = w.mat[i];
+      assert.ok(m === M.AR || m === M.AGUA, `t${w.tick}: nematoide ${n.id} dentro de sólido (${m})`);
+      if (n.estado === NADANDO) assert.ok(nm.molhado(w, i), `t${w.tick}: nematoide ${n.id} nadando sem água`);
+    }
+    if (t === canal) {
+      assert.equal(primeira.estado, 2, 'a primeira lateral virou canal');
+      for (const i of primeira.celulas) assert.notEqual(w.mat[i], M.RAIZ, 'sem raiz no canal');
+      assert.ok(primeira.celulas.some(i => w.mat[i] === M.AR), 'o miolo abriu');
+      assert.ok(primeira.micelio > 0, 'o micélio cresceu na raiz morta');
+    }
+    if (t === canal - 60) assert.equal(primeira.estado, 1, 'antes do tempo ainda é raiz morta');
+  }
+  // A endógica conserva a matéria (o que comeu = coprólito + intestino) e já fechou túnel atrás dela.
+  assert.equal(mh.comido, mh.depositado + mh.intestino(), 'comido = coprólito + intestino');
+  assert.ok(mh.depositado > 1000, `coprólito depositado: ${mh.depositado}`);
+  // Água: o balanço não muda (intestino, palha, micélio, chuva na fenda e evaporação entram nele).
+  assert.equal(balance(w) - b0, 0, 'balanço de água');
+  // A galeria da anécica fica aberta: a linha do centro só tem ar, água ou o corpo dela.
+  const tr = fase.trilha;
+  for (let k = 0; k < tr.length; k += 2) {
+    const x = tr[k], y = tr[k + 1];
+    if (y <= fase.faixas.superficie[x] || y >= w.height - 1) continue;
+    const m = w.mat[y * w.width + x];
+    assert.ok(m === M.AR || m === M.AGUA || m === M.CORPO || m === M.GAS, `galeria fechada em (${x}, ${y}): ${m}`);
+  }
+  // Argila: fechou fendas com a chuva e reabriu ao secar.
+  assert.ok(fechadas >= 0.25, `fendas fechadas com a chuva: ${fechadas}`);
+  assert.ok(FIM - CHUVA > ARGILA_EXP.SECA, 'tempo para secar');
+  assert.equal(ar.fechadas(), 0, 'as fendas reabriram ao secar');
+});
+
+test('G4 — com água no poro, o J2 nada até a ponta da raiz e se fixa (ferida); sem água, enrola', () => {
+  const fase = gerarFase(3);
+  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false), nm = sim.nematoides, W = w.width;
+  // Um J2 perto de uma ponta: o poro entre ele e a ponta fica cheio d'água (poro alagado).
+  let j2 = null, campo = null;
+  for (const n of nm.lista) {
+    if (n.tipo !== J2) continue;
+    nm.procurar(w, n);
+    if (n.alvo >= 0) { j2 = n; campo = nm.campo(w, sim.raizes.ramos[n.alvo]); break; }
+  }
+  assert.ok(j2, 'algum J2 sente o exsudato de uma ponta');
+  const d0 = nm.lerCampo(campo, w, j2.y * W + j2.x);
+  for (let j = 0; j < campo.dist.length; j++) {
+    if (campo.dist[j] > d0 + 8) continue;
+    const i = (campo.y0 + Math.floor(j / campo.lw)) * W + campo.x0 + j % campo.lw;
+    if (w.mat[i] === M.AR) { w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA; w.anchor[i] = 0; }
+  }
+  sim.step();
+  assert.equal(j2.estado, NADANDO, 'na água, nada');
+  for (let t = 0; t < 3000 && j2.estado !== FIXO; t++) sim.step();
+  assert.equal(j2.estado, FIXO, `o J2 chegou à ponta (distância ${d0})`);
+  assert.ok(sim.raizes.feridas.has(j2.ferida), 'a raiz foi marcada como ferida');
+  assert.equal(w.mat[j2.ferida], M.RAIZ);
+});
+
+test('G4 — a mesma semente dá a mesma partida viva', () => {
+  const fase = gerarFase(7);
+  const rodar = () => {
+    const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+    sim.actions.enqueue({ tique: 5, ferramenta: 'CHUVA', x: 0, y: 0, raio: 6 });
+    for (let t = 0; t < 500; t++) sim.step();
+    return estado(w, sim);
+  };
+  assert.equal(rodar(), rodar());
+});

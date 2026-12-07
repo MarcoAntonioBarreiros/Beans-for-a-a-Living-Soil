@@ -33,6 +33,11 @@ input[type=number]{font:600 12px system-ui,sans-serif;background:#1b1b17;color:#
 .mapa-fase i.branco{border:1px solid #fff}
 .mapa-fase summary{cursor:pointer;font-weight:650}
 .mapa-fase pre{white-space:pre-wrap;font:10px/1.4 ui-monospace,Consolas,monospace;margin:.4em 0}
+.mapa-fase .g4 p{font-weight:400;margin:2px 0}
+.mapa-fase .g4 button{font:inherit;padding:0 5px;margin-right:2px;border:1px solid #776e58;border-radius:4px;background:#34372d;color:inherit;cursor:pointer}
+.mapa-fase .g4 button:disabled{opacity:.4;cursor:default}
+.mapa-fase .g4 canvas.serie{cursor:default;margin-top:4px;image-rendering:auto}
+.mapa-fase .g4 .nota{opacity:.8;font-size:10px}
 /* Zoom da câmera (ui/zoom.js): botões maiores, bons para o dedo no tablet. */
 #ferramentas .zoom{display:flex;align-items:center;gap:2px;padding:0 5px;font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap;color:#f0e9d7}
 #ferramentas .zoom button{min-width:32px;padding:4px 8px;font-size:17px;line-height:1;background:#3a3a30}

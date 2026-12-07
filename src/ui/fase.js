@@ -1,8 +1,10 @@
 import { mapa, marcas, redeNaJanela, CORES_REDE, LEGENDA_REDE } from '../render/mapa.js';
+import { painelG4 } from './g4.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
-// inteira (clique para levar a câmera), registro da validação e troca de semente.
-export function painelFase(fase, view, bar) {
+// inteira (clique para levar a câmera), registro da validação, troca de semente e, com a simulação,
+// o estado do G4 (minhocas, raízes, nematoides, argila) e a conectividade da fase no tempo.
+export function painelFase(fase, view, bar, sim = null) {
   const host = view.canvas.parentElement;
   // Camada da rede: um canvas por cima do solo, uma célula por pixel, ampliado como o solo.
   const camada = document.createElement('canvas');
@@ -34,11 +36,15 @@ export function painelFase(fase, view, bar) {
   registro.append(pre);
   aside.append(titulo, tela, legenda, registro);
   document.body.append(aside);
-  const irPara = e => {
-    const r = tela.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * fase.width, y = (e.clientY - r.top) / r.height * fase.height;
+  const ir = (x, y) => {
     view.follow = false; view.center = null;
     view.x = Math.round(x - view.width / 2); view.y = Math.round(y - view.height / 2); view.position();
   };
+  const irPara = e => {
+    const r = tela.getBoundingClientRect();
+    ir((e.clientX - r.left) / r.width * fase.width, (e.clientY - r.top) / r.height * fase.height);
+  };
+  const g4 = sim ? painelG4(fase, sim, aside, ir) : null;
   tela.addEventListener('pointerdown', e => { irPara(e); tela.setPointerCapture(e.pointerId); });
   tela.addEventListener('pointermove', e => { if (e.buttons) irPara(e); });
 
@@ -64,6 +70,7 @@ export function painelFase(fase, view, bar) {
 
   // A cada quadro: a camada (se ligada) e o retângulo da câmera e da região ativa no mapa.
   return function desenhar(w) {
+    g4?.(w);
     camada.hidden = !estado.rede;
     aside.hidden = !estado.mapa;
     if (estado.rede) {

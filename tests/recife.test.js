@@ -178,7 +178,8 @@ test('G3 — micélio, Fusarium e mixomiceto crescem durante a partida, só na r
   // A região ativa vai para a maior colônia que cresce (micélio, Fusarium ou mixomiceto).
   const foco = f.recife.crescem.slice().sort((a, b) => b.tamanho - a.tamanho)[0];
   const rodar = () => {
-    const w = new World(f.semente, faseOptions(f)), sim = new Simulation(w, false);
+    // Sem o G4: as minhocas e a raiz que morre agem na fase inteira (testes em g4.test.js).
+    const w = new World(f.semente, { ...faseOptions(f), g4: null }), sim = new Simulation(w, false);
     sim.actions.enqueue({ tique: 1, ferramenta: 'FOCO', x: foco.x, y: foco.y, raio: 0 });
     sim.step();
     const antes = Uint8Array.from(w.mat), { ax, ay, aw, ah } = w;

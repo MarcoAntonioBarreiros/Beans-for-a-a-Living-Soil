@@ -30,6 +30,8 @@ export class World {
     this.finite = options.finite ?? false;
     // Recife do solo (G3): as colônias da fase que crescem durante a partida (a Simulation copia).
     this.recifeDados = options.recifeDados ?? null;
+    // G4 (fase gerada): faixas, galerias, raízes e bolsões, para os sistemas vivos (minhocas etc.).
+    this.g4 = options.g4 ?? null;
     // Avisado quando a região ativa anda (dx, dy em células) ou muda de tamanho (canto e tamanho
     // antigos): o ar simulado, que é relativo à região, vai junto (ver Simulation).
     this.moved = null;
@@ -72,7 +74,8 @@ export class World {
     this.quiet = new Uint8Array(this.cols * this.height / this.chunk);
     this.cold = new Map();
     this.visited = new Set();
-    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0 };
+    // engolida (G4): água dentro das minhocas (comida com o solo) e a que saiu da fase com elas.
+    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0 };
     this.lastGenerated = -1;
     this.dormantWater = 0;
     for (let y = 0; y < this.height; y += this.pageH) this.loadPage(y / this.pageH, y * this.width);

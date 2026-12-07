@@ -5,7 +5,8 @@ import { Root } from './root.js';
 import { TEX, SENO, cosT, sinT, ladrilho, corQuartzo, corNodulo, corPelota, corPalha, corFibra, corCasca, corGesso } from './texturas.js';
 import { paletaDe, paintedOptions } from './pintura.js';
 import { validar } from './validacao.js';
-import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE } from './recife.js';
+import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE, CONTA } from './recife.js';
+import { plantarRaizes } from './raizviva.js';
 
 // Gerador de fase (etapa G1 de docs/gerador-fase.md). A partir da semente, e só dela:
 //   1. as faixas (superfície com palhada, horizonte A, pé-de-grade, horizonte B, fundo);
@@ -164,8 +165,179 @@ export class Gerador {
       const rc = Math.floor(r * 14 / 10);
       this.disco(x, fim, rc, REDE.ANECICA, F.ANEC_REVESTE);
       pontos.push(x, fim, rc);
+      // A que desce até o fundo é a da anécica viva: o G4 a alarga depois do recife (galeriaDaMinhoca).
+      if (k === funda) this.funda = { k, x0, r };
       this.galerias.push({ tipo: REDE.ANECICA, raio: r, pontos, ateOFundo: k === funda });
     }
+  }
+  // G4: a galeria da anécica viva, alargada para o corpo em escala real (raio ANEC_R_MINHOCA) e
+  // aberta pelo fundo da fase (o resto do corpo fica abaixo dela). Entra depois do recife, para o
+  // resto da fase ficar igual à aprovada. As colônias que cresciam na parede da galeria vão junto
+  // com a parede: andam para fora, na horizontal, o quanto a galeria alargou (as que crescem na
+  // partida também, em `recife.crescem`); o resto da faixa nova vira galeria, e a parede nova é
+  // revestida de coprólito, como a do gerador. Guarda a linha do centro, ponto a ponto (o caminho
+  // do corpo da anécica).
+  galeriaDaMinhoca(recife) {
+    const { W, H, seed } = this, N = W * H, f = this.funda, gal = this.galerias[f.k];
+    const R = Math.max(f.r, F.ANEC_R_MINHOCA), RP = R + F.ANEC_REVESTE, r2 = R * R + R, p2 = RP * RP + RP;
+    const deriva = new Octave(seed, H + 300, 220, 1, 223 + f.k), tremor = new Octave(seed, H + 300, 40, 1, 220 + f.k);
+    deriva.row(0); tremor.row(0);
+    const centro = new Int32Array(H + R + 4).fill(-1), linha = [];
+    this.trilha = []; this.trilhaRaio = R;
+    for (let cy = this.sup[f.x0] - R; cy <= H + R; cy += 2) {
+      const t = Math.max(0, cy + 100);
+      const cx = f.x0 + (((deriva.at(t) - 128) * F.ANEC_SERPENTE) >> 7) + (((tremor.at(t) - 128) * F.ANEC_TREMOR) >> 7);
+      this.trilha.push(cx, cy); linha.push(cx, cy);
+      if (cy >= 0) { centro[cy] = cx; if (cy + 1 < centro.length) centro[cy + 1] = cx; }
+    }
+    // Faixa nova (aberta) e parede nova.
+    const zona = new Uint8Array(N);
+    for (let k = 0; k < linha.length; k += 2) {
+      const cx = linha[k], cy = linha[k + 1];
+      for (let dy = -RP; dy <= RP; dy++) {
+        const y = cy + dy;
+        if (y < 1 || y >= H - 1) continue;
+        for (let dx = -RP; dx <= RP; dx++) {
+          const x = cx + dx, d2 = dx * dx + dy * dy;
+          if (x < 1 || x >= W - 1 || d2 > p2) continue;
+          const i = y * W + x;
+          zona[i] = d2 <= r2 ? 2 : Math.max(zona[i], 1);
+        }
+      }
+    }
+    // Colônias da parede velha: andam junto com a parede. Em cada linha, a parede velha (fim do
+    // aberto da rede) e a nova (fim da faixa) estão a distâncias diferentes do centro, porque a
+    // galeria serpenteia; cada colônia anda o que a parede andou na linha onde ela se apoia.
+    const parede = (y, lado, nova) => {
+      const cx = centro[y];
+      let x = cx;
+      for (let n = 0; n < RP + 30; n++) {
+        const j = y * W + x + lado;
+        if (x + lado < 1 || x + lado >= W - 1 || (nova ? zona[j] !== 2 : !(this.rede[j] > 0 && this.rede[j] < 16))) break;
+        x += lado;
+      }
+      return x;
+    };
+    const muda = new Map(), vida = [], visto0 = new Uint8Array(N), comp = [];
+    for (let i0 = 0; i0 < N; i0++) {
+      if (zona[i0] !== 2 || this.mat[i0] !== M.VIDA || visto0[i0]) continue;
+      comp.length = 0; comp.push(i0); visto0[i0] = 1;
+      let apoio = -1;
+      for (let a = 0; a < comp.length; a++) {
+        const i = comp[a];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const j = i + dx + dy * W, m = this.mat[j];
+          if (!dx && !dy) continue;
+          if (m === M.VIDA) { if (!visto0[j] && zona[j] === 2 && this.sol[j] === this.sol[i] && CONTA[this.solk[j]] === CONTA[this.solk[i]]) { visto0[j] = 1; comp.push(j); } }
+          else if (!dx !== !dy && apoio < 0 && m !== M.AR && m !== M.AGUA && m !== M.GAS) apoio = i;
+        }
+      }
+      const ia = apoio >= 0 ? apoio : i0, xa = ia % W, ya = (ia - xa) / W, cx = centro[ya];
+      if (cx < 0 || ya <= this.sup[xa] + 4 || xa === cx || Math.abs(xa - cx) > RP) continue;
+      const lado = xa > cx ? 1 : -1, d = parede(ya, lado, true) - parede(ya, lado, false);
+      if (lado * d <= 0) continue;
+      for (const i of comp) {
+        const j = i + d;
+        if (j % W < 1 || j % W >= W - 1) continue;
+        muda.set(i, j);
+        vida.push([j, this.sol[i], this.solk[i], this.rgb[i * 3], this.rgb[i * 3 + 1], this.rgb[i * 3 + 2]]);
+      }
+    }
+    const T = F.LADRILHO, k = TEX.COPROLITO, ox = hash(seed, k, 0, 260) % T, oy = hash(seed, k, 1, 260) % T, lad = ladrilho(k).rgb;
+    let abertas = 0;
+    for (let i = 0; i < N; i++) {
+      if (!zona[i]) continue;
+      const aberta = this.rede[i] > 0 && this.rede[i] < 16;
+      if (zona[i] === 2) {
+        if (this.mat[i] !== M.AR) abertas++;
+        this.mat[i] = M.AR; this.wat[i] = 0; this.anchor[i] = 0; this.sol[i] = this.solk[i] = 0; this.tex[i] = 0;
+        this.rgb[i * 3] = this.rgb[i * 3 + 1] = this.rgb[i * 3 + 2] = 0;
+        if (!aberta) this.rede[i] = REDE.ANECICA;
+      } else if (!aberta && this.mat[i] !== M.AR && this.mat[i] !== M.PEDRA && this.mat[i] !== M.VIDA && this.mat[i] !== M.COPROLITO) {
+        const x = i % W, y = (i - x) / W, z = this.zona(x, y), um = z === ZONA.SUP ? F.UMIDO_SUP : z === ZONA.A ? F.UMIDO_A : F.UMIDO_B;
+        const p = (((y + oy) % T) * T + (x + ox) % T) * 3;
+        this.mat[i] = M.COPROLITO; this.tex[i] = k; this.anchor[i] = 1; this.sol[i] = this.solk[i] = 0;
+        this.rgb[i * 3] = lad[p]; this.rgb[i * 3 + 1] = lad[p + 1]; this.rgb[i * 3 + 2] = lad[p + 2];
+        this.wat[i] = Math.min((CAP[M.COPROLITO] * um) >> 8, 255);
+        this.rede[i] = PAREDE | REDE.ANECICA;
+      }
+    }
+    for (const [j, sol, solk, r, g, b] of vida) {
+      this.mat[j] = M.VIDA; this.sol[j] = sol; this.solk[j] = solk; this.anchor[j] = 1; this.wat[j] = 0;
+      this.rgb[j * 3] = r; this.rgb[j * 3 + 1] = g; this.rgb[j * 3 + 2] = b;
+    }
+    // Pedaço de colônia que ficou sem a outra parte ou sem apoio (cortado pela galeria): sai.
+    const visto = new Uint8Array(N), fila = [];
+    this.movida = new Map();
+    let soltas = 0;
+    for (let q = 0; q < linha.length; q += 2) {
+      const cx = linha[q], cy = linha[q + 1];
+      for (let y = Math.max(1, cy - 1); y <= Math.min(H - 2, cy + 1); y++) for (let x = Math.max(1, cx - RP - 10); x <= Math.min(W - 2, cx + RP + 10); x++) {
+        const i0 = y * W + x;
+        if (visto[i0] || this.mat[i0] !== M.VIDA) continue;
+        fila.length = 0; fila.push(i0); visto[i0] = 1;
+        let apoio = false;
+        for (let a = 0; a < fila.length; a++) {
+          const i = fila[a];
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const j = i + dx + dy * W, m = this.mat[j];
+            if (!dx && !dy) continue;
+            if (m === M.VIDA) {
+              if (!visto[j] && this.sol[j] === this.sol[i] && CONTA[this.solk[j]] === CONTA[this.solk[i]]) { visto[j] = 1; fila.push(j); }
+            } else if (!dx !== !dy && m !== M.AR && m !== M.AGUA && m !== M.GAS) apoio = true;
+          }
+        }
+        if (fila.length >= 2 && apoio) continue;
+        // A galeria serpenteia e o passo foi na horizontal: a colônia pode ter ficado a uma ou duas
+        // células da parede nova. Anda mais um pouco, para fora (ou para dentro), até encostar.
+        if (fila.length >= 2 && this.encostar(fila, centro, W)) continue;
+        for (const i of fila) { this.mat[i] = M.AR; this.sol[i] = this.solk[i] = 0; this.anchor[i] = 0; this.rgb[i * 3] = this.rgb[i * 3 + 1] = this.rgb[i * 3 + 2] = 0; }
+        soltas += fila.length;
+      }
+    }
+    // As colônias que crescem na partida acompanham as células delas.
+    const vai = i => { const j = muda.get(i) ?? i; return this.movida.get(j) ?? j; };
+    for (const c of recife.crescem) {
+      c.celulas = c.celulas.map(i => muda.has(i) || zona[i] !== 2 ? vai(i) : -1).filter(i => i >= 0 && this.mat[i] === M.VIDA);
+      c.pontas = c.pontas.map(p => ({ ...p, i: muda.has(p.i) || zona[p.i] !== 2 ? vai(p.i) : -1 })).filter(p => p.i >= 0 && this.mat[p.i] === M.VIDA);
+      const j = vai(c.y * W + c.x);
+      c.x = j % W;
+    }
+    const pontos = [];
+    for (let q = 0; q < linha.length; q += 2) if ((linha[q + 1] - this.sup[f.x0]) % 16 === 0) pontos.push(linha[q], linha[q + 1], R);
+    pontos.push(linha[linha.length - 2], H + R, R);
+    gal.raio = R; gal.pontos = pontos; this.movida = null;
+    return `Galeria da anécica viva (G4): alargada de raio ${f.r} para ${R} e aberta pelo fundo, depois do recife; `
+      + `${abertas} células abertas; ${vida.length} células de colônia levadas junto com a parede (${soltas} soltas saíram).`;
+  }
+  // Leva o pedaço de colônia `fila` até 6 células para fora da galeria (ou 3 para dentro) até ele
+  // encostar no substrato pelo lado; devolve se conseguiu.
+  encostar(fila, centro, W) {
+    const i0 = fila[0], x0 = i0 % W, cx = centro[(i0 - x0) / W], lado = x0 >= cx ? 1 : -1, dono = new Set(fila);
+    for (const e of [1, 2, 3, 4, 5, 6, -1, -2, -3]) {
+      const d = lado * e;
+      let cabe = true, apoio = false;
+      for (const i of fila) {
+        const j = i + d;
+        if (!dono.has(j) && this.mat[j] !== M.AR) { cabe = false; break; }
+        for (const k of [j - 1, j + 1, j - W, j + W]) {
+          if (dono.has(k - d)) continue;
+          const m = this.mat[k];
+          if (m !== M.AR && m !== M.AGUA && m !== M.GAS && m !== M.VIDA) apoio = true;
+        }
+      }
+      if (!cabe || !apoio) continue;
+      const dados = fila.map(i => [this.sol[i], this.solk[i], this.rgb[i * 3], this.rgb[i * 3 + 1], this.rgb[i * 3 + 2]]);
+      for (const i of fila) { this.mat[i] = M.AR; this.sol[i] = this.solk[i] = 0; this.anchor[i] = 0; this.rgb[i * 3] = this.rgb[i * 3 + 1] = this.rgb[i * 3 + 2] = 0; }
+      fila.forEach((i, n) => {
+        const j = i + d, [so, sk, r, g, b] = dados[n];
+        this.mat[j] = M.VIDA; this.sol[j] = so; this.solk[j] = sk; this.anchor[j] = 1; this.wat[j] = 0;
+        this.rgb[j * 3] = r; this.rgb[j * 3 + 1] = g; this.rgb[j * 3 + 2] = b;
+        this.movida?.set(i, j);
+      });
+      return true;
+    }
+    return false;
   }
   // Minhoca endógica antiga: galerias horizontais e sinuosas, que ficam no horizonte (A ou B),
   // com trechos abertos e trechos entupidos de coprólito.
@@ -597,13 +769,18 @@ export function gerarFase(semente) {
     + `${recife.colonias.filter(c => c.estrato === 'arvore').length} árvores; `
     + `no máximo ${recife.familiasMax} famílias de cor e ${recife.arvoresMax} árvores por tela. Superfície coberta: `
     + recife.cobertura.map((c, z) => `${NOME_ZONA_RECIFE[z]} ${c}%`).join(', ') + '.');
+  // G4, depois do recife (os jardins aprovados não mudam): a galeria da anécica viva, alargada, e a
+  // raiz viva da safra atual (o caminho com folga e os abrigos da validação ficam livres).
+  registro.push(g.galeriaDaMinhoca(recife));
+  const vivas = plantarRaizes(g, REDE, v);
+  registro.push(vivas.registro);
   return {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H,
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
     sol: g.sol, solk: g.solk, recife,
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
-    validacao: v, registro,
+    trilha: g.trilha, trilhaRaio: g.trilhaRaio, raizesVivas: vivas.ramos, validacao: v, registro,
   };
 }
 
@@ -615,5 +792,8 @@ export function gerarFase(semente) {
 export function faseOptions(fase) {
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
     sol: fase.sol, solk: fase.solk, eps: new Uint8Array(fase.width * fase.height) };
-  return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife };
+  // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
+  const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,
+    rede: fase.rede, raizesVivas: fase.raizesVivas };
+  return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife, g4 };
 }

@@ -52,7 +52,8 @@ test('G1 — a validação passa em 20 sementes seguidas, com a rede pela vida d
 test('G1 — a fase fica em repouso no motor, com a região ativa andando pela fase (FOCO)', () => {
   const fase = gerarFase(3);
   const rodar = () => {
-    const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+    // Sem o G4 (minhocas, raízes, nematoides e argila mexem na fase de propósito; testes em g4.test.js).
+    const w = new World(fase.semente, { ...faseOptions(fase), g4: null }), sim = new Simulation(w, false);
     const antes = Uint8Array.from(w.mat);
     // Topo, meio e fundo: a região vai atrás do foco e para no fim da fase.
     const pontos = [[960, 0], [400, 600], [1500, 1150], [2000, 1311]];
@@ -80,7 +81,8 @@ test('G1 — a fase fica em repouso no motor, com a região ativa andando pela f
 test('Zoom — a região ativa muda de tamanho por ação (REGIAO), em repouso e reproduzível; o ar vai junto', () => {
   const fase = gerarFase(2);
   const rodar = () => {
-    const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+    // Sem o G4 (minhocas, raízes, nematoides e argila mexem na fase de propósito; testes em g4.test.js).
+    const w = new World(fase.semente, { ...faseOptions(fase), g4: null }), sim = new Simulation(w, false);
     const antes = Uint8Array.from(w.mat), visto = [];
     const acao = (ferramenta, x, y) => sim.actions.enqueue({ tique: w.tick + 1, ferramenta, x, y, raio: 0 });
     // Afasta (região maior), anda, aproxima (menor), afasta até a largura da fase.

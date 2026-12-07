@@ -1,0 +1,121 @@
+{
+  "organismo": "minhoca Pontoscolex corethrurus, de perfil",
+  "escala": "1 px = 1 celula (~30 um)",
+  "orientacao": "cabeca para a direita; o motor espelha",
+  "eixo": "linha do eixo do corpo (y) em cada peca",
+  "juntas": "nas bordas de encaixe o contorno fica a 41 px acima e 40 px abaixo do eixo (bojo de +3 no meio do segmento) em todas as pecas",
+  "proporcao": "escolhida pelo Marco no teste: aneis 1,6x, espessura 75%, 8 segmentos atras do clitelo",
+  "pecas": {
+    "minhoca-segmento-1": {
+      "arquivo": "minhoca-segmento-1.png",
+      "tamanho": [
+        64,
+        90
+      ],
+      "eixo_y": 45,
+      "junta_esq": [
+        0,
+        45
+      ],
+      "junta_dir": [
+        64,
+        45
+      ],
+      "nota": "um segmento; sulco intersegmentar na coluna 0; intestino com terra visivel pela cuticula; variacoes diferem em brilho e cerdas"
+    },
+    "minhoca-segmento-2": {
+      "arquivo": "minhoca-segmento-2.png",
+      "tamanho": [
+        64,
+        90
+      ],
+      "eixo_y": 45,
+      "junta_esq": [
+        0,
+        45
+      ],
+      "junta_dir": [
+        64,
+        45
+      ],
+      "nota": "um segmento; sulco intersegmentar na coluna 0; intestino com terra visivel pela cuticula; variacoes diferem em brilho e cerdas"
+    },
+    "minhoca-clitelo-inicio": {
+      "arquivo": "minhoca-clitelo-inicio.png",
+      "tamanho": [
+        96,
+        98
+      ],
+      "eixo_y": 53,
+      "junta_esq": [
+        0,
+        53
+      ],
+      "junta_dir": [
+        96,
+        53
+      ],
+      "nota": "primeiro segmento do clitelo (lado da cauda): a sela sobe"
+    },
+    "minhoca-clitelo": {
+      "arquivo": "minhoca-clitelo.png",
+      "tamanho": [
+        96,
+        98
+      ],
+      "eixo_y": 53,
+      "junta_esq": [
+        0,
+        53
+      ],
+      "junta_dir": [
+        96,
+        53
+      ],
+      "nota": "segmento clitelar (repetir); em sela: so o dorso e os lados engrossam"
+    },
+    "minhoca-clitelo-fim": {
+      "arquivo": "minhoca-clitelo-fim.png",
+      "tamanho": [
+        96,
+        98
+      ],
+      "eixo_y": 53,
+      "junta_esq": [
+        0,
+        53
+      ],
+      "junta_dir": [
+        96,
+        53
+      ],
+      "nota": "ultimo segmento do clitelo (lado da cabeca): a sela desce"
+    },
+    "minhoca-prostomio": {
+      "arquivo": "minhoca-prostomio.png",
+      "tamanho": [
+        192,
+        90
+      ],
+      "eixo_y": 45,
+      "junta_esq": [
+        0,
+        45
+      ],
+      "nota": "ponta da cabeca com os 3 primeiros segmentos; sem olhos; prostomio = lobo dorsal sobre a boca"
+    },
+    "minhoca-cauda": {
+      "arquivo": "minhoca-cauda.png",
+      "tamanho": [
+        160,
+        90
+      ],
+      "eixo_y": 45,
+      "junta_dir": [
+        160,
+        45
+      ],
+      "nota": "cauda; cerdas posteriores maiores, em quincunce; anus na ponta"
+    }
+  }
+}
