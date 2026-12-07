@@ -100,3 +100,6 @@ depois, e nada da etapa E pode quebrar com isso.
 7. **Slice vertical.** Depois: M6 e desempenho.
 
 Até o C1, a chuva vem do botão de depuração.
+
+**Mudou em 07/12/2026 (decisão do Marco):** o **C1 vem antes do E2** ("a água move tudo"). Ordem a
+partir do E1: C1 → E2 → E3 → planta e safra → slice. Ver `decisoes.md` e `docs/clima-c1.md`.

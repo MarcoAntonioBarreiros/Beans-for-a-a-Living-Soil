@@ -2407,6 +2407,22 @@ solto.
   - No `c7531ea` o teste falha ("o beiral se soltou" no tique 81); com a correção, passa.
   - Ele confere também que o grudar levou células da colônia.
 
+## 2026-12-07 — C1 (clima) antes do E2; branch `clima-c1`
+
+Decisão do Marco nesta data: **o C1 vem antes do E2**, porque a água move quase tudo o que já existe
+(bactérias, cargas, nematoides, protozoários, bolsões, nitrato, desagregação, Fusarium) e até agora ela
+só aparece pelo botão de chuva da depuração ("a água move tudo"). Handoff em `docs/clima-c1.md` (cópia
+de `deep-roots-arte\handoff-c1-clima.md`).
+
+**Ordem a partir daqui:** **C1** (clima) → E2 (aliados e patógenos da raiz) → E3 (química e
+comportamentos restantes) → planta e safra, juntas → slice vertical. Depois: M6 e desempenho. A queimada
+e a irrigação saem do C1 (ficam para depois, como eventos).
+
+Branch `clima-c1`, a partir da `main` (`f90dd0f`). Primeiro a seção 0 (medir o custo por sistema numa
+chuva longa na fase), depois a Parte A com a bancada `?cena=c1&exp=<id>` e tudo também na fase, com
+parada para o Marco testar. A Parte B só depois da aprovação dele. Durante o teste o GitHub Pages serve
+a `clima-c1`; na aprovação, merge na `main` e o Pages volta para a `main`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
