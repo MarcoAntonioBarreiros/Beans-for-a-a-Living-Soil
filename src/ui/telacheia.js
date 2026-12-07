@@ -30,7 +30,7 @@ if (app) travar();
 const barra = document.querySelector('#ferramentas'), sair = document.exitFullscreen || document.webkitExitFullscreen;
 if (barra && pedir && !app) {
   const b = document.createElement('button'), ativa = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-  b.type = 'button';
+  b.type = 'button'; b.className = 'sempre';
   const rotulo = () => { b.textContent = ativa() ? 'Sair da tela cheia' : 'Tela cheia'; b.title = ativa() ? 'Sair da tela cheia (Esc)' : 'Tela cheia'; };
   b.onclick = () => { if (ativa()) { quisSair = true; sair?.call(document); } else { quisSair = false; cheia(); } };
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, rotulo);

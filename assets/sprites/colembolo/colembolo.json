@@ -1,0 +1,187 @@
+{
+  "organismo": "colembolo (Folsomia candida)",
+  "escala": "1 px = 1 celula (~30 um)",
+  "orientacao": "virado para a direita; o motor espelha",
+  "coordenadas": "pixels da propria peca, origem no canto superior esquerdo, y para baixo",
+  "raiz": "torax",
+  "pecas": {
+    "cabeca": {
+      "arquivo": "colembolo-cabeca.png",
+      "tamanho": [
+        8,
+        8
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "juntas": {
+        "antena_proxima": [
+          6,
+          1
+        ],
+        "antena_distante": [
+          7,
+          2
+        ],
+        "boca": [
+          6,
+          6
+        ]
+      },
+      "nota": "sem olhos; base da antena = entalhe claro em (6,2)"
+    },
+    "torax": {
+      "arquivo": "colembolo-torax.png",
+      "tamanho": [
+        8,
+        8
+      ],
+      "pivo": [
+        3,
+        3
+      ],
+      "juntas": {
+        "cabeca": [
+          7,
+          3
+        ],
+        "abdomen": [
+          0,
+          3
+        ],
+        "perna_1_protorax": [
+          6,
+          6
+        ],
+        "perna_2_mesotorax": [
+          4,
+          6
+        ],
+        "perna_3_metatorax": [
+          1,
+          6
+        ]
+      },
+      "nota": "protorax = colar de 1 px (x=6); meso x4-5; meta x1-2; x0 = sutura (fica sobre o abdomen)"
+    },
+    "abdomen": {
+      "arquivo": "colembolo-abdomen.png",
+      "tamanho": [
+        14,
+        9
+      ],
+      "pivo": [
+        13,
+        3
+      ],
+      "juntas": {
+        "furcula_base": [
+          1,
+          7
+        ],
+        "coloforo": [
+          11,
+          8
+        ],
+        "retinaculo": [
+          7,
+          7
+        ]
+      },
+      "nota": "4 placas: Abd I (x12), II (x10), III (x7-8), IV-VI fundidos (x1-5, 43%)"
+    },
+    "furcula": {
+      "estados": {
+        "dobrada": {
+          "arquivo": "colembolo-furcula-dobrada.png",
+          "tamanho": [
+            10,
+            4
+          ],
+          "pivo": [
+            0,
+            1
+          ],
+          "ponta": [
+            9,
+            2
+          ],
+          "nota": "aponta para a frente sob o ventre; ponta para atras do coloforo"
+        },
+        "estendida": {
+          "arquivo": "colembolo-furcula-estendida.png",
+          "tamanho": [
+            10,
+            4
+          ],
+          "pivo": [
+            9,
+            1
+          ],
+          "ponta": [
+            0,
+            2
+          ],
+          "nota": "aponta para tras; o motor gira em torno do pivo no salto"
+        }
+      },
+      "sheet": "colembolo-furcula-sheet-2x10.png",
+      "encaixe": "pivo da furcula sobre abdomen.juntas.furcula_base"
+    },
+    "morto": {
+      "arquivo": "colembolo-morto.png",
+      "tamanho": [
+        27,
+        17
+      ],
+      "nota": "sprite fixo, C ventral, furcula solta; antenas e pernas desenhadas nele. Alvo era 16x12: um corpo de 28 px nao se enrola nisso sem mudar de escala"
+    }
+  },
+  "encaixe": "cada peca e posicionada de modo que seu pivo coincida com a junta correspondente da peca-mae; sobreposicao de 1 px",
+  "antenas": {
+    "articulos": 4,
+    "comprimentos_px": [
+      2,
+      3,
+      3,
+      4
+    ],
+    "nota": "IV o mais longo; motor desenha linha de 1 px"
+  },
+  "pernas": {
+    "pares": 3,
+    "segmentos_px": [
+      3,
+      3
+    ],
+    "nota": "motor desenha linha de 1 px"
+  },
+  "ordem_de_desenho": [
+    "furcula",
+    "abdomen",
+    "torax",
+    "cabeca"
+  ],
+  "montagem_referencia": {
+    "arquivo": "montagem-1x.png",
+    "posicoes_no_quadro_34x13": {
+      "torax": [
+        14,
+        1
+      ],
+      "abdomen": [
+        1,
+        1
+      ],
+      "cabeca": [
+        21,
+        1
+      ],
+      "furcula": [
+        2,
+        7
+      ]
+    }
+  }
+}

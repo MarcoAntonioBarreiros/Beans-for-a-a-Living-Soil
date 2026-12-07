@@ -15,6 +15,7 @@ import { Minhocas } from './minhoca.js';
 import { Raizes } from './raizviva.js';
 import { Nematoides } from './nematoide.js';
 import { Argila } from './argila.js';
+import { Colembolo } from './colembolo.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -42,6 +43,10 @@ export class Simulation {
     this.raizes = world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0) : null;
     this.nematoides = world.g4 ? new Nematoides(world, this.raizes) : null;
     this.argila = world.g4?.rede ? new Argila(world, world.g4) : null;
+    // J1 (fase gerada): o colêmbolo do jogador. As entradas chegam como ações 'COL'; as explosões
+    // avisam o colêmbolo no mesmo tique (ele é arremessado e se fere).
+    this.colembolo = null;
+    if (world.g4) this.colocarColembolo();
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
     world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
@@ -50,10 +55,19 @@ export class Simulation {
     // FOCO (fase gerada): a região ativa vai para onde a câmera está; entra como ação, reproduzível.
     // REGIAO (fase gerada): a região ativa passa a ter x × y células (cresce com o zoom da câmera).
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
+      : tool==='COL' ? this.colembolo?.comando(action)
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
       : tool==='INOCULAR' ? this.swarm.release(w,x,y)
       : tool==='FOGO' ? this.reactions?.light(w,x,y)
       : tool==='MINHOCA' ? this.worms.spawn(w,x,y) : tool==='FUNGO' ? this.fungus.inoculate(w,x,y) : paint(w,tool,x,y);
+  }
+  // Põe o colêmbolo no mundo (na fase, ao lado de um bioporo; nos testes, em {x, y} de qualquer cena
+  // com fluidos).
+  colocarColembolo(op = {}) {
+    if (!this.particles) return null;
+    this.colembolo = new Colembolo(this.world, op);
+    this.particles.aoExplodir = (x, y, e, r) => this.colembolo.explosao(x, y, e, r);
+    return this.colembolo;
   }
   step() {
     const w = this.world;
@@ -75,6 +89,7 @@ export class Simulation {
     this.raizes?.run(w);
     this.argila?.run(w);
     this.nematoides?.run(w);
+    this.colembolo?.run(w);
     w.account();
   }
 }

@@ -1,0 +1,185 @@
+{
+  "organismo": "colembolo Folsomia candida em elos (derivado do lote 12 aprovado)",
+  "escala": "1 px = 1 celula",
+  "orientacao": "virado para a direita; o motor espelha",
+  "cadeia": "elos do fim do abdomen ate a cabeca; cada elo gira em torno do pivo (sutura posterior, y=3) e o proximo encaixa na junta 'proximo'",
+  "ordem_de_desenho": "furcula, depois os elos de tras para a frente (a sutura do elo da frente fica por cima)",
+  "angulo_max_por_junta_graus": 8,
+  "cerdas_angulo": "0 = para a cabeca, 90 = dorso, 180 = para a cauda (referencial do elo); a cerda comeca 1 px fora do contorno",
+  "elos": [
+    {
+      "nome": "abd-iv-vi",
+      "arquivo": "colembolo-elo-abd-iv-vi.png",
+      "tamanho": [
+        7,
+        9
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        6,
+        3
+      ],
+      "nota": "Abd IV-VI fundidos; furcula articula embaixo",
+      "cerdas": [],
+      "furcula_base": [
+        1,
+        7
+      ]
+    },
+    {
+      "nome": "abd-iii",
+      "arquivo": "colembolo-elo-abd-iii.png",
+      "tamanho": [
+        4,
+        9
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        3,
+        3
+      ],
+      "nota": "Abd III; retinaculo embaixo",
+      "cerdas": []
+    },
+    {
+      "nome": "abd-ii",
+      "arquivo": "colembolo-elo-abd-ii.png",
+      "tamanho": [
+        3,
+        9
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        2,
+        3
+      ],
+      "nota": "Abd II",
+      "cerdas": []
+    },
+    {
+      "nome": "abd-i",
+      "arquivo": "colembolo-elo-abd-i.png",
+      "tamanho": [
+        3,
+        9
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        2,
+        3
+      ],
+      "nota": "Abd I; coloforo embaixo",
+      "cerdas": []
+    },
+    {
+      "nome": "metatorax",
+      "arquivo": "colembolo-elo-metatorax.png",
+      "tamanho": [
+        4,
+        8
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        3,
+        3
+      ],
+      "nota": "metatorax; perna 3",
+      "cerdas": [],
+      "pernas": {
+        "perna_3": [
+          1,
+          6
+        ]
+      }
+    },
+    {
+      "nome": "meso-pro",
+      "arquivo": "colembolo-elo-meso-pro.png",
+      "tamanho": [
+        5,
+        8
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": [
+        4,
+        3
+      ],
+      "nota": "mesotorax (perna 2) + protorax em colar (perna 1)",
+      "cerdas": [],
+      "pernas": {
+        "perna_2": [
+          1,
+          6
+        ],
+        "perna_1": [
+          3,
+          6
+        ]
+      }
+    },
+    {
+      "nome": "cabeca",
+      "arquivo": "colembolo-elo-cabeca.png",
+      "tamanho": [
+        8,
+        8
+      ],
+      "pivo": [
+        0,
+        3
+      ],
+      "proximo": null,
+      "nota": "cabeca sem olhos; antenas",
+      "cerdas": [],
+      "antenas": {
+        "proxima": [
+          6,
+          1
+        ],
+        "distante": [
+          7,
+          2
+        ]
+      }
+    }
+  ],
+  "furcula": "usar as pecas oficiais do lote 12 (dobrada/estendida), pivo sobre furcula_base do elo abd-iv-vi",
+  "textura_reta": {
+    "arquivo": "colembolo-reto.png",
+    "tamanho": [
+      28,
+      9
+    ],
+    "eixo_y": 3,
+    "vertices_s": [
+      0,
+      6.5,
+      9.5,
+      11.5,
+      13.5,
+      16.5,
+      20.5,
+      28
+    ],
+    "nota": "alternativa recomendada aos recortes: o motor deforma a textura reta pela corrente (ver ferramentas/corrente.py); os PNG por elo servem para motor que so gira sprites"
+  },
+  "cerdas_na_textura": []
+}

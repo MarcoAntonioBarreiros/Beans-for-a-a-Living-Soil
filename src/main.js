@@ -11,6 +11,8 @@ import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
+import { pintarColembolo,carregarColembolo } from './render/colembolo.js';
+import { jogoColembolo } from './ui/colembolo.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
 import { stampTrials } from './sim/ensaios.js';
@@ -90,6 +92,8 @@ async function start() {
   const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte' && !painted);
   // Nematoides vivos (G4): a textura reta, deformada pela corrente na hora de pintar.
   if(fase) await carregarNematoides(pixels).catch(e=>console.warn(e));
+  // O colêmbolo do jogador (J1): a textura reta deformada pela corrente, pernas e antenas em linhas.
+  if(fase) await carregarColembolo(pixels).catch(e=>console.warn(e));
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
@@ -131,6 +135,8 @@ async function start() {
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim) : null;
+  // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração).
+  const jogo=fase ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas')}) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
   // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
   let focoPendente=-1;
@@ -167,9 +173,11 @@ async function start() {
     if(wormScene && view.center && sim.worms.list.length) {
       view.center.x=sim.worms.list[0].x;view.center.y=sim.worms.list[0].y-(view.height>>1);
     }
+    jogo?.();
     seguirCamera();
     view.snapshot(sim.root);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
+    if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     const sprites=renderer.sprites;
     sprites.clear();
     if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);

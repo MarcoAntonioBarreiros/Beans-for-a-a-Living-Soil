@@ -1,0 +1,786 @@
+import { M, P, CAP, HARD, SOL, COLEMBOLO as K, SUPERFICIE } from './params.js';
+import { hash } from './rng.js';
+import { KIND, CARGA } from './particles.js';
+
+// J1 — o colêmbolo jogável (docs/colembolo-j1.md; base em docs/cargas-e-reacoes.md, seções 2, 4 e
+// 5.5). É um agente, como a minhoca e os nematoides: não ocupa células. O casco é um disco de raio
+// K.RAIO em volta do centro e nunca termina um tique em célula sólida (ar, água e gás não são
+// sólidos para ele). Tudo em inteiros: posição e velocidade em 1/256 de célula, ângulo em 1/1024 de
+// volta. As entradas do jogador chegam como ações da simulação (ferramenta 'COL'), registradas por
+// tique: o mesmo estado e as mesmas entradas dão o mesmo resultado.
+//
+// Modos: CHAO (andando no chão), PAREDE (agarrado a uma parede áspera; lado = de que lado ela está),
+// AR (no salto ou caindo; o corpo gira), AGUA (boiando ou, submerso, subindo pelo plastrão) e MORTO.
+// Órgãos: colóforo (líquido: água, por enquanto) e plastrão (gás: ar comprimido, por enquanto), cada
+// um com conteúdo e doses. A fúrcula é a mola do salto.
+
+export const CHAO = 0, PAREDE = 1, AR = 2, AGUA = 3, MORTO = 4;
+export const NOME_MODO = ['chão', 'parede', 'ar', 'água', 'morto'];
+export const COLOFORO = 1, PLASTRAO = 2;
+// Conteúdo dos órgãos.
+export const VAZIO = 0, C_AGUA = 1, C_AR = 2;
+export const VOLTA = 1024;
+const ONE = 256, HALF = 128;
+const R = K.RAIO;
+// Casco: disco de raio R (pares dx, dy).
+const DISCO = [];
+for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy <= R * R + R) DISCO.push(dx, dy);
+export const CASCO = Object.freeze(DISCO.slice());
+// Em volta do casco, até 2 células (para aspirar, beber e sentir ácido e umidade).
+const ANEL = [];
+for (let dy = -R - 2; dy <= R + 2; dy++) for (let dx = -R - 2; dx <= R + 2; dx++) {
+  const d2 = dx * dx + dy * dy;
+  if (d2 > R * R + R && d2 <= (R + 2) * (R + 2) + R) ANEL.push(dx, dy);
+}
+const sign = v => (v > 0) - (v < 0);
+const isqrt = n => Math.floor(Math.sqrt(n));
+// Velocidade (vx, vy) limitada à norma v.
+function limitar(vx, vy, v) {
+  const n2 = vx * vx + vy * vy;
+  if (n2 <= v * v) return [vx | 0, vy | 0];
+  const n = isqrt(n2);
+  return [Math.trunc(vx * v / n), Math.trunc(vy * v / n)];
+}
+
+export class Colembolo {
+  // op: {x, y} (célula do centro; sem isso, na superfície perto de um bioporo) e {abrigos}.
+  constructor(w, op = {}) {
+    this.abrigos = op.abrigos ?? w.g4?.abrigos ?? [];
+    this.fila = [];
+    this.explosoes = [];
+    this.entrada = { mx: 0, my: 0, aspira: false };
+    this.x = this.y = 0; this.vx = this.vy = 0;
+    this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
+    this.ang = 0; this.giro = 0; this.espelho = false;
+    this.passo = 0; this.deriva = 0; this.odo = 0;
+    this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false;
+    this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
+    this.morto = 0; this.causa = '';
+    this.coloforo = { carga: VAZIO, agua: 0 };
+    this.plastrao = { carga: C_AR, ar: K.AR_DOSE * K.AR_DOSES };
+    this.jato = null;
+    this.mortes = 0; this.saltos = 0;
+    const p = op.x !== undefined ? [op.x, op.y] : this.inicio(w);
+    this.colocar(w, p[0], p[1]);
+  }
+
+  // ---------- Geometria ----------
+  bloq(w, x, y) {
+    if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) return true;
+    return SUPERFICIE[w.mat[w.index(x, y)]] !== 0;
+  }
+  ocupa(w, cx, cy) {
+    for (let k = 0; k < DISCO.length; k += 2) if (this.bloq(w, cx + DISCO[k], cy + DISCO[k + 1])) return true;
+    return false;
+  }
+  // Classe da superfície que o casco toca ao andar uma célula em (dx, dy): a mais comum entre as
+  // células sólidas que o casco deslocado alcança (1 áspera, 2 lisa ou solta, 3 escorrega).
+  classe(w, cx, cy, dx, dy) {
+    const n = [0, 0, 0, 0];
+    for (let k = 0; k < DISCO.length; k += 2) {
+      const x = cx + dx + DISCO[k], y = cy + dy + DISCO[k + 1];
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) { n[2]++; continue; }
+      const i = w.index(x, y), m = w.mat[i];
+      let c = SUPERFICIE[m];
+      if (!c) continue;
+      if (m === M.ARGILA && w.wat[i] >= P.MUD_WATER) c = 3;
+      n[c]++;
+    }
+    if (n[3] && n[3] >= n[1] && n[3] >= n[2]) return 3;
+    if (n[1] && n[1] >= n[2]) return 1;
+    return n[2] ? 2 : 0;
+  }
+  aguaEm(w, x, y) {
+    return x >= 0 && x < w.width && y >= w.top && y < w.top + w.height && w.mat[w.index(x, y)] === M.AGUA;
+  }
+  // Células d'água dentro do casco.
+  aguaNoCasco(w, cx, cy) {
+    let n = 0;
+    for (let k = 0; k < DISCO.length; k += 2) n += this.aguaEm(w, cx + DISCO[k], cy + DISCO[k + 1]);
+    return n;
+  }
+  // Água logo abaixo do casco (até 2 linhas): ele boia nela.
+  aguaAbaixo(w, cx, cy) {
+    for (let dy = R + 1; dy <= R + 2; dy++) for (let dx = -2; dx <= 2; dx++) if (this.aguaEm(w, cx + dx, cy + dy)) return true;
+    return false;
+  }
+  // Apoio embaixo: 1 = sólido, 2 = água, 0 = nada.
+  apoio(w, cx, cy) {
+    if (this.ocupa(w, cx, cy + 1)) return 1;
+    return this.aguaNoCasco(w, cx, cy) || this.aguaAbaixo(w, cx, cy) ? 2 : 0;
+  }
+  // Água encostada no casco (filme d'água na parede ou no chão).
+  molhado(w, cx, cy) {
+    for (let k = 0; k < ANEL.length; k += 2) if (this.aguaEm(w, cx + ANEL[k], cy + ANEL[k + 1])) return true;
+    return this.aguaNoCasco(w, cx, cy) > 0;
+  }
+
+  // ---------- Posição ----------
+  get cx() { return this.x >> 8; }
+  get cy() { return this.y >> 8; }
+  ir(x, y, anda = true) {
+    this.x = x * ONE + HALF; this.y = y * ONE + HALF;
+    if (anda) this.odo += ONE;
+    return true;
+  }
+  colocar(w, x, y) {
+    this.ir(x, y, false);
+    this.vx = this.vy = 0; this.passo = 0; this.giro = 0;
+    const a = this.apoio(w, x, y);
+    this.modo = a === 1 ? CHAO : a === 2 ? AGUA : AR;
+  }
+  // Primeira posição livre e apoiada descendo a coluna x a partir de y0.
+  pousar(w, x, y0, ate = w.top + w.height - R - 2) {
+    for (let y = y0; y < ate; y++) if (!this.ocupa(w, x, y) && this.ocupa(w, x, y + 1)) return [x, y];
+    return null;
+  }
+  // Início: na superfície, ao lado da boca de um bioporo (galeria anécica que não é a da minhoca viva).
+  inicio(w) {
+    const g = w.g4, sup = g?.faixas?.superficie;
+    if (!g || !sup) return [w.width >> 1, w.top + (w.height >> 1)];
+    const bocas = (g.bocas ?? []).filter(b => !b.viva);
+    const b = bocas[0] ?? g.bocas?.[0];
+    const cand = b ? [b.x + b.r + 36, b.x - b.r - 36, b.x + b.r + 80] : [w.width >> 1];
+    for (const x0 of cand) {
+      const x = Math.max(R + 2, Math.min(w.width - R - 3, x0));
+      const p = this.pousar(w, x, Math.max(w.top + R + 1, sup[x] - 80), sup[x] + 40);
+      if (p) return p;
+    }
+    return [w.width >> 1, Math.max(w.top + R + 1, (sup[w.width >> 1] ?? 40) - 20)];
+  }
+  // Renasce no abrigo mais perto de onde morreu (as abrigos vêm da validação do gerador).
+  renascer(w) {
+    const cx = this.cx, cy = this.cy;
+    const lista = this.abrigos.slice().sort((a, b) => ((a.x + (a.w >> 1) - cx) ** 2 + (a.y + (a.h >> 1) - cy) ** 2) - ((b.x + (b.w >> 1) - cx) ** 2 + (b.y + (b.h >> 1) - cy) ** 2));
+    let p = null;
+    for (const a of lista) {
+      for (const dx of [0, -6, 6, -12, 12]) {
+        p = this.pousar(w, a.x + (a.w >> 1) + dx, a.y + R, a.y + a.h + 6);
+        if (p) break;
+      }
+      if (p) break;
+    }
+    p ??= this.inicio(w);
+    this.hid = this.integ = K.VIDA_MAX;
+    this.coloforo.carga = VAZIO;
+    if (this.coloforo.agua) { w.ledger.coloforo -= this.coloforo.agua; w.ledger.absorvida += this.coloforo.agua; this.coloforo.agua = 0; }
+    this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES;
+    this.jato = null; this.descarga = false; this.morto = 0; this.causa = '';
+    this.entrada = { mx: 0, my: 0, aspira: false };
+    this.colocar(w, p[0], p[1]);
+  }
+
+  // ---------- Entradas (ações 'COL') ----------
+  // ENTRADA: o que está apertado (mx, my: -1, 0 ou 1; aspira). SALTO: vx, vy (1/256 por tique) e
+  // descarga. DISPARO: orgao (1 colóforo, 2 plastrão), vx, vy. ESVAZIA: orgao.
+  comando(a) {
+    if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira };
+    else this.fila.push({ ...a });
+  }
+  executar(w, a) {
+    if (a.tipo === 'SALTO') this.saltar(w, a.vx | 0, a.vy | 0, !!a.descarga);
+    else if (a.tipo === 'DISPARO') this.disparar(w, a.orgao | 0, a.vx | 0, a.vy | 0);
+    else if (a.tipo === 'ESVAZIA') this.esvaziar(w, a.orgao | 0);
+  }
+  // Explosão (avisada pelas partículas, no mesmo tique).
+  explosao(x, y, energia, raio) { if (this.modo !== MORTO) this.explosoes.push(x, y, energia, raio); }
+
+  // ---------- Tique ----------
+  run(w) {
+    const cx = this.cx, cy = this.cy;
+    // Fora da região ativa, fica parado, como o resto do mundo.
+    if (!w.inside(cx, cy)) { this.explosoes.length = 0; return; }
+    if (this.modo === MORTO) {
+      this.fila.length = 0; this.explosoes.length = 0;
+      if (--this.morto <= 0) this.renascer(w);
+      return;
+    }
+    for (const a of this.fila) this.executar(w, a);
+    this.fila.length = 0;
+    this.ambiente(w);
+    if (this.modo !== MORTO) {
+      if (this.modo === CHAO) this.andar(w);
+      else if (this.modo === PAREDE) this.escalar(w);
+      else if (this.modo === AR) this.voar(w);
+      else if (this.modo === AGUA) this.boiar(w);
+      this.desencaixar(w);
+    }
+    if (this.modo !== MORTO) {
+      this.jatoPasso(w);
+      this.orgaos(w);
+      this.hidratar(w);
+      if (this.integ <= 0) this.morrer(w, this.causa || 'ferimentos');
+    }
+    this.explosoes.length = 0;
+    if (this.furcula > 0) this.furcula--;
+    if (this.sacode > 0) this.sacode--;
+  }
+
+  // ---------- Chão ----------
+  lento(w) {
+    const cx = this.cx, cy = this.cy;
+    if (this.modo === AGUA) return K.LENTO;
+    const c = this.modo === PAREDE ? this.classe(w, cx, cy, this.lado, 0) : this.classe(w, cx, cy, 0, 1);
+    return c === 3 || this.molhado(w, cx, cy) ? K.LENTO : 256;
+  }
+  andar(w) {
+    const cx = this.cx, cy = this.cy;
+    const a = this.apoio(w, cx, cy);
+    if (a === 2) { this.modo = AGUA; return; }
+    if (!a) { this.cair(0, 0); return; }
+    const { mx, my } = this.entrada;
+    // Parede encostada e W/S (ou o joystick para cima): agarra.
+    if (my) {
+      for (const L of [this.face, -this.face]) {
+        if (this.ocupa(w, cx + L, cy) && this.classe(w, cx, cy, L, 0) === 1 && (my < 0 || !mx || mx === L)) {
+          if (my > 0) break;
+          this.modo = PAREDE; this.lado = L; this.vert = -1; this.passo = 0;
+          return;
+        }
+      }
+    }
+    // A enxurrada que passa por ele no chão também o leva.
+    if (this.aguaNoCasco(w, cx, cy)) { this.correnteza(w, false); if (this.modo !== CHAO) return; }
+    if (!mx) { this.passo = 0; return; }
+    this.face = mx;
+    this.passo += (K.ANDA * this.lento(w)) >> 8;
+    while (this.passo >= ONE) {
+      this.passo -= ONE;
+      if (!this.passoChao(w, mx)) { this.passo = 0; break; }
+      if (this.modo !== CHAO && this.modo !== AGUA) break;
+    }
+  }
+  // Um passo de uma célula no sentido d. Sobe degrau, desce rampa; na borda, cai; diante de parede
+  // áspera, agarra.
+  passoChao(w, d) {
+    const cx = this.cx, cy = this.cy, nx = cx + d;
+    if (!this.ocupa(w, nx, cy)) {
+      const a = this.apoio(w, nx, cy);
+      if (a) { this.ir(nx, cy); this.modo = a === 1 ? CHAO : AGUA; this.pisar(w, d); return true; }
+      for (let k = 1; k <= K.DEGRAU; k++) {
+        if (this.ocupa(w, nx, cy + k)) break;
+        const b = this.apoio(w, nx, cy + k);
+        if (b) { this.ir(nx, cy + k); this.modo = b === 1 ? CHAO : AGUA; this.pisar(w, d); return true; }
+      }
+      // Borda: cai, com o passo que trazia.
+      this.ir(nx, cy);
+      this.cair(d * (K.ANDA >> 1), 0);
+      return true;
+    }
+    for (let k = 1; k <= K.DEGRAU; k++) {
+      if (this.ocupa(w, cx, cy - k)) break;
+      if (!this.ocupa(w, nx, cy - k)) { this.ir(nx, cy - k); this.pisar(w, d); return true; }
+    }
+    if (this.classe(w, cx, cy, d, 0) === 1) { this.modo = PAREDE; this.lado = d; this.vert = -1; }
+    return false;
+  }
+  // Pisada em areia solta: de vez em quando um grão é empurrado para trás.
+  pisar(w, d) {
+    if (!w.parts || this.modo !== CHAO) return;
+    const cx = this.cx, cy = this.cy, h = hash(w.seed, w.tick, this.odo >> 8, 501);
+    if (h % K.PISADA) return;
+    const x = cx - d * ((h >>> 8) % 3), y = cy + R + 1;
+    if (!w.inside(x, y) || w.mat[w.index(x, y)] !== M.AREIA || !w.inside(x, y - 1) || w.mat[w.index(x, y - 1)] !== M.AR) return;
+    w.parts.lift(w, x, y, -d * (120 + ((h >>> 12) % 160)), -180 - ((h >>> 20) % 120));
+  }
+
+  // ---------- Parede ----------
+  escalar(w) {
+    const cx = this.cx, cy = this.cy, L = this.lado;
+    if (!this.ocupa(w, cx + L, cy)) {
+      // A parede recuou: encosta de novo (até DEGRAU células); senão, solta.
+      let ok = false;
+      for (let k = 1; k <= K.DEGRAU && !ok; k++) {
+        if (this.ocupa(w, cx + L * k, cy)) break;
+        if (this.ocupa(w, cx + L * (k + 1), cy)) { this.ir(cx + L * k, cy, false); ok = true; }
+      }
+      if (!ok) { if (this.apoio(w, cx, cy) === 1) this.modo = CHAO; else this.cair(0, 0); return; }
+    }
+    // Parede que não é áspera (molhou, virou lama): escorrega.
+    if (this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.modo = CHAO; else this.cair(0, 0); return; }
+    const { mx, my } = this.entrada;
+    let v = my;
+    if (!v && mx === L) v = -1;
+    if (!v && mx === -L) {
+      // Para o outro lado: no pé da parede, anda; no alto, solta.
+      if (this.apoio(w, this.cx, this.cy) === 1) { this.modo = CHAO; this.face = mx; } else { this.face = mx; this.cair(mx * 128, 0); }
+      return;
+    }
+    if (!v) { this.passo = 0; return; }
+    this.vert = v;
+    this.passo += (K.SOBE * this.lento(w)) >> 8;
+    while (this.passo >= ONE) {
+      this.passo -= ONE;
+      if (!this.passoParede(w, v)) { this.passo = 0; break; }
+      if (this.modo !== PAREDE) break;
+    }
+  }
+  passoParede(w, v) {
+    const L = this.lado, cx = this.cx, cy = this.cy, ny = cy + v;
+    if (!this.ocupa(w, cx, ny)) {
+      if (this.ocupa(w, cx + L, ny)) return this.ir(cx, ny);
+      for (let k = 1; k <= K.DEGRAU; k++) {
+        if (this.ocupa(w, cx + L * k, ny)) break;
+        if (this.ocupa(w, cx + L * (k + 1), ny)) return this.ir(cx + L * k, ny);
+      }
+      // Topo da parede: dobra a quina e passa a andar em cima dela; sem onde pisar, um pulinho.
+      // Descendo, a parede some (beiral): cai.
+      if (v < 0) {
+        this.face = L;
+        for (let k = 1; k <= R + 3; k++) {
+          if (this.ocupa(w, cx + L * k, ny)) break;
+          if (this.ocupa(w, cx + L * k, ny + 1)) { this.ir(cx + L * k, ny); this.modo = CHAO; return true; }
+        }
+        this.ir(cx, ny);
+        this.cair(L * K.MONTA[0], K.MONTA[1]);
+      } else { this.ir(cx, ny); this.cair(0, 0); }
+      return true;
+    }
+    // Chegou ao chão.
+    if (v > 0) { this.modo = CHAO; return false; }
+    // Em cima, a parede inclina para dentro: afasta e sobe. Teto: não anda de cabeça para baixo.
+    for (let k = 1; k <= K.DEGRAU; k++) {
+      if (this.ocupa(w, cx - L * k, cy)) break;
+      if (!this.ocupa(w, cx - L * k, ny)) return this.ir(cx - L * k, ny);
+    }
+    return false;
+  }
+
+  // ---------- No ar ----------
+  cair(vx, vy) {
+    this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
+    this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0;
+  }
+  saltar(w, vx, vy, descarga) {
+    if (this.modo === AR || this.modo === MORTO || this.submerso) return;
+    [vx, vy] = limitar(vx, vy, K.SALTO_V);
+    if (!vx && !vy) return;
+    // Orientação na saída (o desenho gira a partir dela).
+    if (this.modo === PAREDE) { this.ang = this.vert < 0 ? 3 * VOLTA / 4 : VOLTA / 4; this.espelho = this.vert < 0 ? this.lado < 0 : this.lado > 0; }
+    else { if (vx) this.face = sign(vx); this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
+    if (vx) this.face = sign(vx);
+    this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
+    this.furcula = K.FURCULA; this.descarga = descarga; this.subiu = vy < 0;
+    // O salto é potente e meio caótico: o corpo gira, no sentido do salto e com um acaso.
+    const h = hash(w.seed, w.tick, this.saltos++, 502), f = Math.max(Math.abs(vx), Math.abs(vy));
+    this.giro = Math.trunc((this.face * K.GIRO[0] * f) / K.SALTO_V) + (h % (2 * K.GIRO[1] + 1)) - K.GIRO[1];
+  }
+  voar(w) {
+    const vyAntes = this.vy;
+    this.vy += K.G;
+    this.vx -= (this.vx * K.ARRASTO) >> 8; this.vy -= (this.vy * K.ARRASTO) >> 8;
+    this.vx = Math.max(-K.VMAX, Math.min(K.VMAX, this.vx)); this.vy = Math.max(-K.VMAX, Math.min(K.VMAX, this.vy));
+    this.ang = (this.ang + this.giro + VOLTA) & (VOLTA - 1);
+    // Ápice do salto: o corpo se sacode e solta uma dose do colóforo em nuvem.
+    if (this.descarga && vyAntes < 0 && this.vy >= 0) { this.descarga = false; this.descarregar(w); }
+    this.varrer(w, true);
+  }
+  // Anda (vx, vy) em passos de no máximo uma célula, sem atravessar parede fina. `voo`: trata o
+  // pouso; sem ele, só para no eixo que bateu.
+  varrer(w, voo) {
+    let cx = this.cx, cy = this.cy;
+    const vx = this.vx, vy = this.vy;
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy)) / ONE));
+    for (let s = 1; s <= n; s++) {
+      const nx = this.x + Math.trunc(vx * s / n) - Math.trunc(vx * (s - 1) / n);
+      const ny = this.y + Math.trunc(vy * s / n) - Math.trunc(vy * (s - 1) / n);
+      const ncx = nx >> 8, ncy = ny >> 8;
+      if (ncx === cx && ncy === cy) { this.x = nx; this.y = ny; continue; }
+      let bx = false, by = false;
+      if (this.ocupa(w, ncx, ncy)) {
+        bx = ncx !== cx && this.ocupa(w, ncx, cy);
+        by = ncy !== cy && this.ocupa(w, cx, ncy);
+        if (!bx && !by) { bx = ncx !== cx; by = ncy !== cy; }
+      } else if (ncx !== cx && ncy !== cy && this.ocupa(w, ncx, cy) && this.ocupa(w, cx, ncy)) bx = by = true;
+      if (bx || by) {
+        if (voo) this.bater(w, cx, cy, bx, by);
+        else { if (bx) this.vx = 0; if (by) this.vy = 0; }
+        return;
+      }
+      this.x = nx; this.y = ny; cx = ncx; cy = ncy;
+      if (voo && this.aguaNoCasco(w, cx, cy) && this.tocarAgua(w)) return;
+    }
+  }
+  // Bateu: (cx, cy) é a última posição livre. O colóforo gruda no pouso; superfície ruim, quica.
+  bater(w, cx, cy, bx, by) {
+    this.x = cx * ONE + HALF; this.y = cy * ONE + HALF;
+    const vx = this.vx, vy = this.vy, v = Math.abs(vx) + Math.abs(vy);
+    if (by && vy > 0) {
+      if (this.classe(w, cx, cy, 0, 1) === 3 && v > K.QUICA_V) { this.vy = -((vy * K.QUICA) >> 8); this.vx = (vx * 3) >> 2; return; }
+      this.pouso(CHAO, this.lado);
+      return;
+    }
+    if (bx) {
+      const L = sign(vx), c = this.classe(w, cx, cy, L, 0);
+      if (c === 1) { this.pouso(PAREDE, L); this.vert = -1; return; }
+      if (c === 3 && v > K.QUICA_V) { this.vx = -((vx * K.QUICA) >> 8); return; }
+      // Lisa: escorrega por ela.
+      this.vx = 0; this.vy = (vy * 3) >> 2;
+      return;
+    }
+    // Teto: bate e cai.
+    if (by) { this.vy = -((vy * K.QUICA) >> 8); this.vx = (vx * 3) >> 2; }
+  }
+  pouso(modo, lado) {
+    this.modo = modo; this.lado = lado; this.vx = this.vy = 0; this.giro = 0; this.passo = 0;
+  }
+  // Encostou na água em voo: rápido, quica nela; devagar, boia. Verdadeiro se parou o voo.
+  tocarAgua(w) {
+    if (this.vy > K.AGUA_QUICA_V && !this.aguaEm(w, this.cx, this.cy - R - 1)) {
+      this.vy = -((this.vy * K.QUICA) >> 8); this.vx = (this.vx * 3) >> 2;
+      return true;
+    }
+    this.modo = AGUA; this.vx >>= 1; this.vy = Math.min(this.vy, 0) >> 1; this.giro = 0; this.passo = 0;
+    return true;
+  }
+
+  // ---------- Na água ----------
+  boiar(w) {
+    const cx = this.cx, cy = this.cy;
+    this.submerso = this.aguaEm(w, cx, cy);
+    if (this.submerso) {
+      // Debaixo d'água o plastrão segura o ar em volta do corpo e ele sobe.
+      this.vy = Math.max(-K.SOBE_AGUA, this.vy - K.EMPUXO);
+      this.vx = (this.vx * 200) >> 8;
+      this.correnteza(w, true);
+      this.varrer(w, false);
+      return;
+    }
+    this.vx = this.vy = 0;
+    const n = this.aguaNoCasco(w, cx, cy);
+    if (n > K.BOIA && !this.ocupa(w, cx, cy - 1)) { this.ir(cx, cy - 1, false); return; }
+    if (!n && !this.aguaAbaixo(w, cx, cy)) {
+      if (this.ocupa(w, cx, cy + 1)) this.modo = CHAO; else this.cair(0, 0);
+      return;
+    }
+    // O nível baixou uma linha: desce junto.
+    if (!n && !this.aguaEm(w, cx, cy + R + 1) && !this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
+    // Boiando: a corrente leva; anda devagar.
+    this.correnteza(w, false);
+    const { mx } = this.entrada;
+    if (!mx) { this.passo = 0; return; }
+    this.face = mx;
+    this.passo += (K.ANDA * K.LENTO) >> 8;
+    while (this.passo >= ONE) {
+      this.passo -= ONE;
+      if (!this.passoChao(w, mx)) { this.passo = 0; break; }
+      if (this.modo !== AGUA && this.modo !== CHAO) break;
+    }
+  }
+  // Velocidade média da água no casco e logo abaixo (1/8 de célula por subpasso dos fluidos).
+  correnteza(w, submerso) {
+    const cx = this.cx, cy = this.cy;
+    let sx = 0, sy = 0, n = 0;
+    const ler = (x, y) => {
+      if (!this.aguaEm(w, x, y)) return;
+      const i = w.index(x, y); sx += w.vx[i]; sy += w.vy[i]; n++;
+    };
+    for (let k = 0; k < DISCO.length; k += 2) ler(cx + DISCO[k], cy + DISCO[k + 1]);
+    for (let dx = -2; dx <= 2; dx++) { ler(cx + dx, cy + R + 1); ler(cx + dx, cy + R + 2); }
+    // Por tique: v × FLUID_SUBSTEPS / 8 células = v × 32 × FLUID_SUBSTEPS em 1/256 (× CORRENTE/256).
+    let ux = n ? Math.trunc(sx * 32 * P.FLUID_SUBSTEPS * K.CORRENTE / (256 * n)) : 0;
+    const uy = n ? Math.trunc(sy * 32 * P.FLUID_SUBSTEPS * K.CORRENTE / (256 * n)) : 0;
+    if (submerso) { this.vx += ux >> 2; this.vy += uy >> 2; return; }
+    // No M2 a água que escorre pela superfície não guarda velocidade (só a que cai ou desce na
+    // diagonal): boiando, ele também desce o declive da superfície, para o lado mais baixo.
+    const nivel = x => {
+      for (let y = cy - R - 2; y <= cy + R + 12; y++) { if (this.aguaEm(w, x, y)) return y; if (this.bloq(w, x, y)) return -1; }
+      return -1;
+    };
+    const [D, porCelula, max] = K.DECLIVE, a = nivel(cx - D), b = nivel(cx + D);
+    if (a >= 0 && b >= 0) ux += (b - a) * porCelula;
+    ux = Math.max(-max, Math.min(max, ux));
+    this.deriva += ux;
+    while (Math.abs(this.deriva) >= ONE) {
+      const d = sign(this.deriva);
+      this.deriva -= d * ONE;
+      // No chão, levado como num passo (desce o degrau); boiando, de lado.
+      if (this.modo === CHAO) { if (!this.passoChao(w, d) || this.modo !== CHAO) { this.deriva = 0; break; } continue; }
+      if (this.ocupa(w, this.cx + d, this.cy)) { this.deriva = 0; break; }
+      this.ir(this.cx + d, this.cy, false);
+    }
+  }
+
+  // ---------- Nunca dentro de sólido ----------
+  desencaixar(w) {
+    const cx = this.cx, cy = this.cy;
+    if (!this.ocupa(w, cx, cy)) return;
+    let corpo = false;
+    for (let k = 0; k < DISCO.length; k += 2) {
+      const x = cx + DISCO[k], y = cy + DISCO[k + 1];
+      if (x >= 0 && x < w.width && y >= w.top && y < w.top + w.height && w.mat[w.index(x, y)] === M.CORPO) { corpo = true; break; }
+    }
+    const p = this.livrePerto(w, cx, cy, K.EMPURRA);
+    if (corpo) { this.integ -= K.ESMAGA; this.causa = 'esmagado pela minhoca'; }
+    if (!p) {
+      // Sem saída: esmagado.
+      this.integ = 0; this.causa = corpo ? 'esmagado pela minhoca' : 'soterrado';
+      const q = this.livrePerto(w, cx, cy, 48);
+      if (q) this.ir(q[0], q[1], false);
+      this.morrer(w, this.causa, !q);
+      return;
+    }
+    const dx = p[0] - cx, dy = p[1] - cy;
+    this.ir(p[0], p[1], false);
+    if (corpo) {
+      // Empurrado pelo corpo da minhoca: sai para o lado livre.
+      this.face = dx ? sign(dx) : this.face;
+      this.cair(sign(dx) * 384, Math.min(-128, sign(dy) * 384));
+      this.giro = sign(dx || 1) * 30;
+    } else if (this.modo === CHAO && !this.ocupa(w, p[0], p[1] + 1)) this.cair(0, 0);
+  }
+  // Posição livre mais perto (anéis quadrados até r): primeiro reto para cima, depois para os lados,
+  // para baixo e só então as diagonais (do lado para onde ele olha primeiro).
+  livrePerto(w, cx, cy, r) {
+    const f = this.face || 1;
+    for (let d = 1; d <= r; d++) {
+      for (const [dx, dy] of [[0, -d], [f * d, 0], [-f * d, 0], [0, d]]) if (!this.ocupa(w, cx + dx, cy + dy)) return [cx + dx, cy + dy];
+      for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx += (Math.abs(dy) === d ? 1 : 2 * d)) {
+        if ((!dx || !dy) || this.ocupa(w, cx + dx, cy + dy)) continue;
+        return [cx + dx, cy + dy];
+      }
+    }
+    return null;
+  }
+
+  // ---------- Perigos ----------
+  ambiente(w) {
+    const cx = this.cx, cy = this.cy;
+    // Explosões deste tique: a energia que chega, com a mesma queda e o mesmo bloqueio da explosão.
+    for (let k = 0; k < this.explosoes.length; k += 4) {
+      const x0 = this.explosoes[k], y0 = this.explosoes[k + 1], e0 = this.explosoes[k + 2], raio = this.explosoes[k + 3];
+      const alc = (raio * K.EXPLO_ALCANCE) >> 8, dx = cx - x0, dy = cy - y0, d2 = dx * dx + dy * dy;
+      if (d2 > alc * alc) continue;
+      const d16 = Math.round(Math.sqrt(d2) * 16);
+      let e = Math.floor(e0 * (alc * 16 - d16) / (alc * 16));
+      let ax = x0, ay = y0, err = Math.abs(dx) - Math.abs(dy);
+      const sx = sign(dx), sy = sign(dy), adx = Math.abs(dx), ady = -Math.abs(dy);
+      err = adx + ady;
+      while ((ax !== cx || ay !== cy) && e > 0) {
+        const e2 = 2 * err;
+        if (e2 >= ady) { err += ady; ax += sx; }
+        if (e2 <= adx) { err += adx; ay += sy; }
+        if (ax === cx && ay === cy) break;
+        if (w.inside(ax, ay)) e -= Math.min(255, HARD[w.mat[w.index(ax, ay)]]) * P.EXPLO_BLOCK;
+      }
+      if (e <= 0) continue;
+      if (e > K.EXPLO_DANO_MIN) { this.integ -= (e - K.EXPLO_DANO_MIN) * K.EXPLO_DANO; this.causa = 'explosão'; }
+      const v = e * K.EXPLO_EMPURRA, len = Math.max(16, d16);
+      const h = hash(w.seed, w.tick, k, 503);
+      const ux = d2 ? Math.trunc(dx * 16 * v / len) : 0, uy = d2 ? Math.trunc(dy * 16 * v / len) : 0;
+      if (this.modo !== AR) { this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
+      this.modo = AR; this.passo = 0;
+      [this.vx, this.vy] = limitar(this.vx + ux, this.vy + uy - K.EXPLO_SOBE, K.VMAX);
+      this.giro = Math.max(-80, Math.min(80, this.giro + (h % 81) - 40 + sign(ux) * 20));
+    }
+    // Fogo: morre na hora. Ácido encostado: perde integridade.
+    const fogo = w.fire;
+    let acido = false;
+    for (let k = 0; k < DISCO.length; k += 2) {
+      const x = cx + DISCO[k], y = cy + DISCO[k + 1];
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
+      const i = w.index(x, y);
+      if (fogo && fogo.heat[i] > K.FOGO_MATA) { this.morrer(w, 'fogo'); return; }
+      if (w.mat[i] === M.AGUA && w.solk[i] === SOL.ACIDO && w.sol[i] > 0) acido = true;
+    }
+    for (let k = 0; k < ANEL.length && !acido; k += 2) {
+      const x = cx + ANEL[k], y = cy + ANEL[k + 1];
+      if (this.aguaEm(w, x, y)) { const i = w.index(x, y); if (w.solk[i] === SOL.ACIDO && w.sol[i] > 0) acido = true; }
+    }
+    const pt = w.parts;
+    if (pt && !acido) for (let k = 0; k < pt.n; k++) {
+      if (pt.kind[k] !== KIND.MATERIA || pt.solk[k] !== SOL.ACIDO || !pt.sol[k]) continue;
+      if (Math.abs((pt.x[k] >> 8) - cx) <= R + 1 && Math.abs((pt.y[k] >> 8) - cy) <= R + 1) { acido = true; break; }
+    }
+    if (acido) { this.integ -= K.ACIDO_DANO; this.causa = 'ácido'; }
+  }
+  morrer(w, causa, logo = false) {
+    if (this.modo === MORTO) return;
+    this.integ = 0; this.causa = causa; this.mortes++;
+    this.modo = MORTO; this.morto = logo ? 1 : K.MORTO; this.vx = this.vy = 0; this.giro = 0; this.jato = null;
+    // A água do colóforo cai onde ele morreu.
+    if (this.coloforo.agua) this.soltarAgua(w, this.coloforo.agua, 0, 0, 220);
+    this.coloforo.carga = VAZIO;
+  }
+
+  // ---------- Hidratação ----------
+  hidratar(w) {
+    const cx = this.cx, cy = this.cy;
+    let soma = 0, n = 0, agua = false;
+    for (let k = 0; k < ANEL.length; k += 2) {
+      const x = cx + ANEL[k], y = cy + ANEL[k + 1];
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
+      const i = w.index(x, y), m = w.mat[i];
+      if (m === M.AGUA) { agua = true; soma += 256; n++; continue; }
+      if (!CAP[m]) continue;
+      soma += Math.min(256, (w.wat[i] * 256 / CAP[m]) | 0); n++;
+    }
+    // Umidade do lugar: as paredes em volta (no céu aberto, ar seco).
+    const umidade = n ? (soma / n) | 0 : 0;
+    if (!agua && umidade < K.SECO) this.hid -= ((K.SECO - umidade) * K.SECA) >> 8 || 1;
+    if (this.hid < 0) this.hid = 0;
+    if (!this.hid) { this.integ -= K.SECA_DANO; this.causa = 'seca'; }
+    // Bebe pelo colóforo: uma célula d'água de vez em quando, até matar a sede.
+    if (agua && this.hid <= K.VIDA_MAX - K.HID_AGUA * P.W_AGUA && w.tick % K.BEBE === 0) {
+      const i = this.aguaMaisAlta(w, true);
+      if (i >= 0) {
+        const a = w.wat[i];
+        this.tirarAgua(w, i);
+        w.ledger.absorvida += a;
+        this.hid = Math.min(K.VIDA_MAX, this.hid + a * K.HID_AGUA);
+      }
+    }
+    this.umidade = umidade;
+  }
+  // A célula d'água pura (sem soluto) mais alta no casco ou encostada nele (a poça baixa de cima).
+  aguaMaisAlta(w, pura) {
+    const cx = this.cx, cy = this.cy;
+    let melhor = -1, by = 1e9, bd = 1e9;
+    const ver = (dx, dy) => {
+      const x = cx + dx, y = cy + dy;
+      if (!this.aguaEm(w, x, y)) return;
+      const i = w.index(x, y);
+      if (pura && w.solk[i]) return;
+      if (y < by || (y === by && Math.abs(dx) < bd)) { by = y; bd = Math.abs(dx); melhor = i; }
+    };
+    for (let k = 0; k < DISCO.length; k += 2) ver(DISCO[k], DISCO[k + 1]);
+    for (let k = 0; k < ANEL.length; k += 2) ver(ANEL[k], ANEL[k + 1]);
+    return melhor;
+  }
+  tirarAgua(w, i) {
+    w.mat[i] = M.AR; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.anchor[i] = 0; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
+    w.bio?.definir(i, 0, 0); w.bio?.definirEps(i, 0);
+    w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    w.poreVersion++;
+    const W = w.width, x = i % W, y = Math.floor(i / W) + w.top;
+    w.touch(x, y);
+  }
+
+  // ---------- Órgãos ----------
+  orgaos(w) {
+    // O plastrão enche de ar sozinho fora da água.
+    const p = this.plastrao;
+    if (!this.submerso && p.ar < K.AR_DOSE * K.AR_DOSES) { p.ar++; p.carga = C_AR; }
+    // Aspirar: o colóforo puxa a água que encosta (até a capacidade).
+    const c = this.coloforo, cap = K.DOSE * K.DOSES * P.W_AGUA;
+    if (this.entrada.aspira && c.agua < cap) {
+      for (let n = 0; n < K.ASPIRA && c.agua < cap; n++) {
+        const i = this.aguaMaisAlta(w, true);
+        if (i < 0) break;
+        const a = Math.min(w.wat[i], cap - c.agua);
+        if (a < w.wat[i]) { w.wat[i] -= a; }
+        else this.tirarAgua(w, i);
+        c.agua += a; c.carga = C_AGUA; w.ledger.coloforo += a;
+      }
+    }
+  }
+  doses(o) {
+    if (o === COLOFORO) return Math.ceil(this.coloforo.agua / (K.DOSE * P.W_AGUA));
+    return Math.floor(this.plastrao.ar / K.AR_DOSE);
+  }
+  // Ponto de saída de um tiro na direção (vx, vy): logo fora do casco, se estiver livre.
+  boca(w, vx, vy) {
+    const cx = this.cx, cy = this.cy, n = Math.max(1, isqrt(vx * vx + vy * vy));
+    const x = cx + Math.round(vx * (R + 1) / n), y = cy + Math.round(vy * (R + 1) / n);
+    return w.inside(x, y) && w.mat[w.index(x, y)] === M.AR ? [x, y] : [cx, cy];
+  }
+  disparar(w, orgao, vx, vy) {
+    if (!w.parts || (!vx && !vy)) return;
+    if (vx) this.face = sign(vx);
+    if (orgao === COLOFORO) {
+      const c = this.coloforo;
+      if (c.carga !== C_AGUA || !c.agua || this.jato) return;
+      [vx, vy] = limitar(vx, vy, K.JATO_V);
+      const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
+      this.jato = { vx, vy, agua, tiques: K.JATO, n: 0 };
+    } else if (orgao === PLASTRAO) {
+      const p = this.plastrao;
+      if (p.carga !== C_AR || p.ar < K.AR_DOSE) return;
+      p.ar -= K.AR_DOSE;
+      [vx, vy] = limitar(vx, vy, K.AR_V);
+      const [x, y] = this.boca(w, vx, vy);
+      // O mesmo projétil de ar comprimido do lançador do M3 (explosão, clarão, tremor, dureza).
+      w.parts.launch(w, x, y, vx, vy, CARGA.AR);
+    }
+  }
+  // O jato sai em K.JATO tiques: gotas de água do colóforo (a matéria vem dele; nada é criado).
+  jatoPasso(w) {
+    const j = this.jato;
+    if (!j) return;
+    const c = this.coloforo, porTique = Math.ceil(j.agua / (P.W_AGUA * j.tiques));
+    const [x, y] = this.boca(w, j.vx, j.vy);
+    for (let q = 0; q < porTique && j.agua > 0 && c.agua > 0; q++) {
+      const h = hash(w.seed, w.tick, j.n++, 504), s = K.JATO_ESPALHA;
+      const a = Math.min(P.W_AGUA, j.agua, c.agua);
+      if (!this.gota(w, x, y, j.vx + (h % (2 * s + 1)) - s, j.vy + ((h >>> 11) % (2 * s + 1)) - s, a, h)) { j.agua = 0; break; }
+      j.agua -= a; c.agua -= a; w.ledger.coloforo -= a;
+    }
+    if (--j.tiques <= 0 || j.agua <= 0) this.jato = null;
+    if (!c.agua) c.carga = VAZIO;
+  }
+  // Uma gota (partícula de água) com `a` unidades de água, em (x, y), com velocidade (vx, vy).
+  gota(w, x, y, vx, vy, a, h) {
+    const k = w.parts.spawn(x * ONE + HALF, y * ONE + HALF, vx, vy);
+    if (k < 0) return false;
+    const pt = w.parts;
+    pt.mat[k] = M.AGUA; pt.wat[k] = a;
+    const pal = w.palette?.[M.AGUA];
+    if (pal?.length) { const c = 3 * ((h >>> 20) % (pal.length / 3)); pt.cr[k] = pal[c]; pt.cg[k] = pal[c + 1]; pt.cb[k] = pal[c + 2]; }
+    else { pt.cr[k] = 102; pt.cg[k] = 173; pt.cb[k] = 184; }
+    return true;
+  }
+  // Solta `agua` unidades em gotas em volta do corpo (esvaziar, morrer, descarga), com velocidade
+  // radial até v e um empurrão (vx0, vy0).
+  soltarAgua(w, agua, vx0, vy0, v) {
+    if (!w.parts) return 0;
+    const cx = this.cx, cy = this.cy;
+    let solto = 0;
+    for (let n = 0; agua > 0 && n < 4 * K.DOSE * K.DOSES; n++) {
+      const h = hash(w.seed, w.tick, n, 505);
+      const dx = (h & 511) - 256, dy = ((h >>> 9) & 511) - 256, len = isqrt(dx * dx + dy * dy);
+      if (len < 16 || len > 256) continue;
+      const s = (v >> 1) + ((h >>> 18) % Math.max(1, v >> 1));
+      const a = Math.min(P.W_AGUA, agua);
+      const [x, y] = this.boca(w, dx, dy);
+      if (!this.gota(w, x, y, vx0 + Math.trunc(dx * s / len), vy0 + Math.trunc(dy * s / len), a, h)) break;
+      agua -= a; solto += a;
+    }
+    this.coloforo.agua -= solto; w.ledger.coloforo -= solto;
+    return solto;
+  }
+  descarregar(w) {
+    const c = this.coloforo;
+    this.sacode = 8;
+    if (c.carga !== C_AGUA || !c.agua) return;
+    this.soltarAgua(w, Math.min(c.agua, K.DOSE * P.W_AGUA), this.vx >> 1, this.vy >> 1, K.DESCARGA_V);
+    if (!c.agua) c.carga = VAZIO;
+  }
+  esvaziar(w, orgao) {
+    if (orgao === COLOFORO) {
+      const c = this.coloforo;
+      if (c.agua) this.soltarAgua(w, c.agua, 0, 160, 200);
+      if (!c.agua) c.carga = VAZIO;
+    } else if (orgao === PLASTRAO) { this.plastrao.ar = 0; this.plastrao.carga = VAZIO; }
+  }
+}
+
+// Trajetória prevista do salto (só a física do voo, sem o giro): pontos (x, y em células) a cada
+// `passo` tiques, até bater em algo ou encostar na água. Usada pela mira; é a mesma conta de `voar`.
+export function trajetoria(w, col, vx, vy, max = 90, passo = 2) {
+  [vx, vy] = limitar(vx, vy, K.SALTO_V);
+  let x = col.x, y = col.y;
+  const pts = [];
+  for (let t = 1; t <= max; t++) {
+    vy += K.G;
+    vx -= (vx * K.ARRASTO) >> 8; vy -= (vy * K.ARRASTO) >> 8;
+    vx = Math.max(-K.VMAX, Math.min(K.VMAX, vx)); vy = Math.max(-K.VMAX, Math.min(K.VMAX, vy));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy)) / ONE));
+    for (let s = 1; s <= n; s++) {
+      const nx = x + Math.trunc(vx * s / n) - Math.trunc(vx * (s - 1) / n), ny = y + Math.trunc(vy * s / n) - Math.trunc(vy * (s - 1) / n);
+      if ((nx >> 8 !== x >> 8 || ny >> 8 !== y >> 8) && (col.ocupa(w, nx >> 8, ny >> 8) || col.aguaNoCasco(w, nx >> 8, ny >> 8))) { pts.push(x >> 8, y >> 8); return pts; }
+      x = nx; y = ny;
+    }
+    if (t % passo === 0) pts.push(x >> 8, y >> 8);
+  }
+  return pts;
+}

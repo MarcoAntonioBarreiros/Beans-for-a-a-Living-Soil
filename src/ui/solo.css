@@ -42,3 +42,18 @@ input[type=number]{font:600 12px system-ui,sans-serif;background:#1b1b17;color:#
 #ferramentas .zoom{display:flex;align-items:center;gap:2px;padding:0 5px;font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap;color:#f0e9d7}
 #ferramentas .zoom button{min-width:32px;padding:4px 8px;font-size:17px;line-height:1;background:#3a3a30}
 #ferramentas .zoom output{margin-left:4px;color:#d8cfb6}
+/* J1 — o colêmbolo jogável (ui/colembolo.js). No modo jogo a barra mostra só tela cheia, zoom, pausa
+   e o botão de depuração; o mapa e a camada da rede são da depuração. */
+body.jogo #ferramentas>:not(.sempre):not(.zoom),body.jogo .mapa-fase,body.jogo .camada-rede{display:none}
+body:not(.jogo) .col-orgaos{display:none}
+.col-hud{position:fixed;top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.col-tubos{width:78px;height:96px;image-rendering:pixelated;filter:drop-shadow(0 1px 2px #0009)}
+.col-orgaos{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:60vw;pointer-events:auto}
+.col-orgaos button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:58px;min-height:44px;padding:5px 8px;border:1px solid #796b51;background:#25251fd8;touch-action:none;user-select:none;-webkit-user-select:none}
+.col-orgaos small{font-weight:500;opacity:.8}
+.col-orgaos .doses{display:flex;gap:3px}
+.col-orgaos .doses i{width:8px;height:8px;border-radius:50%;border:1px solid #c8c0a8}
+.col-orgaos .doses i.agua{background:#5aa6dc;border-color:#84bee8}
+.col-orgaos .doses i.ar{background:#e8eef0;border-color:#fff}
+.col-joy{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:2px solid #f0e9d780;border-radius:50%;pointer-events:none}
+.col-joy div{position:absolute;left:30px;top:30px;width:32px;height:32px;border-radius:50%;background:#f0e9d7a0}

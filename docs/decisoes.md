@@ -1395,6 +1395,122 @@ causa e direção verdadeiras; tempo, escala, intensidade e brilho do jogo.
 - **Pendências:** irrigação, misturar cargas, galha e fêmea do nematoide, ISR pelo grafo da raiz,
   som.
 
+## 2026-12-06 — J1: o colêmbolo jogável (branch `colembolo-j1`)
+
+Implementado como `docs/colembolo-j1.md` descreve, com a arte dos lotes 12 e 12b. Arquivos:
+`src/sim/colembolo.js` (o agente), `src/render/colembolo.js` (desenho), `src/ui/colembolo.js`
+(controles, câmera, painel), parâmetros em `COLEMBOLO` e `SUPERFICIE` (`params.js`), testes em
+`tests/colembolo.test.js`. Arte copiada para `assets/sprites/colembolo/` (textura reta, fúrcula
+dobrada e estendida, morto e os dois JSON) e `assets/sprites/interface/` (tubos pequenos do lote
+15b). Na fase, o colêmbolo entra sozinho (a nota do G4 "o colêmbolo fica fora" acabou).
+
+Corpo e animação (só desenho):
+- A textura reta é deformada pela corrente de 7 elos do `colembolo-elos.json`, no máximo 8° por
+  junta; o contorno de 1 px é refeito depois da deformação. Sem cerdas. A corrente acompanha o
+  relevo do apoio (chão, parede ou a superfície da água); no ar ela fica reta e gira inteira.
+- O eixo do corpo fica 8 células acima do apoio, para as pernas aparecerem. Encostado numa parede, o
+  desenho recua o corpo ao longo do eixo para a cabeça (ou a cauda) não entrar no sólido.
+- Pernas (3 pares, 3 + 3 células) e antenas (4 artículos, 2-3-3-4) em linhas de 1 px; as do lado de
+  lá mais escuras e atrás do corpo. Passada em tripé presa ao odômetro da simulação (o pé apoiado
+  não escorrega); o joelho sobe e vai para a frente nas pernas da frente e do meio e para trás na de
+  trás. Antenas: andando, sondam à frente; paradas, tocam o sólido mais perto num cone de uns 40° em
+  volta da direção de repouso delas (para cima e para a frente; o chão logo abaixo não conta, senão
+  pareciam pernas).
+- Fúrcula: dobrada sob o ventre; no salto estende de uma vez para baixo e para trás e volta ao eixo
+  em 6 tiques, e então dobra. Debaixo d'água, a borda prateada do plastrão em volta do contorno.
+  Morto: o sprite do lote 12, espelhado para o lado em que olhava.
+
+Movimento (agente, como a minhoca e os nematoides):
+- Casco de colisão: um disco de raio 4 em volta do centro (o corpo de 28 células é desenho). Nunca
+  termina um tique dentro de sólido: o voo anda em passos de no máximo uma célula (varredura), e o
+  que entra no casco (a minhoca, uma colônia do recife que cresce, um grão que cai) o empurra para a
+  posição livre mais perto, de preferência reto para cima. Sem saída, morre soterrado.
+- Superfícies (`SUPERFICIE`): **ásperas, sobe** — agregado, raiz, coprólito, recife (colônias),
+  palha e matéria orgânica, argila seca, compactado e a concreção de óxido; **lisas ou soltas, não
+  sobe** — areia, pedra, quartzo, calcário, superfosfato, gesso; **escorrega** — mucilagem, o corpo
+  da minhoca e a argila molhada (acima de `MUD_WATER`). O handoff listava agregado, raiz, coprólito,
+  recife e palha; os outros materiais foram classificados por mim, para o Marco conferir.
+- Andando contra uma parede áspera, ele agarra e sobe sozinho (também com W/S). No topo, dobra a
+  quina e passa a andar em cima; só pula (`MONTA`) se não houver onde pisar. Não anda no teto.
+  Degraus de até 3 células, subindo ou descendo, são passo. Pisadas na areia solta jogam um grão
+  para trás de vez em quando (1 em `PISADA`).
+- Salto: velocidade máxima `SALTO_V` (7,5 células por tique), alcance de umas 225 células a 45°
+  (cerca de 8 comprimentos de corpo). A força cresce com o tempo segurando, até 0,7 s (mínimo 18%).
+  O corpo gira no ar, no sentido do salto e com um acaso (`GIRO`). Pouso: no chão e em parede
+  áspera gruda e para; em parede lisa escorrega por ela; em mucilagem, lama e minhoca quica; no
+  teto bate e cai; na água, rápido quica, devagar boia.
+
+Água:
+- Boia na superfície; empurrado para baixo, a borda do plastrão aparece e ele sobe até boiar. Não
+  se afoga. No filme d'água (casco molhado) anda na metade da velocidade.
+- **A corrente** usa a velocidade do fluido do M2, mas no M2 só a água que cai ou desce na diagonal
+  guarda velocidade; a que se espalha pela superfície anda sem velocidade guardada. Por isso,
+  boiando ou com a enxurrada passando pelo casco, ele também desce o **declive da superfície da
+  água** em volta (nível medido 8 células de cada lado; `DECLIVE`). Conferido numa rampa com água
+  escorrendo: a enxurrada o leva rampa abaixo até a poça. Numa represa que esvazia, longe da saída,
+  ele só desce com o nível (a superfície do M2 fica plana enquanto a água sai pela pressão).
+
+Sobrevivência:
+- Hidratação e integridade de 0 a 10000. A hidratação cai quando a umidade das paredes em volta
+  (água do solo pela capacidade) está abaixo de `SECO`; no seco total, zera em uns 37 s; no chão de
+  superfície da semente 3, em uns 2 min; no agregado úmido, não cai. Bebe sozinho pelo colóforo
+  quando encosta em água sem soluto (uma célula a cada 3 tiques, conta como `absorvida`). Zerada, a
+  integridade cai (uns 30 s até morrer).
+- Integridade cai com ácido encostado, explosão forte (a energia que chega, com a mesma queda e o
+  mesmo bloqueio da explosão; abaixo de `EXPLO_DANO_MIN` só arremessa) e minhoca (empurra e esmaga).
+  Fogo no casco mata na hora. **A integridade não se recupera sozinha** (só renascendo): fica para o
+  Marco decidir.
+- Morto: o sprite fica 3 s e ele renasce no abrigo mais próximo (os abrigos da validação do
+  gerador), com hidratação e integridade cheias, plastrão cheio e colóforo vazio (a água que levava
+  cai onde morreu).
+
+Órgãos (estrutura do J2, duas cargas de teste):
+- Cada órgão tem carga (o que guarda) e conteúdo; o painel mostra as doses. Colóforo: até 3 doses de
+  120 células d'água; "aspirar" puxa a água sem soluto que encosta no casco, 6 células por tique. A
+  água dentro do colóforo entra no livro-caixa (`ledger.coloforo`), e o balanço continua fechando.
+- **Jato do colóforo: divergência do handoff.** O handoff pede "o lançador de água do M3"; a cápsula
+  do lançador cria a água (360 gotas pelo `adicionada`), e o J1 exige que o jato conserve a matéria.
+  Então o jato lança **a própria água do colóforo como gotas do M3** (mesma física das partículas,
+  impacto e respingo), uma dose em 6 tiques, a 10 células por tique: ela abre caminho na areia solta
+  (174 células deslocadas em 3 jatos na bancada) e conserva a água.
+- Plastrão: enche de ar sozinho fora da água (uma dose de ar a cada 2 s, até 3). O disparo é **o
+  projétil de ar comprimido do M3**, o mesmo do lançador (explosão de partículas, clarão, tremor,
+  arrebenta pela dureza): não é empurrão invisível. A explosão também arremessa e fere o próprio
+  colêmbolo se ele atirar perto demais.
+- Esvaziar: o colóforo solta a água em gotas (conserva); o plastrão solta o ar. Salto com descarga
+  (F ou o botão "Descarga", vale para o próximo salto): no ápice ele se sacode e solta uma dose do
+  colóforo em nuvem de gotas.
+- As partículas avisam o colêmbolo das explosões no mesmo tique (`particles.aoExplodir`).
+
+Controles, câmera e modo:
+- Teclado e mouse como no handoff, mais: setas valem como A/D/W/S; Shift+Q esvazia o plastrão; F
+  arma a descarga; Tab alterna jogo e depuração. O clique dos órgãos mira ao apertar (aparece o arco)
+  e dispara ao soltar.
+- Toque como no handoff: metade esquerda, joystick flutuante (zona morta de 14 px); metade direita,
+  estilingue: puxar para trás lança para a frente, a força vem do tamanho do puxão (máximo em 22% da
+  altura da tela) e um toque curto cancela. O órgão escolhido nos botões dispara no próximo
+  estilingue (também puxando para trás) e volta ao salto. Nenhuma mudança no esquema proposto.
+- Câmera: zona morta de 10% da largura e 12% da altura, olha 6% à frente para onde ele olha e 16% na
+  direção da mira, com suavização. Distância padrão a de sempre (692 células).
+- Modo jogo (padrão): a barra mostra só tela cheia, zoom, pausar/passo e "Depuração"; o mapa e a
+  camada da fase somem. Modo depuração (botão ou Tab; `?depurar=1` abre nele): pincéis, lançador,
+  chuva, mapa e câmera livre de volta.
+- Início: na superfície, ao lado da boca da primeira galeria anécica que não é a da minhoca viva (o
+  gerador passou a guardar onde cada galeria anécica abre, `boca`; a fase gerada não muda).
+- Painel: os tubos pequenos do lote 15b, **hidratação** (gota) e, para a **integridade**, o tubo
+  "energia" (o da cruz), que era o outro tubo pequeno: para o Marco confirmar. Botões dos órgãos com
+  as doses, "Aspirar" (segurar), "Esvaziar" e "Descarga".
+
+Medição e testes:
+- Custo do colêmbolo: de 23 a 54 µs por tique andando na fase (Node; varia com a máquina). Não
+  otimizado.
+- `tests/colembolo.test.js`: nunca dentro de sólido (inclusive salto e arremesso contra parede de
+  uma célula, e 1500 tiques de entradas ao acaso), parede áspera e lisa, giro e pouso, jato que
+  conserva a água, determinismo do salto, flutuação, tiro do plastrão, seca e bebida, renascer no
+  abrigo, início na fase.
+- **Vídeo:** o handoff pede um vídeo curto do Code; a entrada do G4 registra "sem vídeo: o Marco
+  prefere testar no navegador". Ficou sem vídeo, à espera do Marco dizer se quer.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

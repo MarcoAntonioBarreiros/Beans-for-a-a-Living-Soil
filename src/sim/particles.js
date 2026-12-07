@@ -40,6 +40,8 @@ export class Particles {
     // Explosões recentes, só para o desenho (clarão do M5): {x, y, energia, tique}. A simulação
     // nunca lê esta lista, e ela não entra no hash.
     this.flashes = [];
+    // Quem precisa saber das explosões no mesmo tique (o colêmbolo do J1): (x, y, energia, raio).
+    this.aoExplodir = null;
     this.w = w;
   }
   // Água guardada nas partículas (entra no livro-caixa do mundo).
@@ -431,6 +433,7 @@ export class Particles {
     this.reactions?.blast(w, x0, y0, radius, hot);
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
+    this.aoExplodir?.(x0, y0, energy, radius);
     const dust = this.shatter(w, x0, y0, energy, radius);
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);

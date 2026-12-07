@@ -1,0 +1,120 @@
+{
+  "escala": "interface (nao segue a escala do solo)",
+  "como_usar": "desenhar a moldura; encher as linhas da mascara de baixo para cima (linha do topo = cor clara, coluna da direita e fundo = cor escura, resto = cor media); desenhar o brilho por cima",
+  "tubos": {
+    "agua": {
+      "tamanho": [
+        11,
+        62
+      ],
+      "moldura": "tubo-agua-moldura.png",
+      "cheio": "tubo-agua-cheio.png",
+      "mascara": "tubo-grande-mascara.png",
+      "brilho": "tubo-grande-brilho.png",
+      "linhas_conteudo": [
+        14,
+        59
+      ],
+      "cores_escura_media_clara": [
+        "#1E6096",
+        "#3484C4",
+        "#84BEE8"
+      ]
+    },
+    "nitrogenio": {
+      "tamanho": [
+        11,
+        62
+      ],
+      "moldura": "tubo-nitrogenio-moldura.png",
+      "cheio": "tubo-nitrogenio-cheio.png",
+      "mascara": "tubo-grande-mascara.png",
+      "brilho": "tubo-grande-brilho.png",
+      "linhas_conteudo": [
+        14,
+        59
+      ],
+      "cores_escura_media_clara": [
+        "#6EA014",
+        "#9CD42C",
+        "#CEF080"
+      ]
+    },
+    "fosforo": {
+      "tamanho": [
+        11,
+        62
+      ],
+      "moldura": "tubo-fosforo-moldura.png",
+      "cheio": "tubo-fosforo-cheio.png",
+      "mascara": "tubo-grande-mascara.png",
+      "brilho": "tubo-grande-brilho.png",
+      "linhas_conteudo": [
+        14,
+        59
+      ],
+      "cores_escura_media_clara": [
+        "#D68C32",
+        "#F4B65C",
+        "#FCDEA0"
+      ]
+    },
+    "carbono": {
+      "tamanho": [
+        11,
+        62
+      ],
+      "moldura": "tubo-carbono-moldura.png",
+      "cheio": "tubo-carbono-cheio.png",
+      "mascara": "tubo-grande-mascara.png",
+      "brilho": "tubo-grande-brilho.png",
+      "linhas_conteudo": [
+        14,
+        59
+      ],
+      "cores_escura_media_clara": [
+        "#B0600E",
+        "#E08A1E",
+        "#F6BE64"
+      ]
+    },
+    "hidratacao": {
+      "tamanho": [
+        11,
+        32
+      ],
+      "moldura": "tubo-hidratacao-moldura.png",
+      "cheio": "tubo-hidratacao-cheio.png",
+      "mascara": "tubo-pequeno-mascara.png",
+      "brilho": "tubo-pequeno-brilho.png",
+      "linhas_conteudo": [
+        14,
+        29
+      ],
+      "cores_escura_media_clara": [
+        "#1E6096",
+        "#3484C4",
+        "#84BEE8"
+      ]
+    },
+    "energia": {
+      "tamanho": [
+        11,
+        32
+      ],
+      "moldura": "tubo-energia-moldura.png",
+      "cheio": "tubo-energia-cheio.png",
+      "mascara": "tubo-pequeno-mascara.png",
+      "brilho": "tubo-pequeno-brilho.png",
+      "linhas_conteudo": [
+        14,
+        29
+      ],
+      "cores_escura_media_clara": [
+        "#96805C",
+        "#D6C8A8",
+        "#F0E8D2"
+      ]
+    }
+  }
+}

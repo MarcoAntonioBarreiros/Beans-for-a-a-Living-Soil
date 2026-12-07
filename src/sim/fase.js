@@ -154,10 +154,11 @@ export class Gerador {
       const deriva = new Octave(seed, H + 300, 220, 1, 223 + k), tremor = new Octave(seed, H + 300, 40, 1, 220 + k);
       deriva.row(0); tremor.row(0);
       const pontos = [];
-      let x = x0;
+      let x = x0, boca = -1;
       for (let y = this.sup[x0] - r; y <= fim; y += 2) {
         const t = Math.max(0, y + 100);
         x = x0 + (((deriva.at(t) - 128) * F.ANEC_SERPENTE) >> 7) + (((tremor.at(t) - 128) * F.ANEC_TREMOR) >> 7);
+        if (boca < 0) boca = x;
         this.disco(x, y, r, REDE.ANECICA, F.ANEC_REVESTE);
         if ((y - this.sup[x0]) % 16 === 0) pontos.push(x, y, r);
       }
@@ -167,7 +168,8 @@ export class Gerador {
       pontos.push(x, fim, rc);
       // A que desce até o fundo é a da anécica viva: o G4 a alarga depois do recife (galeriaDaMinhoca).
       if (k === funda) this.funda = { k, x0, r };
-      this.galerias.push({ tipo: REDE.ANECICA, raio: r, pontos, ateOFundo: k === funda });
+      // boca: onde a galeria abre na superfície (o J1 põe o colêmbolo ao lado de uma).
+      this.galerias.push({ tipo: REDE.ANECICA, raio: r, pontos, ateOFundo: k === funda, boca: [boca, this.sup[x0]] });
     }
   }
   // G4: a galeria da anécica viva, alargada para o corpo em escala real (raio ANEC_R_MINHOCA) e
@@ -794,6 +796,10 @@ export function faseOptions(fase) {
     sol: fase.sol, solk: fase.solk, eps: new Uint8Array(fase.width * fase.height) };
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
   const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,
-    rede: fase.rede, raizesVivas: fase.raizesVivas };
+    rede: fase.rede, raizesVivas: fase.raizesVivas,
+    // J1: onde o colêmbolo começa (ao lado da boca de um bioporo: as galerias anécicas, que abrem na
+    // superfície) e onde renasce (os abrigos que a validação garante alcançáveis).
+    bocas: fase.galerias.filter(g => g.tipo === REDE.ANECICA).map(g => ({ x: g.boca[0], y: g.boca[1], r: g.raio, viva: g.ateOFundo })),
+    abrigos: fase.validacao?.abrigos ?? [] };
   return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife, g4 };
 }

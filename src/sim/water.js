@@ -56,7 +56,7 @@ export function paint(w,tool,x,y) {
 }
 
 export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adicionada
-  + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida;
+  + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida + (w.ledger.coloforo ?? 0);
 
 function freeWater(w,x,y,i,nx,ny) {
   if (!w.inside(nx,ny) || !w.wat[i]) return;

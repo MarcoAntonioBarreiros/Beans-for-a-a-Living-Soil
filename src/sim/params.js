@@ -601,3 +601,54 @@ export const NEMATOIDE = Object.freeze({
 export const ARGILA_EXP = Object.freeze({
   PERIODO: 6, AGUA_CHUVA: 40, ENTRA: 60, INCHA: 170, FECHA: 40, SECA: 300, ABRE: 30, SECO_ATE: 120,
 });
+
+// J1 — o colêmbolo jogável (colembolo.js; docs/colembolo-j1.md). É um agente, não células: o casco é
+// um disco de raio RAIO em volta do centro (9 células de diâmetro), que nunca fica em célula sólida.
+// Parado no chão, o centro fica RAIO + 1 células acima do chão; o desenho do corpo (28 × 9, arte do
+// lote 12b) tem o eixo 8 células acima do chão (3 acima do centro) e as pernas vão até o chão.
+// Andar: ANDA/256 de célula por tique (1,5 célula: ~1,6 corpo por segundo); sobe degrau de até
+// DEGRAU células; na parede sobe e desce a SOBE/256 por tique. Em filme d'água, mucilagem, lama e
+// sobre a água anda a LENTO/256 da velocidade. Cada PISADA passos sobre areia solta levanta um grão.
+// Salto (fúrcula): até SALTO_V/256 de célula por tique (≈ 8 corpos de alcance a 45°), gravidade G,
+// arrasto ARRASTO/256 e teto VMAX; a fúrcula fica estendida FURCULA tiques. O corpo gira no ar:
+// GIRO[0] (1/1024 de volta por tique) no sentido do salto, pela fração da força, mais um acaso de
+// até ±GIRO[1]. No pouso o colóforo gruda (para na hora); em superfície ruim (mucilagem, lama, o
+// corpo da minhoca) acima de QUICA_V ele quica com QUICA/256 da velocidade. Na água: acima de
+// AGUA_QUICA_V ele quica nela; abaixo, boia. Debaixo d'água sobe (plastrão) acelerando EMPUXO até
+// SOBE_AGUA; com mais de BOIA células d'água no casco, sobe uma célula. A corrente leva: a
+// velocidade do fluido × CORRENTE/256 e, boiando, o declive da superfície (a água que escorre no M2
+// não guarda velocidade): DECLIVE = [distância em células de cada lado onde mede o nível, 1/256 de
+// célula por tique para cada célula de desnível, máximo]. Topo da parede: ele dobra a quina andando; sem onde pisar, um
+// pulinho de MONTA (vx, vy).
+// Sobrevivência (0 a VIDA_MAX): a hidratação cai no ar seco (umidade das paredes em volta abaixo de
+// SECO/256 da capacidade; a perda por tique é (SECO − umidade) × SECA/256) e sobe ao beber (uma
+// célula d'água a cada BEBE tiques, HID_AGUA de hidratação por unidade de água). Sem hidratação, a
+// integridade cai SECA_DANO por tique. Ácido encostado: ACIDO_DANO por tique. Corpo da minhoca no
+// casco: empurrado (até EMPURRA células) e ESMAGA de dano por tique. Fogo (calor acima de
+// FOGO_MATA no casco) mata na hora. Explosão: alcança EXPLO_ALCANCE/256 do raio dela; a energia que
+// chega (com a mesma queda e o mesmo bloqueio da explosão) arremessa (EXPLO_EMPURRA por unidade de
+// energia, mais EXPLO_SOBE para cima) e, acima de EXPLO_DANO_MIN, tira EXPLO_DANO por unidade.
+// Morto, fica MORTO tiques e renasce no abrigo mais próximo.
+// Órgãos: colóforo guarda até DOSES doses de água de DOSE células cada (aspira ASPIRA células por
+// tique encostado em água); o jato sai em JATO tiques, a JATO_V/256 de célula por tique, com
+// espalhamento de até ±JATO_ESPALHA. O plastrão enche de ar fora da água, uma unidade por tique, até
+// AR_DOSES doses de AR_DOSE unidades; o tiro é o projétil de ar comprimido do M3 a AR_V. A descarga
+// no ápice do salto solta uma dose do colóforo em nuvem, a DESCARGA_V.
+export const COLEMBOLO = Object.freeze({
+  RAIO: 4, DEGRAU: 3, ANDA: 384, SOBE: 256, LENTO: 128, PISADA: 6,
+  SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
+  QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
+  MONTA: [256, -384],
+  VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
+  ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,
+  EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 9, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 120, EXPLO_DANO: 8,
+  MORTO: 90,
+  DOSE: 120, DOSES: 3, ASPIRA: 6, JATO: 6, JATO_V: 2560, JATO_ESPALHA: 180,
+  AR_DOSE: 60, AR_DOSES: 3, AR_V: 4096, DESCARGA_V: 640,
+});
+// Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás: ele
+// passa); 1 = áspera (anda e escala: agregado, raiz, coprólito, recife, palha e matéria orgânica,
+// argila seca, compactado, concreção); 2 = lisa ou solta (anda, não escala: areia, pedra, quartzo,
+// calcário, superfosfato, gesso); 3 = escorrega (mucilagem, o corpo da minhoca; a argila molhada,
+// acima de MUD_WATER, também, no código).
+export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2, 3, 1, 2, 1, 3);

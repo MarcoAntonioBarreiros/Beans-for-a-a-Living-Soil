@@ -75,7 +75,7 @@ export class World {
     this.cold = new Map();
     this.visited = new Set();
     // engolida (G4): água dentro das minhocas (comida com o solo) e a que saiu da fase com elas.
-    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0 };
+    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0, coloforo: 0 };
     this.lastGenerated = -1;
     this.dormantWater = 0;
     for (let y = 0; y < this.height; y += this.pageH) this.loadPage(y / this.pageH, y * this.width);
