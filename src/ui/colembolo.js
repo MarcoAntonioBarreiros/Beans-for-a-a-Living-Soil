@@ -27,7 +27,16 @@ import { ESPECIE } from '../sim/recife.js';
 // continua andando com o colêmbolo; "—" (ou fechar) devolve o joystick e o estilingue. O painel fica
 // na metade esquerda, no alto (embaixo dos botões dos órgãos, se eles descem até ali): não cobre
 // os órgãos nem a metade direita, que é do estilingue.
+//
+// Câmera para observar (E1, 07/12/2026): no jogo ela segue o colêmbolo, mas o jogador a arrasta para
+// olhar em volta: no toque, com dois dedos (o segundo dedo na mesma metade da tela que o primeiro, ou
+// dos dois lados do meio, juntos e quase ao mesmo tempo; só o dedo parceiro perde o papel, então o
+// joystick segue se os dois dedos estão à direita); no mouse, com o botão do meio. O desvio vai até o
+// colêmbolo chegar perto da borda da tela (OLHAR_MAX): ele não sai da região ativa, que acompanha a
+// tela e fora da qual o mundo para. "Centralizar" (ou C) e qualquer movimento dele (andar, ou ser
+// levado VOLTA_CELULAS) trazem a câmera de volta suavemente (VOLTA por quadro).
 const CARGA_MS = 700, MINIMO = 0.45, MORTA = 14, PUXAO = 0.22, SAIDA = 25 * Math.PI / 180;
+const PAR_MS = 150, PAR_PX = 160, OLHAR_MAX = [0.42, 0.38], VOLTA = 0.12, VOLTA_CELULAS = 2;
 const KIT_COLOFORO = [['Água', C_AGUA, 0], ['Rizóbio', C_VIDA, ESPECIE.RIZOBIO], ['Solubilizadora', C_VIDA, ESPECIE.SOLUBILIZADORA],
   ['Pseudomonas', C_VIDA, ESPECIE.PSEUDOMONAS], ['Bacillus', C_VIDA, ESPECIE.BACILLUS], ['Desnitrificante', C_VIDA, ESPECIE.DESNITRIFICANTE],
   ['Trichoderma', C_VIDA, ESPECIE.TRICHODERMA]];
@@ -67,10 +76,14 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   document.body.append(hud, joy);
 
   // Barra: o botão do modo; no jogo, só ficam tela cheia, zoom, pausa e ele.
-  const bModo = document.createElement('button'); bModo.type = 'button'; bModo.className = 'sempre';
-  bModo.title = 'Modo depuração: pincéis, lançador, chuva e mapa da fase (Tab)';
+  // Na depuração ele vira "Voltar ao jogo", fixo na ponta direita da barra e em destaque (solo.css).
+  const bModo = document.createElement('button'); bModo.type = 'button'; bModo.className = 'sempre modo';
   bModo.onclick = () => modo(!jogo);
-  bar.append(bModo);
+  const bCentro = document.createElement('button'); bCentro.type = 'button'; bCentro.className = 'sempre so-jogo';
+  bCentro.textContent = 'Centralizar'; bCentro.disabled = true;
+  bCentro.title = 'Traz a câmera de volta ao colêmbolo (C). Para olhar em volta: arrastar com dois dedos, ou com o botão do meio do mouse';
+  bCentro.onclick = () => centralizar();
+  bar.append(bCentro, bModo);
   for (const b of bar.querySelectorAll(':scope > button')) if (/^(Pausar|Retomar|Passo)$/.test(b.textContent)) b.classList.add('sempre');
 
   // ---------- Kit de teste e pincéis (só no modo jogo) ----------
@@ -163,8 +176,10 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     jogo = j;
     document.body.classList.toggle('jogo', jogo);
     bModo.textContent = jogo ? 'Depuração' : 'Voltar ao jogo';
+    bModo.title = jogo ? 'Modo depuração: pincéis, lançador, chuva e mapa da fase (Tab)' : 'Volta ao modo jogo: a câmera volta ao colêmbolo (Tab)';
     bModo.setAttribute('aria-pressed', String(!jogo));
     soltar();
+    olhar.dx = olhar.dy = 0; olhar.volta = false;
     if (aberto) abrir(aberto);
     if (jogo) {
       canvas.onpointerdown = baixo; canvas.onpointermove = move; canvas.onpointerup = cima;
@@ -193,6 +208,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     if (e.code === 'KeyQ') enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO });
     if (e.code === 'KeyF') descarga = !descarga;
     if (e.code === 'KeyG') enviar('MINA', {});
+    if (e.code === 'KeyC' && jogo) centralizar();
   });
   addEventListener('keyup', e => {
     teclas.delete(e.code);
@@ -204,14 +220,51 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     return { x: view.x + (e.clientX - r.left) * canvas.width / r.width / view.scale, y: view.y + (e.clientY - r.top) * canvas.height / r.height / view.scale };
   };
   const toque = { joy: null, estilingue: null };
+  // Câmera para observar: os dedos na tela (id → posição, início, metade) e o arrasto em curso
+  // ({ ids, x, y, dx, dy }: os ponteiros, o centro deles e o desvio da câmera quando começou).
+  const dedos = new Map();
+  let arrasto = null;
+  const centro = ids => { let x = 0, y = 0; for (const id of ids) { const d = dedos.get(id); x += d.x; y += d.y; } return [x / ids.length, y / ids.length]; };
+  function arrastar(ids) { const [x, y] = centro(ids); arrasto = { ids, x, y, dx: olhar.dx, dy: olhar.dy }; olhar.volta = false; }
+  function arrastando() {
+    // Como quem puxa o solo com a mão: o dedo vai para a direita, a vista vai para a esquerda.
+    const r = canvas.getBoundingClientRect(), [x, y] = centro(arrasto.ids);
+    olhar.dx = arrasto.dx - (x - arrasto.x) * canvas.width / r.width / view.scale;
+    olhar.dy = arrasto.dy - (y - arrasto.y) * canvas.height / r.height / view.scale;
+  }
+  function fimArrasto(id) {
+    if (!arrasto?.ids.includes(id)) return false;
+    arrasto = null; olhar.ancora = [col.cx, col.cy];
+    return true;
+  }
+  // Tira o papel de um dedo (joystick ou estilingue) sem efeito: ele passa a arrastar a câmera.
+  function largar(id) {
+    if (toque.joy?.id === id) { toque.joy = null; joy.hidden = true; }
+    if (toque.estilingue?.id === id) { toque.estilingue = null; mira = null; view.aim = null; }
+  }
   // A captura falha se o ponteiro já sumiu (o gesto segue sem ela).
   const capturar = e => { try { canvas.setPointerCapture(e.pointerId); } catch { /* sem captura */ } };
+  // O botão do meio não abre a rolagem automática do navegador sobre a tela.
+  canvas.addEventListener('mousedown', e => { if (jogo && e.button === 1) e.preventDefault(); });
+  canvas.addEventListener('auxclick', e => { if (jogo && e.button === 1) e.preventDefault(); });
   function baixo(e) {
     mouse = { clientX: e.clientX, clientY: e.clientY };
     // Pincel escolhido no painel: o toque (ou o clique) pinta, pelo mesmo caminho da depuração.
     if (pincel) { if (pintando === null) { pintando = e.pointerId; debug.down?.(e); } return; }
     const r = canvas.getBoundingClientRect();
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      const metade = e.clientX - r.left < r.width / 2 ? 0 : 1, agora = performance.now();
+      // Dois dedos: o novo e o parceiro (o mais recente na mesma metade; ou, do outro lado do meio, um
+      // que pousou junto e quase ao mesmo tempo). Com um arrasto em curso, o terceiro dedo não faz nada.
+      let par = null;
+      if (!arrasto) for (const [id, d] of dedos) {
+        const junto = agora - d.t < PAR_MS && Math.hypot(e.clientX - d.x, e.clientY - d.y) < PAR_PX;
+        if ((d.metade === metade || junto) && (par === null || d.t > dedos.get(par).t)) par = id;
+      }
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY, t: agora, metade });
+      capturar(e);
+      if (arrasto) return;
+      if (par !== null) { largar(par); arrastar([par, e.pointerId]); return; }
       if (e.clientX - r.left < r.width / 2) {
         if (toque.joy) return;
         toque.joy = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
@@ -224,6 +277,14 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
       capturar(e);
       return;
     }
+    // Botão do meio: arrasta a câmera.
+    if (e.button === 1) {
+      e.preventDefault();
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), metade: -1 });
+      capturar(e);
+      if (!arrasto) arrastar([e.pointerId]);
+      return;
+    }
     if (mira) return;
     capturar(e);
     mira = { tipo: e.button === 2 ? COLOFORO : PLASTRAO, inicio: performance.now(), ponteiro: e.pointerId, mouse: true };
@@ -231,6 +292,11 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   function move(e) {
     mouse = { clientX: e.clientX, clientY: e.clientY };
     if (pintando === e.pointerId) { debug.move?.(e); return; }
+    const dedo = dedos.get(e.pointerId);
+    if (dedo) {
+      dedo.x = e.clientX; dedo.y = e.clientY;
+      if (arrasto?.ids.includes(e.pointerId)) { arrastando(); return; }
+    }
     if (toque.joy?.id === e.pointerId) {
       const dx = e.clientX - toque.joy.x, dy = e.clientY - toque.joy.y, d = Math.hypot(dx, dy), m = 48;
       toque.joy.dx = dx; toque.joy.dy = dy;
@@ -241,6 +307,8 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   }
   function cima(e) {
     if (pintando === e.pointerId) { pintando = null; debug.up?.(e); return; }
+    dedos.delete(e.pointerId);
+    if (fimArrasto(e.pointerId)) return;
     if (toque.joy?.id === e.pointerId) { toque.joy = null; joy.hidden = true; return; }
     if (toque.estilingue?.id === e.pointerId) {
       const [px, py] = mira?.puxao ?? [0, 0];
@@ -253,11 +321,13 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   }
   function cancela(e) {
     if (pintando === e.pointerId) { pintando = null; debug.cancel?.(e); }
+    dedos.delete(e.pointerId);
+    if (fimArrasto(e.pointerId)) return;
     if (toque.joy?.id === e.pointerId) { toque.joy = null; joy.hidden = true; }
     if (toque.estilingue?.id === e.pointerId) { toque.estilingue = null; mira = null; view.aim = null; }
     if (mira?.ponteiro === e.pointerId && mira.mouse) { mira = null; view.aim = null; }
   }
-  function soltar() { mira = null; view.aim = null; toque.joy = toque.estilingue = null; joy.hidden = true; }
+  function soltar() { mira = null; view.aim = null; toque.joy = toque.estilingue = null; joy.hidden = true; arrasto = null; dedos.clear(); }
 
   // Direção e força da mira (velocidade em 1/256 de célula por tique).
   function vetor() {
@@ -319,7 +389,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   }
 
   // Estado das entradas contínuas (andar, parede, aspirar): manda só quando muda.
-  let ultima = '';
+  let ultima = '', andando = false;
   function entradas() {
     let mx = (teclas.has('KeyD') || teclas.has('ArrowRight') ? 1 : 0) - (teclas.has('KeyA') || teclas.has('ArrowLeft') ? 1 : 0);
     let my = (teclas.has('KeyS') || teclas.has('ArrowDown') ? 1 : 0) - (teclas.has('KeyW') || teclas.has('ArrowUp') ? 1 : 0);
@@ -329,6 +399,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
       if (Math.abs(dy) > MORTA && Math.abs(dy) >= Math.abs(dx) * 0.5) my = Math.sign(dy);
     }
     const aspira = teclas.has('KeyE') || aspirarToque, esfrega = teclas.has('KeyR') || esfregarToque;
+    andando = mx !== 0 || my !== 0;
     const chave = `${mx},${my},${aspira},${esfrega}`;
     if (chave !== ultima) { ultima = chave; enviar('ENTRADA', { mx, my, aspira, esfrega }); }
   }
@@ -352,6 +423,34 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     view.follow = false; view.center = null;
     view.x = Math.round(seguir.x - W / 2); view.y = Math.round(seguir.y - H / 2);
     view.position();
+    olharEmVolta(W, H);
+    if (bCentro.disabled !== !(olhar.dx || olhar.dy)) bCentro.disabled = !(olhar.dx || olhar.dy);
+  }
+  // Câmera para observar: o desvio (em células) que o jogador deu à vista, por cima do seguir.
+  const olhar = { dx: 0, dy: 0, volta: false, ancora: null };
+  function centralizar() { if (olhar.dx || olhar.dy) olhar.volta = true; }
+  function olharEmVolta(W, H) {
+    if (!olhar.dx && !olhar.dy) return;
+    // Volta suave: pelo botão (ou C), ou quando ele anda ou é levado para longe de onde estava.
+    if (!arrasto) {
+      const a = olhar.ancora;
+      if (andando || !a || Math.max(Math.abs(col.cx - a[0]), Math.abs(col.cy - a[1])) >= VOLTA_CELULAS) olhar.volta = true;
+      if (olhar.volta) {
+        olhar.dx *= 1 - VOLTA; olhar.dy *= 1 - VOLTA;
+        if (Math.hypot(olhar.dx, olhar.dy) < 0.5) { olhar.dx = olhar.dy = 0; olhar.volta = false; return; }
+      }
+    }
+    // Até ele chegar perto da borda da tela (e nunca além da fase). O que passa do limite sai do
+    // desvio e do começo do arrasto: puxar de volta responde na hora.
+    const lim = (v, m) => Math.max(-m, Math.min(m, v));
+    let dx = lim(olhar.dx, W * OLHAR_MAX[0]), dy = lim(olhar.dy, H * OLHAR_MAX[1]);
+    const x0 = view.x, y0 = view.y;
+    view.x = x0 + Math.round(dx); view.y = y0 + Math.round(dy);
+    view.position();
+    if (view.x - x0 !== Math.round(dx)) dx = view.x - x0;
+    if (view.y - y0 !== Math.round(dy)) dy = view.y - y0;
+    if (arrasto) { arrasto.dx += dx - olhar.dx; arrasto.dy += dy - olhar.dy; }
+    olhar.dx = dx; olhar.dy = dy;
   }
 
   // ---------- Painel ----------

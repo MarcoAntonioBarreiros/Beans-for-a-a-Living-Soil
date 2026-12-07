@@ -2270,6 +2270,109 @@ grudar)".
   3. câmera para observar no modo jogo;
   4. botão "Voltar ao jogo" visível no modo depuração.
 
+## 2026-12-07 — E1: poeirinha, teto e partículas, câmera para observar e "Voltar ao jogo"
+
+Os quatro pedidos do Marco depois de aprovar o E1 (seção anterior), trazidos pela sessão principal.
+Nenhum mexe na orientação do corpo nem no comportamento, que ficam para sexta.
+
+### 1. Grudar como poeirinha (Marco)
+- **Um pixel por célula.** Cada célula de colônia grudada é 1 pixel no desenho, na cor da colônia, com
+  leve variação de tom (até 14%, fixa para cada célula), sem halo nem brilho. Substitui os pontinhos de
+  2 × 2 no dorso.
+- **No corpo todo.** São 188 lugares: os 128 pixels do miolo do corpo (sem o contorno escuro de fora),
+  6 em cada uma das 6 pernas e 12 em cada uma das 2 antenas. Cada célula tem o seu lugar, sorteado
+  pelo número dela, e fica nele enquanto estiver grudada (não pula de um quadro para o outro).
+- **Presa ao corpo.** No corpo, o pixel é pintado na textura antes da deformação: acompanha a curva, o
+  giro e o espelhamento. Nas pernas e antenas, fica num ponto fixo da linha delas. Quando o corpo
+  murcha, a poeirinha achata com ele. As cores claras ficam um pouco mais escuras, como antes, para
+  aparecerem no corpo branco.
+- **Limite: 40 células** (`PONTOS`, que era 10) **(confirmar)**. Andando sobre colônia, gruda em média
+  uma célula a cada 3 andadas; apoiado, cai uma com chance n/120 por célula andada. Esse vaivém se
+  equilibra perto de 40, então o limite quase não corta. Com 40 em 188 lugares, cerca de 1 pixel em 5
+  é colônia, e o corpo ainda se lê como colêmbolo.
+- **Física igual.** Uma célula, um pixel; nada se cria (célula de colônia + detrito + pontinhos, testado a
+  cada tique). A dispersão é a aprovada: caem com os passos e pegam onde caem.
+- **Biofilme: continua a regra atual. Este ponto segue em aberto.** Só gruda célula de colônia
+  (material VIDA: as do recife e as do arsenal). O biofilme bacteriano da raiz e do solo não gruda,
+  porque é uma camada (`bio` e EPS), não célula.
+
+### 2. Teto e partículas soltas (pendências do andar, itens 1 e 2)
+- **Teto (Marco: a regra do J1 cai).** Da parede, ao chegar a um teto áspero, ele passa a andar nele de
+  cabeça para baixo, de qualquer comprimento. Antes, só no beiral de até 10 passos (`BEIRAL`, que
+  saiu); agora o beiral é um teto como os outros. Teto liso ou escorregadio barra: ele fica na parede.
+  Degraus de até 3 (`DEGRAU`), para cima e para baixo. Teto que some ou molha: ele cai.
+- **Controles no teto (confirmar).**
+  - Ao chegar, enquanto segura o que segurava na parede, ele segue para longe dela (o caminho de quem
+    sobe); S volta para a parede.
+  - Depois: A/D (ou o joystick) anda para aquele lado; W segue para onde está virado; S vai para a
+    parede de onde veio.
+  - Parede à frente: ele para no canto e, com S, desce por ela. Onde o teto acaba, dobra a ponta e
+    sobe pela face de fora, se ela for áspera (como o beiral do J2).
+- **O salto não agarra o teto (confirmar).** Saltando contra um teto, ele bate e cai, como antes; só
+  chega ao teto subindo pela parede.
+- **Partícula solta menor que o corpo (Marco).**
+  - Partícula é uma peça de células sólidas sem âncora, ligadas entre si (grão, pedrinha, detrito,
+    torrão solto), de até 48 células (`PARTICULA`, confirmar), que só encosta em sólido por baixo.
+  - Não são partícula: a peça que encosta em outro sólido de lado ou em cima (é parte da parede e barra
+    como antes); raiz, corpo de minhoca, mucilagem e colônia; e o solo pintado da fase, que tem
+    âncora. Só é partícula o que caiu ou se soltou.
+  - Andando no chão, o casco que esbarra nela não a sobe (não é degrau) nem para. Ela sai da grade
+    como partícula da física, a mesma das explosões e dos jatos, com um empurrão para a frente e para
+    cima (`PARTICULA_V`: 1,25 e 0,875 célula por tique, confirmar). A física a leva: anda, quica, cai e
+    volta a ser célula onde pousa. Uma pedrinha de várias células sai em grãos.
+  - Vale para o passo no chão; na parede e no teto não mudou nada (confirmar).
+  - Nada se cria: as células da partícula se conservam a cada tique (testado).
+
+### 3. Câmera para observar (Marco)
+- **Arrastar.** No jogo, a câmera segue o colêmbolo como antes, e o jogador a arrasta para olhar em
+  volta. Arrastar é como puxar o solo com a mão.
+  - **Computador:** com o botão do meio do mouse, como ele propôs (não houve impedimento). Antes, o
+    botão do meio mirava o plastrão, como o esquerdo; agora só o esquerdo mira.
+  - **Celular:** com dois dedos. O segundo dedo forma par com o primeiro se pousa na mesma metade da
+    tela. Também forma par do outro lado do meio, se pousa a menos de 160 px do primeiro e até 150 ms
+    depois dele (confirmar).
+  - Só o dedo do par perde o papel: com o polegar no joystick e dois dedos à direita, ele continua
+    andando enquanto a câmera desvia. Tirar um dedo encerra o arrasto; o que ficou não vira joystick
+    nem estilingue até sair da tela.
+- **Limite (confirmar).** O desvio vai até o colêmbolo ficar perto da borda da tela (42% da largura e
+  38% da altura a partir do centro), e nunca além da fase.
+  - Motivo: a região simulada acompanha a tela, e o mundo fora dela para. Com o colêmbolo sempre na
+    tela, ele nunca fica parado sem querer.
+  - Para ver mais longe, use o zoom (−).
+- **Volta suave.** A câmera recua 12% do desvio por quadro (menos de 1 s). Ela volta:
+  - pelo botão "Centralizar", na barra, ou pela tecla C. O botão fica apagado quando a câmera já
+    está nele;
+  - com qualquer movimento do colêmbolo: o jogador mandá-lo andar (teclas ou joystick), ou ele ser
+    levado 2 células de onde estava quando o jogador soltou a câmera (salto, queda, correnteza)
+    (confirmar).
+- Só desenho: nada entra na simulação.
+
+### 4. "Voltar ao jogo" à vista na depuração (Marco)
+- Na depuração, a barra tem todos os pincéis e fica cerca de 3 vezes mais larga que a tela. O botão
+  "Voltar ao jogo" ficava no fim dela, fora de vista.
+- Agora ele fica preso à ponta direita da barra, em amarelo, com a barra rolada ou não, no celular e no
+  computador. A tecla Tab continua alternando os modos.
+
+### Mudanças em coisas já aprovadas
+- **Grudar (B2):** os pontinhos de 2 × 2 no dorso viraram a poeirinha de 1 pixel no corpo todo, e o
+  limite foi de 10 para 40 (pedido dele).
+- **Teto (J1 e J2):** a regra do J1 e a exceção do beiral curto caíram (pedido dele).
+- **Mouse:** o botão do meio passou a arrastar a câmera em vez de mirar o plastrão.
+
+### Testes
+Em `tests/colembolo.test.js`:
+- **Beiral e teto áspero de qualquer comprimento:** num teto de coprólito de 40 células ele anda de
+  cabeça para baixo; o teto liso de 10 continua barrando.
+- **Teto da galeria:** ele sobe a parede, anda o teto inteiro de cabeça para baixo, vira, para no canto
+  e desce pela outra parede.
+- **Partícula solta:** com um grão de quartzo de 15 células e um de areia de 4 no caminho, ele passa
+  sem subir neles; nada se cria, a cada tique.
+
+Sem teste automático, conferidos à mão:
+- a poeirinha, em fotos da bancada "comer", com ele parado, andando e murcho;
+- a câmera, em vídeo quadro a quadro na fase;
+- o botão, em fotos na tela do notebook e do celular deitado.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

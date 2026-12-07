@@ -35,6 +35,77 @@ export async function carregarColembolo(pixels) {
     pivoDob: pecas.pecas.furcula.estados.dobrada.pivo, pivoEst: pecas.pecas.furcula.estados.estendida.pivo,
     articulos: pecas.antenas.comprimentos_px, segmentos: pecas.pernas.segmentos_px,
   };
+  T.lugares = lugaresPoeira();
+}
+
+// E1, B2 — poeirinha (decisão do Marco, 07/12/2026): cada célula de colônia grudada é 1 pixel na cor
+// dela (com leve variação de tom), num lugar do corpo todo: as células do miolo da textura (dorso,
+// laterais, cabeça, ventre) e os pixels das pernas e das antenas. O lugar sai do id do pontinho
+// (ocupado, o seguinte da lista) e fica preso a ele: no corpo, a célula da textura segue a
+// deformação, o giro, o espelho e o murchar; nas pernas e antenas, o n-ésimo pixel da linha. Sem halo:
+// é pintado como o corpo.
+function lugaresPoeira() {
+  const L = [], d = T.reto.data, W = T.reto.width;
+  const vazio = (X, Y) => X < 0 || Y < 0 || X >= T.L || Y >= T.H || !d[(Y * W + X) * 4 + 3];
+  for (let y = 0; y < T.H; y++) for (let x = 0; x < T.L; x++) {
+    const k = (y * W + x) * 4;
+    if (!d[k + 3]) continue;
+    const escuro = d[k] < 60 && d[k + 1] < 60 && d[k + 2] < 60;
+    if (escuro && (vazio(x - 1, y) || vazio(x + 1, y) || vazio(x, y - 1) || vazio(x, y + 1))) continue;
+    L.push([0, x, y]);
+  }
+  // Pernas: 6 (as 3 de lá e as 3 de cá, na ordem de calcularMembros); antenas: 2. O pixel 0 é o quadril
+  // ou a base (dentro do corpo).
+  const perna = Math.round(T.segmentos[0] + T.segmentos[1]), antena = Math.round(T.articulos.reduce((a, b) => a + b, 0));
+  for (let k = 0; k < 6; k++) for (let t = 1; t <= perna; t++) L.push([1, k, t]);
+  for (let j = 0; j < 2; j++) for (let t = 1; t <= antena; t++) L.push([1, 6 + j, t]);
+  return L;
+}
+let ocupado = new Uint8Array(0);
+const poeiraCorpo = [], poeiraMembros = [];
+// Reparte os pontinhos pelos lugares (na ordem em que grudaram) e prepara a cor de cada um.
+function repartirPoeira(col) {
+  poeiraCorpo.length = 0; poeiraMembros.length = 0;
+  const pontos = col.pontos ?? [], L = T.lugares, N = L.length;
+  if (!pontos.length) return;
+  if (ocupado.length < N) ocupado = new Uint8Array(N);
+  ocupado.fill(0, 0, N);
+  for (const p of pontos) {
+    const h = Math.imul(p.id + 1, 2654435761) >>> 0;
+    let s = h % N;
+    for (let n = 0; n < N && ocupado[s]; n++) s = (s + 1) % N;
+    if (ocupado[s]) break;
+    ocupado[s] = 1;
+    // A cor da colônia; as claras um pouco mais escuras, para aparecer no corpo branco; e um tom de
+    // variação (de 86% a 114%).
+    const c = p.cor, claro = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 190, v = (claro ? 0.74 : 1) * (0.86 + ((h >>> 16) % 29) / 100);
+    const cor = [Math.min(255, Math.round(c[0] * v)), Math.min(255, Math.round(c[1] * v)), Math.min(255, Math.round(c[2] * v))];
+    const [tipo, a, b] = L[s];
+    (tipo === 0 ? poeiraCorpo : poeiraMembros).push({ a, b, cor });
+  }
+}
+// A linha final da linha y da textura depois de achatar (a que saiu passa para a de baixo).
+function linhaFinal(x, y) {
+  const S = x < CABECA_X ? tiradasTronco : tiradasCabeca;
+  while (S.includes(y) && y < T.H - 1) y++;
+  let n = 0;
+  for (const r of S) if (r > y) n++;
+  return y + n;
+}
+function pintarPoeiraCorpo() {
+  for (const { a: x, b: y, cor } of poeiraCorpo) {
+    const q = pix(x, linhaFinal(x, y));
+    if (miolo[q]) mistura(q, cor, 1);
+  }
+}
+// Os pixels de poeira das pernas e antenas `quais` (índices de calcularMembros), já desenhadas
+// (`px[m]`: os pixels da linha m).
+function pintarPoeiraMembros(px, quais, pintar) {
+  for (const { a: m, b: t, cor } of poeiraMembros) {
+    if (!quais(m) || !px[m]?.length) continue;
+    const l = px[m], p = l[Math.min(t, l.length - 1)];
+    pintar(p[0], p[1], cor);
+  }
 }
 
 // Composição na textura reta: fúrcula (dobrada ou estendida, girada em volta do pivô) e o corpo por
@@ -90,7 +161,7 @@ function compor(furcula) {
 //   cabeça as ACHATA_CABECA, até 2; o ventre e as pernas ficam no lugar e o dorso desce) e a
 //   cutícula enruga em listras transversais, mais juntas e mais fortes a cada nível (RUGAS);
 // - integridade: uma marca escura na cutícula a cada 1/MARCAS.length perdido; pisca vermelho no dano;
-// - pontinhos de colônia grudados (2 × 2, na cor dela) no dorso (linhas 1 e 2, acima do intestino).
+// - a poeirinha de colônia grudada: 1 pixel por célula, pelo corpo todo (ver lugaresPoeira).
 const TRIPA_Y = [3, 4], TRIPA_X0 = 2, TRIPA_X1 = 18, ESCURO = [58, 44, 34], FOSCO = 0.6, MURCHA = [0.6, 0.35, 0.15];
 // Murchar: linhas que saem, na ordem (tronco: a de baixo do dorso, uma do intestino, o dorso; cabeça:
 // as do meio). Rugas por nível de seca: a cada `passo` colunas do tronco, uma listra escura (força
@@ -151,14 +222,11 @@ function medidas(col, tick) {
     MARCAS[m].forEach(([x, y], k) => { if (corpo(x, y)) mistura(pix(x, y), k < 2 ? [70, 50, 42] : [120, 94, 80], 0.92); });
   }
   if (col.ferido > 0 && (tick >> 1) & 1) for (let y = 0; y < T.H; y++) for (let x = 0; x < T.L; x++) if (corpo(x, y)) mistura(pix(x, y), PISCA, 0.55);
-  // Pontinhos de colônia grudados.
-  for (const p of col.pontos ?? []) {
-    const hh = Math.imul(p.id + 1, 2654435761) >>> 0, x0 = 3 + hh % 21, y0 = 1;
-    const c = p.cor, claro = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 190, cor = claro ? [c[0] * 0.74, c[1] * 0.74, c[2] * 0.74] : c;
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (corpo(x0 + dx, y0 + dy)) mistura(pix(x0 + dx, y0 + dy), cor, 1);
-  }
   // Seca: o corpo achata (por último, levando junto tudo o que foi pintado nele).
   achatar(seco);
+  // A poeirinha grudada no corpo (1 pixel por célula de colônia), por cima, já no lugar achatado.
+  repartirPoeira(col);
+  pintarPoeiraCorpo();
 }
 // Tira a linha `r` da coluna x da textura composta: o que está acima desce uma linha (o contorno é
 // refeito por fora depois da deformação). As linhas saem de cima para baixo, para os índices valerem.
@@ -171,9 +239,10 @@ function tirarLinha(x, r) {
   const t = pix(x, 0);
   comp[4 * t + 3] = 0; miolo[t] = 0;
 }
+let tiradasTronco = [], tiradasCabeca = [];
 function achatar(seco) {
   const tronco = ACHATA_TRONCO.slice(0, seco).sort((a, b) => a - b), cabeca = ACHATA_CABECA.slice(0, Math.min(seco, 2)).sort((a, b) => a - b);
-  desceCabeca = cabeca.length;
+  desceCabeca = cabeca.length; tiradasTronco = tronco; tiradasCabeca = cabeca;
   if (!seco) return;
   for (let x = 0; x < T.L; x++) for (const r of x < CABECA_X ? tronco : cabeca) tirarLinha(x, r);
 }
@@ -329,8 +398,9 @@ export function pintarColembolo(view, col, w, tick) {
     cam[k] = 1; camCor[3 * k] = comp[4 * q]; camCor[3 * k + 1] = comp[4 * q + 1]; camCor[3 * k + 2] = comp[4 * q + 2];
   }
   // Pernas e antenas do lado de lá (mais escuras), atrás do corpo.
-  const membros = calcularMembros(col, w);
-  for (const m of membros) if (m.longe) linhas(m.pts, LONGE, pintar, col, w);
+  const membros = calcularMembros(col, w), px = [];
+  membros.forEach((m, k) => { if (m.longe) px[k] = linhas(m.pts, LONGE, pintar, col, w); });
+  pintarPoeiraMembros(px, k => membros[k].longe, pintar);
   // Corpo e contorno de 1 px por fora do miolo; debaixo d'água, a borda prateada do plastrão.
   const cor = [0, 0, 0];
   const dentro = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && cam[y * bw + x] === 1;
@@ -346,7 +416,8 @@ export function pintarColembolo(view, col, w, tick) {
       if (borda(x - 1, y) || borda(x + 1, y) || borda(x, y - 1) || borda(x, y + 1)) pintar(x0 + x, y0 + y, PRATA);
     }
   }
-  for (const m of membros) if (!m.longe) linhas(m.pts, PERNA, pintar, col, w);
+  membros.forEach((m, k) => { if (!m.longe) px[k] = linhas(m.pts, PERNA, pintar, col, w); });
+  pintarPoeiraMembros(px, k => !membros[k].longe, pintar);
 }
 
 // Pernas (tripé alternado preso ao odômetro: o pé apoiado não escorrega no chão) e antenas.
@@ -427,15 +498,19 @@ function toque(col, w, bx, by, fx, fy) {
   }
   return melhor;
 }
-// Polilinha de 1 px; não entra em célula sólida (a antena e o pé encostam e param).
+// Polilinha de 1 px; não entra em célula sólida (a antena e o pé encostam e param). Devolve os pixels
+// pintados, em ordem (onde fica a poeirinha).
 function linhas(pts, cor, pintar, col, w) {
+  const feitos = [];
   for (let i = 0; i + 3 < pts.length; i += 2) {
     let xa = Math.floor(pts[i]), ya = Math.floor(pts[i + 1]);
     const xb = Math.floor(pts[i + 2]), yb = Math.floor(pts[i + 3]);
     const dx = Math.abs(xb - xa), dy = -Math.abs(yb - ya), sx = xa < xb ? 1 : -1, sy = ya < yb ? 1 : -1;
     let err = dx + dy;
     for (;;) {
-      if (col.bloq(w, xa, ya)) return;
+      if (col.bloq(w, xa, ya)) return feitos;
+      const u = feitos[feitos.length - 1];
+      if (!u || u[0] !== xa || u[1] !== ya) feitos.push([xa, ya]);
       pintar(xa, ya, cor);
       if (xa === xb && ya === yb) break;
       const e2 = 2 * err;
@@ -443,6 +518,7 @@ function linhas(pts, cor, pintar, col, w) {
       if (e2 <= dx) { err += dx; ya += sy; }
     }
   }
+  return feitos;
 }
 // Morto: o sprite fixo (C ventral), apoiado no chão, espelhado conforme o lado para que olhava.
 function morto(col, w, pintar) {

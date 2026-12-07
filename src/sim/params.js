@@ -822,8 +822,11 @@ export const ARGILA_EXP = Object.freeze({
 // velocidade do fluido × CORRENTE/256 e, boiando, o declive da superfície (a água que escorre no M2
 // não guarda velocidade): DECLIVE = [distância em células de cada lado onde mede o nível, 1/256 de
 // célula por tique para cada célula de desnível, máximo]. Topo da parede: ele dobra a quina andando; sem onde pisar, um
-// pulinho de MONTA (vx, vy). Beiral: embaixo de um beiral áspero cuja ponta fica a até BEIRAL
-// passos (andando de cabeça para baixo, degraus de até DEGRAU), ele contorna; teto mais comprido barra.
+// pulinho de MONTA (vx, vy). Teto (E1, Marco, 07/12/2026): áspero, de qualquer comprimento, ele anda
+// nele de cabeça para baixo (degraus de até DEGRAU) e contorna a ponta; liso barra (antes só o beiral
+// curto, até 10 passos). Partícula solta (células sem âncora ligadas, até PARTICULA, apoiada só por
+// baixo) não barra nem vira degrau: o casco a empurra, lançando-a como partícula da física a
+// PARTICULA_V (para a frente, para cima) (confirmar os números).
 // Sobrevivência (0 a VIDA_MAX): a hidratação cai no ar seco (umidade das paredes em volta abaixo de
 // SECO/256 da capacidade; a perda por tique é (SECO − umidade) × SECA/256) e sobe ao beber (uma
 // célula d'água a cada BEBE tiques, HID_AGUA de hidratação por unidade de água). Sem hidratação, a
@@ -842,7 +845,7 @@ export const COLEMBOLO = Object.freeze({
   RAIO: 4, DEGRAU: 3, ANDA: 384, SOBE: 256, LENTO: 128, PISADA: 6,
   SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
   QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
-  MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, BEIRAL: 10,
+  MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, PARTICULA: 48, PARTICULA_V: [320, -224],
   VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,
   EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 9, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 120, EXPLO_DANO: 8,
@@ -873,13 +876,14 @@ export const COLEMBOLO = Object.freeze({
   // vai primeiro para o colóforo (J2); ele só a come com o colóforo cheio ou com outra carga.
   // Integridade abaixo de FERIDO_LENTO: anda a FERIDO_V/256. Perdeu DANO_PISCA ou mais de uma vez:
   // pisca PISCA tiques (desenho). Grudar: a cada célula andada com colônia no casco, chance 1/GRUDA de
-  // levar uma célula dela no corpo (até PONTOS); a cada célula andada apoiado, chance n/SOLTA (n: os
-  // que tem) de cair o mais antigo, que pega onde cai (o micélio que pega começa colônia nova de até
+  // levar uma célula dela no corpo (até PONTOS; cada uma é 1 pixel de poeirinha no desenho: PONTOS 40,
+  // proposta de 07/12/2026, "(confirmar)"; antes 10); a cada célula andada apoiado, chance n/SOLTA (n:
+  // os que tem) de cair o mais antigo, que pega onde cai (o micélio que pega começa colônia nova de até
   // SEMEIA_MICELIO células; o Fusarium, como em CARGAS.FUSARIO_NOVA). Os que sobram saem nas fezes.
   ENERGIA_INICIO: 7000, GASTO: 2, SALTO_GASTO: 40, TIRO_GASTO: 25, FOME_LENTO: 128, FOME_DANO: 3,
   BOCA_R: 2, MORDE: 5, COME: 120, COME_FUSARIUM: 30, COME_ARSENAL: 80, COME_FEZES: 20,
   FERIDO_LENTO: 3000, FERIDO_V: 160, DANO_PISCA: 40, PISCA: 14,
-  GRUDA: 3, PONTOS: 10, SOLTA: 120, SEMEIA_MICELIO: 60,
+  GRUDA: 3, PONTOS: 40, SOLTA: 120, SEMEIA_MICELIO: 60,
 });
 
 // E1 (Parte B) — o ácaro predador Gaeolaelaps (acaro.js; corpo do lote 17). Anda pelos poros e não

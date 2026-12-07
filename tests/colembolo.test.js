@@ -117,7 +117,7 @@ test('J1 — a vegetação não é chão, mas não trava a subida: parede com co
   }
 });
 
-test('J2 — beiral curto e áspero: contorna de cabeça para baixo e sobe; teto comprido ou liso barra', () => {
+test('J2/E1 — beiral e teto áspero de qualquer comprimento: anda de cabeça para baixo e contorna a ponta; teto liso barra', () => {
   // Beiral na face esquerda da parede (x 170), de y 50 a 55, avançando `comp` células para fora.
   const comBeiral = (comp, m) => { const w = bancada(); fill(w, 170 - comp, 50, 169, 55, m); return w; };
   // Anda até a parede (D) e, agarrado, passa a apertar `e`. Devolve o que aconteceu.
@@ -145,10 +145,15 @@ test('J2 — beiral curto e áspero: contorna de cabeça para baixo e sobe; teto
   }
   // Apertando para a parede (D), segue: em cima do beiral, anda até a parede e sobe até o topo.
   assert.ok(subir(comBeiral(10, M.COPROLITO), { mx: 1, my: 0 }).noTopo >= 0, 'lado: não chegou ao topo da parede');
-  // Teto comprido (20 células) ou liso (pedra): não anda de cabeça para baixo; fica na parede.
-  for (const [nome, w] of [['comprido', comBeiral(20, M.COPROLITO)], ['liso', comBeiral(10, M.PEDRA)]]) {
-    const r = subir(w, { mx: 0, my: -1 }, 300);
-    assert.ok(!r.teto && r.emCimaDoBeiral < 0 && r.c.modo === PAREDE, `${nome}: entrou embaixo do teto (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+  // E1 (Marco, 07/12/2026): teto comprido (40 células) e áspero também: anda nele e contorna a ponta.
+  {
+    const r = subir(comBeiral(40, M.COPROLITO), { mx: 0, my: -1 });
+    assert.ok(r.teto && r.emCimaDoBeiral >= 0, `comprido: não passou por baixo do teto (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+  }
+  // Teto liso (pedra): não anda de cabeça para baixo; fica na parede.
+  {
+    const r = subir(comBeiral(10, M.PEDRA), { mx: 0, my: -1 }, 300);
+    assert.ok(!r.teto && r.emCimaDoBeiral < 0 && r.c.modo === PAREDE, `liso: entrou embaixo do teto (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
   }
   // Embaixo do beiral, S volta para a parede e desce até o chão.
   {
@@ -162,6 +167,70 @@ test('J2 — beiral curto e áspero: contorna de cabeça para baixo e sobe; teto
     for (t = 0; t < 300 && !(c.modo === CHAO && c.cy > 85); t++) sim.step();
     assert.ok(c.modo === CHAO && c.cy > 85, `não voltou ao chão (${c.cx}, ${c.cy}, modo ${c.modo})`);
   }
+});
+
+test('E1 — teto da galeria: sobe a parede, anda de cabeça para baixo o teto inteiro, vira, para no canto e desce pela outra parede', () => {
+  // Galeria fechada: paredes ásperas em x 60–70 e 150–160, teto áspero em y 40–50 (79 células).
+  const w = tanque();
+  fill(w, 1, 96, 222, 126, M.AGREGADO);
+  fill(w, 60, 40, 70, 95, M.AGREGADO); fill(w, 150, 40, 160, 95, M.AGREGADO); fill(w, 71, 40, 149, 50, M.AGREGADO);
+  // Ancorado, como o solo pintado da fase (senão o teto comprido desaba na bancada de teste).
+  for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.AGREGADO) w.anchor[i] = 1;
+  const sim = iniciar(w, 100, 91), c = sim.colembolo;
+  const ate = (cond, max, nome) => {
+    for (let t = 0; t < max; t++) { if (cond()) return; sim.step(); assert.ok(!dentro(sim), `t${w.tick}: dentro de sólido`); }
+    assert.ok(cond(), `${nome} (${c.cx}, ${c.cy}, modo ${c.modo})`);
+  };
+  acao(sim, 'ENTRADA', { mx: -1, my: 0 });
+  ate(() => c.modo === TETO, 400, 'não chegou ao teto pela parede da esquerda');
+  // Ainda apertando o que apertava na parede: segue pelo teto, para longe dela.
+  ate(() => c.cx >= 110, 200, 'não andou pelo teto');
+  assert.equal(c.modo, TETO);
+  // Soltou e apertou A de novo: anda para a esquerda, de cabeça para baixo.
+  acao(sim, 'ENTRADA', { mx: 0, my: 0 }); sim.step();
+  acao(sim, 'ENTRADA', { mx: -1, my: 0 });
+  const x0 = c.cx;
+  for (let t = 0; t < 30; t++) sim.step();
+  assert.ok(c.modo === TETO && c.cx < x0 - 10, `não virou no teto (${x0} → ${c.cx}, modo ${c.modo})`);
+  // D até o canto da direita: para lá, agarrado.
+  acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+  ate(() => c.cx >= 140, 300, 'não chegou ao canto da direita');
+  for (let t = 0; t < 40; t++) sim.step();
+  assert.ok(c.modo === TETO && c.cx >= 140, `não ficou no canto (${c.cx}, modo ${c.modo})`);
+  // S: desce pela parede da direita até o chão.
+  acao(sim, 'ENTRADA', { mx: 0, my: 1 });
+  ate(() => c.modo === CHAO, 300, 'não desceu pela parede');
+  assert.ok(c.cx >= 140 && c.cy > 85, `desceu fora do lugar (${c.cx}, ${c.cy})`);
+});
+
+test('E1 — partícula solta menor que o corpo não barra nem vira degrau: ele a empurra e ela cai; nada se cria', () => {
+  // Chão firme (ancorado) e, no caminho, uma pedrinha solta de quartzo (3 × 5, mais alta que o
+  // degrau) e um montinho de areia solta (2 × 2).
+  const w = tanque();
+  fill(w, 1, 96, 222, 126, M.AGREGADO);
+  for (let y = 96; y <= 126; y++) for (let x = 1; x <= 222; x++) w.anchor[w.index(x, y)] = 1;
+  fill(w, 120, 91, 122, 95, M.QUARTZO); fill(w, 140, 94, 141, 95, M.AREIA);
+  const conta = () => {
+    let n = 0;
+    for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.QUARTZO || w.mat[i] === M.AREIA) n++;
+    for (let k = 0; k < w.parts.n; k++) if (w.parts.mat[k] === M.QUARTZO || w.parts.mat[k] === M.AREIA) n++;
+    return n;
+  };
+  const sim = iniciar(w, 100, 91), c = sim.colembolo, n0 = conta();
+  acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+  let subiu = false;
+  for (let t = 0; t < 300 && c.cx < 170; t++) {
+    sim.step();
+    assert.ok(!dentro(sim), `t${w.tick}: dentro de sólido`);
+    assert.equal(conta(), n0, `t${w.tick}: grãos ${conta()} ≠ ${n0}`);
+    if (c.cy < 90 || c.modo === PAREDE) subiu = true;
+  }
+  assert.ok(c.cx >= 170, `a partícula barrou (parou em ${c.cx}, ${c.cy}, modo ${c.modo})`);
+  assert.ok(!subiu, 'subiu na partícula (degrau ou parede)');
+  // Nenhum grão ficou no ar: os empurrados caíram (voltaram à grade, no chão).
+  for (let t = 0; t < 120; t++) sim.step();
+  assert.equal(w.parts.n, 0, 'grão ainda voando');
+  assert.equal(conta(), n0);
 });
 
 test('J1 — o jato de água conserva a matéria (o que sai do colóforo entra na grade)', () => {

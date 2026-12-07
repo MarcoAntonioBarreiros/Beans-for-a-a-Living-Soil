@@ -16,7 +16,8 @@ import { atras } from './fezes.js';
 //
 // Modos: CHAO (andando no chão), PAREDE (agarrado a uma parede áspera; lado = de que lado ela está),
 // AR (no salto ou caindo; o corpo gira), AGUA (boiando ou, submerso, subindo pelo plastrão), MORTO e
-// TETO (de cabeça para baixo embaixo de um beiral curto e áspero; lado = o da parede de onde veio).
+// TETO (de cabeça para baixo num teto áspero, de qualquer comprimento; lado = o da parede de onde veio,
+// ou da última em que encostou).
 // Órgãos: colóforo (água, ou uma carga biológica: a colônia que ele aspirou) e plastrão (ar
 // comprimido, ou o gás de um bolsão: metano, fosfina ou CO₂), cada um com conteúdo e doses. A
 // fúrcula é a mola do salto.
@@ -77,8 +78,11 @@ export const dona = e => DONA[e];
 // O que estava no intestino antes da primeira refeição (hifas e detrito) e quantas porções de cor ele guarda.
 export const COMIDA_INICIO = Object.freeze([118, 88, 62]);
 const BOLOS = 10;
-// Passo embaixo do beiral (sobTeto): segue o teto, chega à ponta ou volta à parede.
+// Passo no teto (sobTeto): segue o teto, chega à ponta (o teto acaba) ou à parede (à frente).
 const SEGUE = 0, PONTA = 1, NA_PAREDE = 2;
+// Partícula que ele empurra: as células sólidas soltas (sem âncora) dela, menos as que não são grão.
+const NAO_GRAO = new Uint8Array(32);
+NAO_GRAO[M.RAIZ] = NAO_GRAO[M.CORPO] = NAO_GRAO[M.MUCILAGEM] = NAO_GRAO[M.VIDA] = 1;
 const VIZ4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 const sign = v => (v > 0) - (v < 0);
 const isqrt = n => Math.floor(Math.sqrt(n));
@@ -101,7 +105,7 @@ export class Colembolo {
     this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
     this.ang = 0; this.giro = 0; this.espelho = false;
     this.passo = 0; this.deriva = 0; this.odo = 0;
-    this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null;
+    this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null; this.chegouTeto = null;
     this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
     this.morto = 0; this.causa = '';
     this.coloforo = { carga: VAZIO, agua: 0, especie: 0, sol: 0, celulas: 0 };
@@ -313,7 +317,7 @@ export class Colembolo {
     this.irResultado = { tique: w.tick, x: tx, y: ty, ok: !!p, px: p?.[0] ?? this.cx, py: p?.[1] ?? this.cy };
     if (!p) return false;
     if (this.modo === MORTO) this.reviver(w);
-    this.jato = null; this.esfrego = null; this.descarga = false; this.contorno = null;
+    this.jato = null; this.esfrego = null; this.descarga = false; this.contorno = null; this.chegouTeto = null;
     this.fila.length = 0; this.explosoes.length = 0; this.deriva = 0;
     this.colocar(w, p[0], p[1]);
     if (tx !== p[0]) this.face = tx > p[0] ? 1 : -1;
@@ -475,6 +479,8 @@ export class Colembolo {
   // áspera, agarra.
   passoChao(w, d) {
     const cx = this.cx, cy = this.cy, nx = cx + d;
+    // Grão, pedrinha ou detrito solto menor que o corpo na frente: empurra (não barra nem vira degrau).
+    if (this.ocupa(w, nx, cy)) this.empurrar(w, nx, cy, d);
     if (!this.ocupa(w, nx, cy)) {
       const a = this.apoio(w, nx, cy);
       if (a) { this.ir(nx, cy); this.modo = a === 1 ? CHAO : AGUA; this.pisar(w, d); return true; }
@@ -494,6 +500,60 @@ export class Colembolo {
     }
     if (this.classe(w, cx, cy, d, 0) === 1) { this.modo = PAREDE; this.lado = d; this.vert = -1; }
     return false;
+  }
+  // E1 (Marco, 07/12/2026): partícula solta menor que o corpo (grão, pedrinha, detrito) não barra o
+  // caminho nem serve de degrau. É a peça de células sólidas sem âncora ligadas entre si, de até
+  // PARTICULA células, que só encosta em sólido por baixo (a que encosta do lado ou em cima é parte da
+  // parede). O casco que esbarra nela dá um empurrão: ela sai da grade como partícula da física
+  // (particles.js, a mesma das explosões), com PARTICULA_V para a frente e para cima, e a física a
+  // leva: anda, quica no que encontra e cai. Nada se cria: as células voltam à grade onde pousam.
+  // Verdadeiro se tirou alguma da frente.
+  empurrar(w, nx, ny, d) {
+    if (!w.parts) return false;
+    const pecas = [], vista = new Set();
+    for (let k = 0; k < DISCO.length; k += 2) {
+      const x = nx + DISCO[k], y = ny + DISCO[k + 1];
+      if (!this.bloq(w, x, y)) continue;
+      if (vista.has(w.index(x, y))) continue;
+      const p = this.particula(w, x, y, vista);
+      if (!p) return false;
+      pecas.push(p);
+    }
+    let tirou = false;
+    for (const p of pecas) for (const i of p) {
+      const x = i % w.width, y = w.top + (i - x) / w.width;
+      if (w.parts.lift(w, x, y, d * K.PARTICULA_V[0], K.PARTICULA_V[1]) >= 0) tirou = true;
+    }
+    return tirou;
+  }
+  // A peça solta que contém (x0, y0), se for uma partícula (ver empurrar): os índices; senão null.
+  particula(w, x0, y0, vista) {
+    const solta = (x, y) => {
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) return -1;
+      const i = w.index(x, y), m = w.mat[i];
+      return SUPERFICIE[m] && !w.anchor[i] && !NAO_GRAO[m] && !this.caindo(w, i) ? i : -1;
+    };
+    const i0 = solta(x0, y0);
+    if (i0 < 0) return null;
+    const fila = [i0], dela = new Set(fila);
+    for (let n = 0; n < fila.length; n++) {
+      const i = fila[n], x = i % w.width, y = w.top + (i - x) / w.width;
+      for (const [dx, dy] of VIZ4) {
+        const j = solta(x + dx, y + dy);
+        if (j < 0 || dela.has(j)) continue;
+        if (fila.length >= K.PARTICULA) return null;
+        dela.add(j); fila.push(j);
+      }
+    }
+    for (const i of fila) {
+      const x = i % w.width, y = w.top + (i - x) / w.width;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) {
+        if (dela.has(i + dx + dy * w.width) && x + dx >= 0 && x + dx < w.width) continue;
+        if (this.bloq(w, x + dx, y + dy)) return null;
+      }
+    }
+    for (const i of fila) vista.add(i);
+    return fila;
   }
   // Pisada em areia solta: de vez em quando um grão é empurrado para trás.
   pisar(w, d) {
@@ -571,65 +631,70 @@ export class Colembolo {
       if (this.ocupa(w, cx - L * k, cy)) break;
       if (!this.ocupa(w, cx - L * k, ny)) return this.ir(cx - L * k, ny);
     }
-    // Teto: não anda de cabeça para baixo, a não ser embaixo de um beiral curto e áspero, que ele
-    // contorna (a ponta a até BEIRAL passos).
-    if (this.beiralCurto(w, cx, cy, L)) { this.modo = TETO; this.face = -L; this.passo = 0; }
+    // Teto áspero (E1, Marco, 07/12/2026): passa a andar nele de cabeça para baixo, de qualquer
+    // comprimento, indo para longe da parede (a regra do J1, que só deixava contornar o beiral curto,
+    // caiu). Teto liso barra: fica na parede.
+    if (this.classe(w, cx, cy, 0, -1) === 1) {
+      this.modo = TETO; this.face = -L; this.passo = 0;
+      this.chegouTeto = { mx: this.entrada.mx, my: this.entrada.my };
+    }
     return false;
   }
 
-  // ---------- Embaixo do beiral ----------
-  // Agarrado embaixo do beiral, de cabeça para baixo (como os colêmbolos embaixo das folhas). Subindo
-  // (W, ou qualquer lado), anda para a ponta; lá dobra a quina e sobe pela face de fora. S volta para
-  // a parede. Parado, fica agarrado. O teto que some ou deixa de ser áspero (molhou): cai.
+  // ---------- No teto ----------
+  // Agarrado no teto áspero, de cabeça para baixo (garras e colóforo, como os colêmbolos embaixo das
+  // folhas e no teto das galerias). Ao chegar da parede, enquanto aperta o mesmo que apertava nela,
+  // segue para longe dela (W ou qualquer lado), e S volta para ela. Depois, A/D (ou o joystick) anda
+  // para aquele lado; W segue para onde está virado; S anda para a parede de onde veio (ou a última em
+  // que encostou) e desce por ela. Parede à frente: para no canto (com S, desce por ela). Onde o teto
+  // acaba (ponta), dobra a quina e sobe pela face de fora, se for áspera. Não pisa em teto liso. Parado,
+  // fica agarrado. O teto que some ou deixa de ser áspero (molhou): cai.
   // Contorno: depois da ponta, enquanto ele não mudar o que aperta, o lado da ponta sobe a face de
-  // fora (não solta a parede) e, em cima do beiral, não o leva de volta à ponta.
+  // fora (não solta a parede) e, em cima, não o leva de volta à ponta.
   pendurar(w) {
     const cx = this.cx, cy = this.cy, L = this.lado;
     if (!this.ocupa(w, cx, cy - 1) || this.classe(w, cx, cy, 0, -1) !== 1) { this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
-    const d = my > 0 ? L : my < 0 || mx ? -L : 0;
+    const ch = this.chegouTeto;
+    if (ch && (mx !== ch.mx || my !== ch.my)) this.chegouTeto = null;
+    const d = this.chegouTeto ? (my > 0 ? L : my < 0 || mx ? -L : 0) : mx || (my < 0 ? this.face : my > 0 ? L : 0);
     if (!d) { this.passo = 0; return; }
     this.face = d;
     this.passo += (K.SOBE * this.lento(w)) >> 8;
     while (this.passo >= ONE) {
       this.passo -= ONE;
-      const p = this.sobTeto(w, this.cx, this.cy, d, L);
+      const p = this.sobTeto(w, this.cx, this.cy, d);
       if (!p) { this.passo = 0; break; }
-      if (p[2] === NA_PAREDE) { this.modo = PAREDE; this.vert = 1; this.face = -L; break; }
+      if (p[2] === NA_PAREDE) {
+        // A parede à frente passa a ser a de referência; com S, desce por ela.
+        this.lado = d; this.passo = 0;
+        if (my > 0) { this.modo = PAREDE; this.vert = 1; this.face = -d; this.chegouTeto = null; }
+        break;
+      }
       this.ir(p[0], p[1]);
-      if (p[2] === PONTA) { this.modo = PAREDE; this.vert = -1; this.contorno = { mx, my, L }; break; }
+      if (p[2] === PONTA) { this.lado = -d; this.modo = PAREDE; this.vert = -1; this.contorno = { mx, my, L: -d }; this.chegouTeto = null; break; }
     }
   }
-  // Um passo embaixo do teto, de (x, y) no sentido d (L: o lado da parede de onde ele veio). Devolve
-  // [x, y, SEGUE] (o teto continua, degraus de até DEGRAU para cima ou para baixo), [x, y, PONTA] (no
-  // sentido de fora o teto acabou: a posição já é na face de fora, uma célula acima) ou
-  // [x, y, NA_PAREDE] (no sentido da parede, chegou a ela); null se não passa.
-  sobTeto(w, x, y, d, L) {
+  // Teto áspero logo acima do casco em (x, y).
+  tetoAspero(w, x, y) { return this.classe(w, x, y, 0, -1) === 1; }
+  // Um passo no teto, de (x, y) no sentido d. Devolve [x, y, SEGUE] (o teto continua, degraus de até
+  // DEGRAU para cima ou para baixo, áspero), [x, y, PONTA] (o teto acabou à frente: a posição já é na
+  // face de fora, uma célula acima, áspera) ou [x, y, NA_PAREDE] (parede à frente); null se não passa
+  // (teto liso à frente, ou a ponta com a face de fora lisa).
+  sobTeto(w, x, y, d) {
     const nx = x + d;
     if (this.ocupa(w, nx, y)) {
       // O teto desce à frente: passa por baixo; senão é parede.
       for (let k = 1; k <= K.DEGRAU; k++) {
         if (this.ocupa(w, x, y + k)) break;
-        if (!this.ocupa(w, nx, y + k)) return [nx, y + k, SEGUE];
+        if (!this.ocupa(w, nx, y + k)) return this.tetoAspero(w, nx, y + k) ? [nx, y + k, SEGUE] : null;
       }
-      return d === L ? [x, y, NA_PAREDE] : null;
+      return [x, y, NA_PAREDE];
     }
-    if (this.ocupa(w, nx, y - 1)) return [nx, y, SEGUE];
+    if (this.ocupa(w, nx, y - 1)) return this.tetoAspero(w, nx, y) ? [nx, y, SEGUE] : null;
     // O teto sobe à frente (degrau) ou acabou.
-    for (let k = 1; k <= K.DEGRAU; k++) if (this.ocupa(w, nx, y - k - 1)) return [nx, y - k, SEGUE];
-    return d === -L && this.ocupa(w, x, y - 1) ? [nx, y - 1, PONTA] : null;
-  }
-  // O teto acima de (x, y) é um beiral curto e áspero que dá para contornar: ponta a até BEIRAL passos
-  // para fora da parede (lado L), áspero em todo o caminho e na face de fora.
-  beiralCurto(w, x, y, L) {
-    for (let n = 0; n < K.BEIRAL; n++) {
-      if (this.classe(w, x, y, 0, -1) !== 1) return false;
-      const p = this.sobTeto(w, x, y, -L, L);
-      if (!p) return false;
-      if (p[2] === PONTA) return this.classe(w, p[0], p[1], L, 0) === 1;
-      x = p[0]; y = p[1];
-    }
-    return false;
+    for (let k = 1; k <= K.DEGRAU; k++) if (this.ocupa(w, nx, y - k - 1)) return this.tetoAspero(w, nx, y - k) ? [nx, y - k, SEGUE] : null;
+    return this.ocupa(w, x, y - 1) && this.classe(w, nx, y - 1, -d, 0) === 1 ? [nx, y - 1, PONTA] : null;
   }
 
   // ---------- No ar ----------
