@@ -456,6 +456,62 @@ export const INSUMOS = Object.freeze({
   ARSENAL_CROSTA_R: [7, 8], ARSENAL_ESP: 3, SOLUB_OXIDO: 14, DESNIT_UMIDO: 200, RIZOBIO_FAIXA: 22,
 });
 
+// J2, Parte B: as cargas biológicas depositadas pelo colêmbolo (cargas.js) e as respostas do mundo.
+// Tempos em tiques (30 por segundo).
+export const CARGAS = Object.freeze({
+  // Colônia depositada: age por VIDA tiques, uma vez a cada PERIODO; depois fica parada (inerte, como
+  // as do recife). Em cada ação, até AMOSTRA células dela agem. Ao pousar sem apoio, desce até
+  // ASSENTA células pelo ar até encostar (e afunda na água).
+  VIDA: 2700, PERIODO: 12, AMOSTRA: 24, ASSENTA: 8,
+  // Solubilizadora: põe ACIDO_PASSO de ácido em cada água encostada (até ACIDO_MAX). Pseudomonas: o
+  // mesmo com a pioverdina. Sem água, nada. A pioverdina se espalha na água: com Fe dissolvido a até
+  // PIOVERDINA_R células da célula da colônia (pela água), ela captura PIOVERDINA_PASSO de Fe ali.
+  ACIDO_PASSO: 24, ACIDO_MAX: 200, PIOVERDINA_PASSO: 24, PIOVERDINA_MAX: 200, PIOVERDINA_R: 6,
+  // Bacillus. COLA_R: raio em que a areia solta (e o agregado solto) vira agregado preso com EPS
+  // (COLA_EPS). ESPUMA: tiques da espuma de surfactina depois de assentar; ESPUMA_R: raio dela;
+  // ESPUMA_BOLHAS: bolhas por ação; INFILTRA: água que passa, por ação, de cada célula d'água na
+  // espuma para o solo encostado (o surfactante molha o solo seco).
+  COLA_R: 2, COLA_EPS: 220, ESPUMA: 300, ESPUMA_R: 7, ESPUMA_BOLHAS: 3, INFILTRA: 60,
+  // Inibição do Fusarium: Bacillus e Trichoderma depositados, e pioverdina, a até INIBE_R.
+  INIBE_R: 8,
+  // Trichoderma: cresce sobre o Fusarium (e o micélio branco) encostado; procura Fusarium a até
+  // BUSCA_R e cresce na direção dele, até TRICHO_MAX células por colônia.
+  TRICHO_MAX: 160, BUSCA_R: 14,
+  // Desnitrificante: só encharcada (ENCHARCA vizinhas molhadas de 4: água, ou umidade ≥
+  // INSUMOS.DESNIT_UMIDO/256 da capacidade); uma célula de N₂O no ar a cada N2O_CELULAS células
+  // encharcadas por ação, no ar a até N2O_BUSCA células.
+  ENCHARCA: 2, N2O_CELULAS: 6, N2O_BUSCA: 8,
+  // Rizóbio → nódulo. ZONA: as últimas ZONA células do eixo do ramo (a zona jovem, dos pelos
+  // radiculares). NODULO_T: tiques sem ácido até o primórdio, o jovem e o maduro. ESPACO: distância
+  // mínima entre nódulos. Ácido forte (≥ ACIDO_FORTE) a até ACIDO_R: o nódulo para (inativo); depois
+  // de ACIDO_MATA ações com ácido, morre.
+  ZONA: 70, NODULO_T: [240, 900, 1800], ESPACO: 40, ACIDO_FORTE: 60, ACIDO_R: 10, ACIDO_MATA: 40,
+  // Gota-mina: a dose fica parada e começa a agir depois de MINA tiques.
+  MINA: 240,
+  // Ácido que desbota as colônias do recife (a solubilizadora resiste): chance 1 em DESBOTA por tique
+  // de contato, com ácido ≥ DESBOTA_MIN; gasta DESBOTA_GASTO do ácido.
+  DESBOTA: 6, DESBOTA_MIN: 20, DESBOTA_GASTO: 10,
+  // Fogo: a chama queima a colônia encostada (chance 1 em FOGO_VIDA) e os esporos sobem (ESPOROS_N
+  // grãos de pó, para cima a ESPOROS_SOBE).
+  FOGO_VIDA: 5, ESPOROS_N: 6, ESPOROS_SOBE: 260,
+  // Fusarium: Fe dissolvido a até FE_R dá FE_EXTRA tentativas a mais; solo encharcado (UMIDO/256 da
+  // capacidade) ou compactado encostado, mais UMIDO_EXTRA. Respingo: gota de chuva forte (chuva ≥
+  // RESPINGO_CHUVA) que bate no Fusarium arranca um pedaço com chance 1 em RESPINGO.
+  // Pedaço de Fusarium que cai longe vira colônia nova, que cresce até FUSARIO_NOVA células.
+  FE_R: 10, FE_EXTRA: 2, UMIDO: 180, UMIDO_EXTRA: 1, RESPINGO_CHUVA: 8, RESPINGO: 3, FUSARIO_NOVA: 120,
+  // Podridão do Fusarium pela ferida: avança PODRE_N células da raiz a cada PODRE_PASSO tiques; com
+  // PODRE_FRACAO/100 do ramo podre, o ramo morre (e vira canal, pela regra da raiz viva).
+  PODRE_N: 6, PODRE_PASSO: 6, PODRE_FRACAO: 45, PODRE_COR: [92, 46, 70],
+  // Minhoca: ácido (≥ 1) encostado na cabeça (a até MINHOCA_ACIDO células da borda); recua RECUA
+  // células (menos que MINHOCA.ABERTO: o túnel atrás ainda está aberto) e solta MUCO células de
+  // mucilagem; atingida de novo depois de DE_NOVO tiques, morre (vira matéria orgânica). Explosão a
+  // até EXPLO_R da cabeça: só recua.
+  MINHOCA_ACIDO: 4, RECUA: 34, MUCO: 24, DE_NOVO: 60, EXPLO_R: 90,
+  // Nematoide: ácido ≥ NEMA_ACIDO mata; chama ≥ NEMA_FOGO mata; explosão arremessa (alcance
+  // NEMA_EXPLO × raio / 256, empurrão NEMA_EMPURRA por unidade de energia, gravidade NEMA_G).
+  NEMA_ACIDO: 80, NEMA_FOGO: 40, NEMA_EXPLO: 384, NEMA_EMPURRA: 10, NEMA_G: 48, NEMA_VMAX: 2560,
+});
+
 // Recife do solo (G3, recife.js; seção 4 de docs/gerador-fase.md): crescimentos de superfície que o
 // gerador de fase semeia nas paredes, tetos e chãos, cada um desenhado célula a célula como material
 // (VIDA; os minerais como GESSO, OXIDO e COPROLITO). Tamanhos em células.
@@ -722,6 +778,15 @@ export const COLEMBOLO = Object.freeze({
   MORTO: 90,
   DOSE: 120, DOSES: 3, ASPIRA: 6, JATO: 6, JATO_V: 2560, JATO_ESPALHA: 180,
   AR_DOSE: 60, AR_DOSES: 3, AR_V: 4096, DESCARGA_V: 640,
+  // J2 (Parte B). Colóforo com carga biológica: DOSE_CEL células de colônia por dose (as mesmas
+  // DOSES doses); aspira ASPIRA_VIDA células por tique da colônia a até ASPIRA_R células do casco.
+  // Jato de microcolônias: VIDA_V. Esfregar: uma célula a cada ESFREGA tiques, na superfície
+  // encostada (a raiz primeiro).
+  DOSE_CEL: 8, ASPIRA_VIDA: 1, ASPIRA_R: 5, VIDA_V: 1792, ESFREGA: 8,
+  // Plastrão com gás: GAS_DOSE células de gás por dose, GAS_DOSES doses; aspira ASPIRA_GAS células por
+  // tique (do bolsão encostado, ou do ar com pelo menos GAS_AR_MIN de densidade). Tiro da bolha:
+  // GAS_V; a fosfina estoura na boca em FOSFINA_FAISCAS faíscas por célula de gás.
+  GAS_DOSE: 6, GAS_DOSES: 3, ASPIRA_GAS: 2, GAS_AR_MIN: 2048, GAS_V: 2304, FOSFINA_FAISCAS: 3,
 });
 // Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás e as
 // colônias do recife, que são vegetação e munição: ele passa por elas); 1 = áspera (anda e escala:

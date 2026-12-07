@@ -1,6 +1,10 @@
-import { M, P, CAP, HARD, SOL, COLEMBOLO as K, SUPERFICIE } from './params.js';
+import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
+import { release } from './materials.js';
+import { recolorir, corEspecie, NOME_ESPECIE } from './recife.js';
+import { especieCarga, substrato } from './cargas.js';
+import { FOGO } from './fogo.js';
 
 // J1 — o colêmbolo jogável (docs/colembolo-j1.md; base em docs/cargas-e-reacoes.md, seções 2, 4 e
 // 5.5). É um agente, como a minhoca e os nematoides: não ocupa células. O casco é um disco de raio
@@ -12,14 +16,26 @@ import { KIND, CARGA } from './particles.js';
 // Modos: CHAO (andando no chão), PAREDE (agarrado a uma parede áspera; lado = de que lado ela está),
 // AR (no salto ou caindo; o corpo gira), AGUA (boiando ou, submerso, subindo pelo plastrão), MORTO e
 // TETO (de cabeça para baixo embaixo de um beiral curto e áspero; lado = o da parede de onde veio).
-// Órgãos: colóforo (líquido: água, por enquanto) e plastrão (gás: ar comprimido, por enquanto), cada
-// um com conteúdo e doses. A fúrcula é a mola do salto.
+// Órgãos: colóforo (água, ou uma carga biológica: a colônia que ele aspirou) e plastrão (ar
+// comprimido, ou o gás de um bolsão: metano, fosfina ou CO₂), cada um com conteúdo e doses. A
+// fúrcula é a mola do salto.
+// J2 (Parte B): a carga biológica sai como partículas de colônia (jato, descarga, esvaziar), é
+// esfregada célula a célula na superfície encostada ou fica parada como gota-mina; as colônias que
+// assentam agem por um tempo (cargas.js). Um tipo por vez em cada órgão: esvaziar para trocar.
 
 export const CHAO = 0, PAREDE = 1, AR = 2, AGUA = 3, MORTO = 4, TETO = 5;
 export const NOME_MODO = ['chão', 'parede', 'ar', 'água', 'morto', 'teto'];
 export const COLOFORO = 1, PLASTRAO = 2;
 // Conteúdo dos órgãos.
-export const VAZIO = 0, C_AGUA = 1, C_AR = 2;
+export const VAZIO = 0, C_AGUA = 1, C_AR = 2, C_VIDA = 3, C_METANO = 4, C_FOSFINA = 5, C_CO2 = 6;
+export const NOME_CARGA = ['vazio', 'água', 'ar', 'colônia', 'metano', 'fosfina', 'CO₂'];
+// Gás de uma célula de gás (solk) → conteúdo do plastrão (0: não se guarda).
+const GAS_DE = { 0: C_METANO, [SOL.FOSFINA]: C_FOSFINA, [SOL.CO2]: C_CO2 };
+// Nome da carga do órgão (para o painel).
+export const nomeCarga = (col, o) => {
+  if (o === COLOFORO) return col.coloforo.carga === C_VIDA ? NOME_ESPECIE[col.coloforo.especie].replace(/ \(.*\)$/, '') : NOME_CARGA[col.coloforo.carga];
+  return NOME_CARGA[col.plastrao.carga];
+};
 export const VOLTA = 1024;
 const ONE = 256, HALF = 128;
 const R = K.RAIO;
@@ -32,6 +48,15 @@ const ANEL = [];
 for (let dy = -R - 2; dy <= R + 2; dy++) for (let dx = -R - 2; dx <= R + 2; dx++) {
   const d2 = dx * dx + dy * dy;
   if (d2 > R * R + R && d2 <= (R + 2) * (R + 2) + R) ANEL.push(dx, dy);
+}
+// Alcance do colóforo para aspirar colônia: o casco e até ASPIRA_R células em volta, do centro para
+// fora (na mesma distância, de baixo para cima e da esquerda para a direita).
+const ALCANCE = [];
+{
+  const A = R + K.ASPIRA_R, o = [];
+  for (let dy = -A; dy <= A; dy++) for (let dx = -A; dx <= A; dx++) if (dx * dx + dy * dy <= A * A + A) o.push([dx, dy]);
+  o.sort((a, b) => (a[0] * a[0] + a[1] * a[1]) - (b[0] * b[0] + b[1] * b[1]) || b[1] - a[1] || a[0] - b[0]);
+  for (const [dx, dy] of o) ALCANCE.push(dx, dy);
 }
 // Passo embaixo do beiral (sobTeto): segue o teto, chega à ponta ou volta à parede.
 const SEGUE = 0, PONTA = 1, NA_PAREDE = 2;
@@ -51,7 +76,7 @@ export class Colembolo {
     this.abrigos = op.abrigos ?? w.g4?.abrigos ?? [];
     this.fila = [];
     this.explosoes = [];
-    this.entrada = { mx: 0, my: 0, aspira: false };
+    this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
     this.x = this.y = 0; this.vx = this.vy = 0;
     this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
     this.ang = 0; this.giro = 0; this.espelho = false;
@@ -59,9 +84,9 @@ export class Colembolo {
     this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null;
     this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
     this.morto = 0; this.causa = '';
-    this.coloforo = { carga: VAZIO, agua: 0 };
-    this.plastrao = { carga: C_AR, ar: K.AR_DOSE * K.AR_DOSES };
-    this.jato = null;
+    this.coloforo = { carga: VAZIO, agua: 0, especie: 0, sol: 0, celulas: 0 };
+    this.plastrao = { carga: C_AR, ar: K.AR_DOSE * K.AR_DOSES, gas: 0 };
+    this.jato = null; this.esfrego = null;
     this.mortes = 0; this.saltos = 0;
     const p = op.x !== undefined ? [op.x, op.y] : this.inicio(w);
     this.colocar(w, p[0], p[1]);
@@ -189,25 +214,27 @@ export class Colembolo {
     }
     p ??= this.inicio(w);
     this.hid = this.integ = K.VIDA_MAX;
-    this.coloforo.carga = VAZIO;
+    this.coloforo.carga = VAZIO; this.coloforo.celulas = 0;
     if (this.coloforo.agua) { w.ledger.coloforo -= this.coloforo.agua; w.ledger.absorvida += this.coloforo.agua; this.coloforo.agua = 0; }
-    this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES;
-    this.jato = null; this.descarga = false; this.morto = 0; this.causa = '';
-    this.entrada = { mx: 0, my: 0, aspira: false };
+    this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES; this.plastrao.gas = 0;
+    this.jato = null; this.esfrego = null; this.descarga = false; this.morto = 0; this.causa = '';
+    this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
     this.colocar(w, p[0], p[1]);
   }
 
   // ---------- Entradas (ações 'COL') ----------
-  // ENTRADA: o que está apertado (mx, my: -1, 0 ou 1; aspira). SALTO: vx, vy (1/256 por tique) e
-  // descarga. DISPARO: orgao (1 colóforo, 2 plastrão), vx, vy. ESVAZIA: orgao.
+  // ENTRADA: o que está apertado (mx, my: -1, 0 ou 1; aspira; esfrega). SALTO: vx, vy (1/256 por
+  // tique) e descarga. DISPARO: orgao (1 colóforo, 2 plastrão), vx, vy. ESVAZIA: orgao. MINA: deixa
+  // uma dose da carga biológica parada aos pés.
   comando(a) {
-    if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira };
+    if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira, esfrega: !!a.esfrega };
     else this.fila.push({ ...a });
   }
   executar(w, a) {
     if (a.tipo === 'SALTO') this.saltar(w, a.vx | 0, a.vy | 0, !!a.descarga);
     else if (a.tipo === 'DISPARO') this.disparar(w, a.orgao | 0, a.vx | 0, a.vy | 0);
     else if (a.tipo === 'ESVAZIA') this.esvaziar(w, a.orgao | 0);
+    else if (a.tipo === 'MINA') this.mina(w);
   }
   // Explosão (avisada pelas partículas, no mesmo tique).
   explosao(x, y, energia, raio) { if (this.modo !== MORTO) this.explosoes.push(x, y, energia, raio); }
@@ -699,14 +726,14 @@ export class Colembolo {
       [this.vx, this.vy] = limitar(this.vx + ux, this.vy + uy - K.EXPLO_SOBE, K.VMAX);
       this.giro = Math.max(-80, Math.min(80, this.giro + (h % 81) - 40 + sign(ux) * 20));
     }
-    // Fogo: morre na hora. Ácido encostado: perde integridade.
+    // Fogo: morre na hora (o fogo-fátuo, chama fria da fosfina, não mata). Ácido encostado: perde integridade.
     const fogo = w.fire;
     let acido = false;
     for (let k = 0; k < DISCO.length; k += 2) {
       const x = cx + DISCO[k], y = cy + DISCO[k + 1];
       if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
       const i = w.index(x, y);
-      if (fogo && fogo.heat[i] > K.FOGO_MATA) { this.morrer(w, 'fogo'); return; }
+      if (fogo && fogo.heat[i] > K.FOGO_MATA && fogo.kind[i] !== FOGO.FATUO) { this.morrer(w, 'fogo'); return; }
       if (w.mat[i] === M.AGUA && w.solk[i] === SOL.ACIDO && w.sol[i] > 0) acido = true;
     }
     for (let k = 0; k < ANEL.length && !acido; k += 2) {
@@ -723,10 +750,12 @@ export class Colembolo {
   morrer(w, causa, logo = false) {
     if (this.modo === MORTO) return;
     this.integ = 0; this.causa = causa; this.mortes++;
-    this.modo = MORTO; this.morto = logo ? 1 : K.MORTO; this.vx = this.vy = 0; this.giro = 0; this.jato = null;
-    // A água do colóforo cai onde ele morreu.
+    this.modo = MORTO; this.morto = logo ? 1 : K.MORTO; this.vx = this.vy = 0; this.giro = 0; this.jato = null; this.esfrego = null;
+    // A água do colóforo (ou a carga biológica) cai onde ele morreu; o gás do plastrão sai.
     if (this.coloforo.agua) this.soltarAgua(w, this.coloforo.agua, 0, 0, 220);
+    if (this.coloforo.celulas) this.soltarVida(w, this.coloforo.celulas, 0, 0, 220, 'descarga');
     this.coloforo.carga = VAZIO;
+    this.soltarGas(w);
   }
 
   // ---------- Hidratação ----------
@@ -784,26 +813,109 @@ export class Colembolo {
 
   // ---------- Órgãos ----------
   orgaos(w) {
-    // O plastrão enche de ar sozinho fora da água.
+    // O plastrão enche de ar sozinho fora da água, se não guarda gás.
     const p = this.plastrao;
-    if (!this.submerso && p.ar < K.AR_DOSE * K.AR_DOSES) { p.ar++; p.carga = C_AR; }
-    // Aspirar: o colóforo puxa a água que encosta (até a capacidade).
-    const c = this.coloforo, cap = K.DOSE * K.DOSES * P.W_AGUA;
-    if (this.entrada.aspira && c.agua < cap) {
-      for (let n = 0; n < K.ASPIRA && c.agua < cap; n++) {
-        const i = this.aguaMaisAlta(w, true);
+    if (!this.submerso && (p.carga === C_AR || p.carga === VAZIO) && p.ar < K.AR_DOSE * K.AR_DOSES) { p.ar++; p.carga = C_AR; }
+    // Aspirar vale para os dois órgãos: o colóforo puxa a colônia ou a água que encosta; o plastrão,
+    // o gás do bolsão (ou do ar) em que o corpo está.
+    if (this.entrada.aspira) { this.aspirar(w); this.aspirarGas(w); }
+    this.esfregar(w);
+  }
+  aspirar(w) {
+    const c = this.coloforo;
+    // Carga biológica: a colônia do arsenal (ou o Trichoderma) que encosta, uma espécie por vez.
+    if (c.carga === VAZIO || c.carga === C_VIDA) {
+      const cap = K.DOSE_CEL * K.DOSES;
+      for (let n = 0; n < K.ASPIRA_VIDA && c.celulas < cap; n++) {
+        const i = this.colonia(w, c.carga === C_VIDA ? c.especie : 0);
         if (i < 0) break;
-        const a = Math.min(w.wat[i], cap - c.agua);
-        if (a < w.wat[i]) { w.wat[i] -= a; }
-        else this.tirarAgua(w, i);
-        c.agua += a; c.carga = C_AGUA; w.ledger.coloforo += a;
+        if (c.carga === VAZIO) { c.carga = C_VIDA; c.especie = especieCarga(w.solk[i]); c.sol = w.sol[i]; c.celulas = 0; }
+        this.tirarVida(w, i); c.celulas++;
       }
+      if (c.carga === C_VIDA) return;
+    }
+    // Água: puxa a que encosta (até a capacidade).
+    const cap = K.DOSE * K.DOSES * P.W_AGUA;
+    if (c.carga !== VAZIO && c.carga !== C_AGUA) return;
+    for (let n = 0; n < K.ASPIRA && c.agua < cap; n++) {
+      const i = this.aguaMaisAlta(w, true);
+      if (i < 0) break;
+      const a = Math.min(w.wat[i], cap - c.agua);
+      if (a < w.wat[i]) { w.wat[i] -= a; }
+      else this.tirarAgua(w, i);
+      c.agua += a; c.carga = C_AGUA; w.ledger.coloforo += a;
+    }
+  }
+  // Célula de colônia que dá para carregar (da espécie dada, ou qualquer uma se 0), a até ASPIRA_R
+  // células do casco (a mais perto primeiro); -1 se não houver.
+  colonia(w, especie) {
+    const cx = this.cx, cy = this.cy;
+    for (let k = 0; k < ALCANCE.length; k += 2) {
+      const x = cx + ALCANCE[k], y = cy + ALCANCE[k + 1];
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
+      const i = w.index(x, y);
+      if (w.mat[i] !== M.VIDA) continue;
+      const e = especieCarga(w.solk[i]);
+      if (e && (!especie || e === especie)) return i;
+    }
+    return -1;
+  }
+  // A célula de colônia sai da grade para o colóforo.
+  tirarVida(w, i) {
+    const W = w.width, x = i % W, y = w.top + Math.floor(i / W);
+    if (w.cargas) w.cargas.marca[i] = 0;
+    w.mat[i] = M.AR; w.sol[i] = w.solk[i] = 0; w.anchor[i] = 0; w.wat[i] = 0; w.flags[i] = 0;
+    w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
+    w.poreVersion++; w.touch(x, y);
+    release(w, x, y, 1);
+  }
+  // Plastrão: o gás do bolsão em que o corpo está (célula de gás no casco ou encostada) ou do ar
+  // (densidade acima de GAS_AR_MIN na célula de ar do corpo). Um gás por vez: com ar (ou vazio),
+  // o primeiro gás que aparece troca o ar; com gás, só o mesmo gás.
+  aspirarGas(w) {
+    const p = this.plastrao, cap = K.GAS_DOSE * K.GAS_DOSES, cx = this.cx, cy = this.cy;
+    const guarda = t => {
+      if (p.carga !== t) { p.carga = t; p.ar = 0; p.gas = 0; }
+      p.gas++; w.gasLedger.plastrao = (w.gasLedger.plastrao || 0) + 1;
+    };
+    for (let n = 0; n < K.ASPIRA_GAS; n++) {
+      const g = p.carga >= C_METANO ? p.carga : 0;
+      if (g && p.gas >= cap) return;
+      let achou = false;
+      for (const L of [DISCO, ANEL]) {
+        for (let k = 0; k < L.length && !achou; k += 2) {
+          const x = cx + L[k], y = cy + L[k + 1];
+          if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
+          const i = w.index(x, y);
+          if (w.mat[i] !== M.GAS) continue;
+          const t = GAS_DE[w.solk[i]];
+          if (!t || (g && t !== g)) continue;
+          w.mat[i] = M.AR; w.sol[i] = w.solk[i] = 0; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+          w.poreVersion++; w.touch(x, y);
+          guarda(t); achou = true;
+        }
+        if (achou) break;
+      }
+      if (achou) continue;
+      const air = w.parts?.reactions?.air, a = air ? air.cell(w, cx, cy) : -1;
+      if (a < 0) return;
+      if ((!g || g === C_METANO) && air.f[a] >= K.GAS_AR_MIN) {
+        air.f[a] -= P.AIR_PUFF; air.d[a] = Math.max(0, air.d[a] - P.AIR_PUFF); w.gasLedger.escapou--; guarda(C_METANO);
+      } else if ((!g || g === C_CO2) && air.k[a] >= K.GAS_AR_MIN) {
+        air.k[a] -= P.AIR_PUFF; w.gasLedger.escapou--; guarda(C_CO2);
+      } else return;
     }
   }
   doses(o) {
-    if (o === COLOFORO) return Math.ceil(this.coloforo.agua / (K.DOSE * P.W_AGUA));
-    return Math.floor(this.plastrao.ar / K.AR_DOSE);
+    if (o === COLOFORO) {
+      const c = this.coloforo;
+      return c.carga === C_VIDA ? Math.ceil(c.celulas / K.DOSE_CEL) : Math.ceil(c.agua / (K.DOSE * P.W_AGUA));
+    }
+    const p = this.plastrao;
+    return p.carga === C_AR ? Math.floor(p.ar / K.AR_DOSE) : p.carga >= C_METANO ? Math.ceil(p.gas / K.GAS_DOSE) : 0;
   }
+  maxDoses(o) { return o === COLOFORO ? K.DOSES : this.plastrao.carga >= C_METANO ? K.GAS_DOSES : K.AR_DOSES; }
   // Ponto de saída de um tiro na direção (vx, vy): logo fora do casco, se estiver livre.
   boca(w, vx, vy) {
     const cx = this.cx, cy = this.cy, n = Math.max(1, isqrt(vx * vx + vy * vy));
@@ -815,12 +927,20 @@ export class Colembolo {
     if (vx) this.face = sign(vx);
     if (orgao === COLOFORO) {
       const c = this.coloforo;
-      if (c.carga !== C_AGUA || !c.agua || this.jato) return;
+      if (this.jato) return;
+      if (c.carga === C_VIDA && c.celulas && w.cargas) {
+        // Jato de microcolônias: uma dose da carga, que assenta e vira colônia.
+        [vx, vy] = limitar(vx, vy, K.VIDA_V);
+        this.jato = { vx, vy, celulas: Math.min(c.celulas, K.DOSE_CEL), tiques: K.JATO, n: 0, colonia: w.cargas.nova(w, c.especie, c.sol, 'jato') };
+        return;
+      }
+      if (c.carga !== C_AGUA || !c.agua) return;
       [vx, vy] = limitar(vx, vy, K.JATO_V);
       const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
       this.jato = { vx, vy, agua, tiques: K.JATO, n: 0 };
     } else if (orgao === PLASTRAO) {
       const p = this.plastrao;
+      if (p.carga >= C_METANO && p.gas) { this.dispararGas(w, vx, vy); return; }
       if (p.carga !== C_AR || p.ar < K.AR_DOSE) return;
       p.ar -= K.AR_DOSE;
       [vx, vy] = limitar(vx, vy, K.AR_V);
@@ -829,10 +949,35 @@ export class Colembolo {
       w.parts.launch(w, x, y, vx, vy, CARGA.AR);
     }
   }
+  // Uma dose de gás: metano e CO₂ saem em bolha (estoura em nuvem no ar, onde bater); a fosfina
+  // acende ao sair e estoura em faíscas na boca (o gás dela queima ali).
+  dispararGas(w, vx, vy) {
+    const p = this.plastrao, n = Math.min(p.gas, K.GAS_DOSE);
+    p.gas -= n; w.gasLedger.plastrao -= n;
+    [vx, vy] = limitar(vx, vy, K.GAS_V);
+    const [x, y] = this.boca(w, vx, vy);
+    if (p.carga === C_FOSFINA) { w.gasLedger.queimado += n; this.faiscas(w, x, y, vx, vy, n * K.FOSFINA_FAISCAS); }
+    else if (w.parts.launch(w, x, y, vx, vy, p.carga === C_CO2 ? CARGA.CO2 : CARGA.METANO, n) < 0) w.parts.nuvem(w, x, y, p.carga === C_CO2 ? SOL.CO2 : 0, n);
+    if (!p.gas) p.carga = VAZIO;
+  }
+  // Faíscas da fosfina que acende na boca: as mesmas brasas do lançador, num leque na direção (vx, vy).
+  faiscas(w, x, y, vx, vy, n) {
+    const len = Math.max(1, isqrt(vx * vx + vy * vy));
+    for (let q = 0; q < n; q++) {
+      const h = hash(w.seed, w.tick, q, 506), s = P.SPARK_SPEED + (h % P.SPARK_SPEED);
+      const jx = ((h >>> 8) % 257) - 128, jy = ((h >>> 17) % 257) - 128;
+      const k = w.parts.spawn(x * ONE + HALF, y * ONE + HALF, Math.trunc(vx * s / len) + jx * 2, Math.trunc(vy * s / len) + jy * 2, KIND.FAISCA);
+      if (k < 0) return;
+      const pt = w.parts;
+      pt.life[k] = P.SPARK_LIFE + (h >>> 20) % P.SPARK_LIFE_VAR;
+      pt.glow[k] = 255; pt.cr[k] = 255; pt.cg[k] = 214 + ((h >>> 8) & 31); pt.cb[k] = 120 + ((h >>> 14) & 63);
+    }
+  }
   // O jato sai em K.JATO tiques: gotas de água do colóforo (a matéria vem dele; nada é criado).
   jatoPasso(w) {
     const j = this.jato;
     if (!j) return;
+    if (j.colonia) { this.jatoVida(w, j); return; }
     const c = this.coloforo, porTique = Math.ceil(j.agua / (P.W_AGUA * j.tiques));
     const [x, y] = this.boca(w, j.vx, j.vy);
     for (let q = 0; q < porTique && j.agua > 0 && c.agua > 0; q++) {
@@ -843,6 +988,104 @@ export class Colembolo {
     }
     if (--j.tiques <= 0 || j.agua <= 0) this.jato = null;
     if (!c.agua) c.carga = VAZIO;
+  }
+  // O jato de microcolônias: as células da dose saem em K.JATO tiques, cada uma uma partícula de
+  // colônia que leva a colônia nova junto (cargas.js).
+  jatoVida(w, j) {
+    const c = this.coloforo, porTique = Math.ceil(j.celulas / j.tiques), [x, y] = this.boca(w, j.vx, j.vy);
+    for (let q = 0; q < porTique && j.celulas > 0 && c.celulas > 0; q++) {
+      const h = hash(w.seed, w.tick, j.n++, 507), s = K.JATO_ESPALHA;
+      if (!this.microcolonia(w, x, y, j.vx + (h % (2 * s + 1)) - s, j.vy + ((h >>> 11) % (2 * s + 1)) - s, j.colonia)) { j.celulas = 0; break; }
+      j.celulas--; c.celulas--;
+    }
+    if (--j.tiques <= 0 || j.celulas <= 0) this.jato = null;
+    if (!c.celulas) c.carga = VAZIO;
+  }
+  // Uma partícula de colônia (uma célula da carga) em (x, y), com velocidade (vx, vy), da colônia col.
+  microcolonia(w, x, y, vx, vy, col) {
+    const k = w.parts.spawn(x * ONE + HALF, y * ONE + HALF, vx, vy);
+    if (k < 0) return false;
+    const pt = w.parts, c = this.coloforo, cor = corEspecie(c.especie, c.sol);
+    pt.mat[k] = M.VIDA; pt.sol[k] = c.sol; pt.solk[k] = c.especie;
+    pt.cr[k] = cor[0]; pt.cg[k] = cor[1]; pt.cb[k] = cor[2];
+    w.cargas.voa(pt, k, col);
+    return true;
+  }
+  // Solta n células da carga em volta do corpo (descarga, esvaziar, morrer), como colônia nova.
+  soltarVida(w, n, vx0, vy0, v, tipo) {
+    const c = this.coloforo;
+    if (!w.parts || !w.cargas || c.carga !== C_VIDA) return 0;
+    const col = w.cargas.nova(w, c.especie, c.sol, tipo);
+    let solto = 0;
+    for (let q = 0; solto < n && c.celulas > 0 && q < 8 * K.DOSE_CEL * K.DOSES; q++) {
+      const h = hash(w.seed, w.tick, q, 508);
+      const dx = (h & 511) - 256, dy = ((h >>> 9) & 511) - 256, len = isqrt(dx * dx + dy * dy);
+      if (len < 16 || len > 256) continue;
+      const s = (v >> 1) + ((h >>> 18) % Math.max(1, v >> 1)), [x, y] = this.boca(w, dx, dy);
+      if (!this.microcolonia(w, x, y, vx0 + Math.trunc(dx * s / len), vy0 + Math.trunc(dy * s / len), col)) break;
+      c.celulas--; solto++;
+    }
+    if (!c.celulas) c.carga = VAZIO;
+    return solto;
+  }
+  // O gás do plastrão sai todo (esvaziar, morrer): metano e CO₂ viram nuvem em volta do corpo; a
+  // fosfina acende ao sair (faíscas).
+  soltarGas(w) {
+    const p = this.plastrao;
+    if (p.carga >= C_METANO && p.gas && w.parts) {
+      w.gasLedger.plastrao -= p.gas;
+      if (p.carga === C_FOSFINA) { w.gasLedger.queimado += p.gas; this.faiscas(w, this.cx, this.cy - R - 1, 0, -256, p.gas * K.FOSFINA_FAISCAS); }
+      else w.parts.nuvem(w, this.cx, this.cy, p.carga === C_CO2 ? SOL.CO2 : 0, p.gas);
+    }
+    p.gas = 0; p.ar = 0; p.carga = VAZIO;
+  }
+  // ---------- Esfregar e gota-mina (carga biológica) ----------
+  // Ar encostado no casco (no anel em volta dele; L = ALCANCE para a mina, um pouco mais longe) junto
+  // de uma superfície: a raiz primeiro (é assim que se inocula a raiz), depois qualquer sólido, depois
+  // a colônia que ele já está pondo. Devolve as candidatas em ordem (as de baixo primeiro na mesma
+  // prioridade).
+  encostadas(w, col = null, L = ANEL) {
+    const cx = this.cx, cy = this.cy, out = [];
+    for (let k = 0; k < L.length; k += 2) {
+      const x = cx + L[k], y = cy + L[k + 1];
+      if (!w.inside(x, y) || w.mat[w.index(x, y)] !== M.AR) continue;
+      let p = 0;
+      for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
+        if (!w.inside(x + dx, y + dy)) continue;
+        const j = w.index(x + dx, y + dy), m = w.mat[j];
+        if (m === M.RAIZ) p = Math.max(p, 3);
+        else if (substrato(m)) p = Math.max(p, 2);
+        else if (col && m === M.VIDA && w.cargas?.marca[j] === col.especie && col.celulas.includes(j)) p = Math.max(p, 1);
+      }
+      if (p) out.push([p, y, -Math.abs(x - cx), x]);
+    }
+    out.sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2] || a[3] - b[3]);
+    return out;
+  }
+  // Segurando Esfregar com carga biológica e encostado numa superfície: uma célula a cada ESFREGA
+  // tiques, no ar encostado nela (devagar e com precisão).
+  esfregar(w) {
+    const c = this.coloforo;
+    if (!this.entrada.esfrega || c.carga !== C_VIDA || !c.celulas || !w.cargas) { this.esfrego = null; return; }
+    if (w.tick % K.ESFREGA) return;
+    if (!this.esfrego?.viva || this.esfrego.especie !== c.especie) this.esfrego = w.cargas.nova(w, c.especie, c.sol, 'esfrega');
+    const alvo = this.encostadas(w, this.esfrego)[0];
+    if (!alvo) return;
+    w.cargas.por(w, this.esfrego, alvo[3], alvo[1]);
+    if (!--c.celulas) c.carga = VAZIO;
+  }
+  // Gota-mina: uma dose fica parada aos pés (na superfície encostada) e só age depois de CARGAS.MINA tiques.
+  mina(w) {
+    const c = this.coloforo;
+    if (c.carga !== C_VIDA || !c.celulas || !w.cargas || this.modo === AR) return;
+    const n = Math.min(c.celulas, K.DOSE_CEL), col = w.cargas.nova(w, c.especie, c.sol, 'mina', CG.MINA);
+    for (let q = 0; q < n; q++) {
+      const alvo = this.encostadas(w, col, ALCANCE)[0];
+      if (!alvo) break;
+      w.cargas.por(w, col, alvo[3], alvo[1]);
+      c.celulas--;
+    }
+    if (!c.celulas) c.carga = VAZIO;
   }
   // Uma gota (partícula de água) com `a` unidades de água, em (x, y), com velocidade (vx, vy).
   gota(w, x, y, vx, vy, a, h) {
@@ -877,6 +1120,7 @@ export class Colembolo {
   descarregar(w) {
     const c = this.coloforo;
     this.sacode = 8;
+    if (c.carga === C_VIDA) { this.soltarVida(w, Math.min(c.celulas, K.DOSE_CEL), this.vx >> 1, this.vy >> 1, K.DESCARGA_V, 'descarga'); return; }
     if (c.carga !== C_AGUA || !c.agua) return;
     this.soltarAgua(w, Math.min(c.agua, K.DOSE * P.W_AGUA), this.vx >> 1, this.vy >> 1, K.DESCARGA_V);
     if (!c.agua) c.carga = VAZIO;
@@ -884,9 +1128,10 @@ export class Colembolo {
   esvaziar(w, orgao) {
     if (orgao === COLOFORO) {
       const c = this.coloforo;
+      if (c.carga === C_VIDA) { this.soltarVida(w, c.celulas, 0, 160, 200, 'descarga'); return; }
       if (c.agua) this.soltarAgua(w, c.agua, 0, 160, 200);
       if (!c.agua) c.carga = VAZIO;
-    } else if (orgao === PLASTRAO) { this.plastrao.ar = 0; this.plastrao.carga = VAZIO; }
+    } else if (orgao === PLASTRAO) this.soltarGas(w);
   }
 }
 

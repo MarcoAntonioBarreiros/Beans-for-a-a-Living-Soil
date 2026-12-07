@@ -1,4 +1,4 @@
-import { M, CAP, FASE as F, RAIZ_VIVA as K } from './params.js';
+import { M, CAP, FASE as F, RAIZ_VIVA as K, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { cosT, sinT } from './texturas.js';
 import { ESPECIE, recolorir, detrito } from './recife.js';
@@ -8,7 +8,7 @@ import { ESPECIE, recolorir, detrito } from './recife.js';
 // e viram canal com película de matéria orgânica.
 
 // Cores da raiz viva (creme, com contorno e luz de cima à esquerda) e da raiz morta.
-const CREME = [[140, 108, 72], [204, 180, 136], [226, 208, 168]];
+export const CREME = [[140, 108, 72], [204, 180, 136], [226, 208, 168]];
 const MORTA = [56, 38, 28];
 // O que a raiz pode ocupar: a matriz do solo e os poros pequenos (o ar fora da rede do gerador).
 const OCUPA = new Uint8Array(32);
@@ -151,9 +151,16 @@ const VIVA = 0, MORRENDO = 1, CANAL = 2;
 export const NOME_ESTADO_RAIZ = ['viva', 'morta', 'canal'];
 
 // Partida: a agenda de morte, o escurecimento, o micélio e a abertura do canal.
+// J2 (Parte B): Fusarium encostado numa ferida (a até 2 células) infecta o ramo; a podridão avança
+// pelas células dele a partir da ferida (PODRE_N a cada PODRE_PASSO tiques, puxando para PODRE_COR) e,
+// com PODRE_FRACAO% do ramo podre, o ramo morre (e a família dele, como na morte da agenda).
+const N8F = [];
+for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) N8F.push(dx, dy);
+
 export class Raizes {
   // `entrada`: o lado por onde a endógica entra na fase (1 = pela esquerda, -1 = pela direita, 0 = sem ela).
-  constructor(w, ramos, entrada = 0) {
+  // op.semAgenda: nenhum ramo morre sozinho (bancada).
+  constructor(w, ramos, entrada = 0, op = {}) {
     const N = w.width * w.height;
     this.dono = new Uint16Array(N);
     this.ramos = ramos.map(r => ({ ...r, estado: VIVA, t0: -1, fios: [], micelio: 0, cor: null }));
@@ -165,8 +172,8 @@ export class Raizes {
     // (se passasse antes, comeria a raiz morta e o canal não se veria).
     const xp = r => this.ramos[r.pai].eixo[0] * -(entrada || 1);
     const lat = this.ramos.filter(r => r.ordem === 1 && r.celulas.length >= 120).sort((a, b) => xp(a) - xp(b) || a.base - b.base || a.id - b.id);
-    this.agenda = lat.slice(0, K.MORTE_N).map((r, k) => ({ ramo: r, t: K.MORTE_INICIO + k * K.MORTE_PASSO }));
-    this.canais = 0;
+    this.agenda = op.semAgenda ? [] : lat.slice(0, K.MORTE_N).map((r, k) => ({ ramo: r, t: K.MORTE_INICIO + k * K.MORTE_PASSO }));
+    this.canais = 0; this.podres = 0;
   }
   viva(id) { return this.ramos[id]?.estado === VIVA; }
   // Próximo ramo a morrer (ou o que está morrendo), para o painel.
@@ -177,7 +184,45 @@ export class Raizes {
   run(w) {
     if (w.tick % 3) return;
     for (const a of this.agenda) if (a.ramo.estado === VIVA && w.tick >= a.t) this.morrer(w, a.ramo);
+    if (w.tick % CG.PODRE_PASSO === 0) {
+      for (const i of this.feridas) if (this.fusarioPerto(w, i)) this.infectar(w, i);
+      for (const r of this.ramos) if (r.podre && r.estado === VIVA) this.apodrecer(w, r);
+    }
     for (const r of this.ramos) if (r.estado === MORRENDO) this.decompor(w, r);
+  }
+  // Fusarium (ou o esporodóquio dele) a até 2 células da célula i.
+  fusarioPerto(w, i) {
+    const W = w.width, x = i % W, y = w.top + Math.floor(i / W);
+    for (let k = 0; k < N8F.length; k += 2) {
+      if (!w.inside(x + N8F[k], y + N8F[k + 1])) continue;
+      const j = w.index(x + N8F[k], y + N8F[k + 1]);
+      if (w.mat[j] === M.VIDA && (w.solk[j] === ESPECIE.FUSARIUM || w.solk[j] === ESPECIE.ESPORODOQUIO)) return true;
+    }
+    return false;
+  }
+  // O Fusarium entra pela ferida i: o ramo dela começa a apodrecer (uma vez).
+  infectar(w, i) {
+    if (w.mat[i] !== M.RAIZ || !this.dono[i]) return false;
+    const r = this.ramos[this.dono[i] - 1];
+    if (r.estado !== VIVA || r.podre) return false;
+    r.podre = { fila: [i], visto: new Set([i]), n: 0, t0: w.tick };
+    return true;
+  }
+  // A podridão avança pelas células do ramo (em largura, a partir da ferida).
+  apodrecer(w, r) {
+    const p = r.podre, W = w.width, [cr, cg, cb] = CG.PODRE_COR;
+    for (let q = 0; q < CG.PODRE_N && p.fila.length; q++) {
+      const i = p.fila.shift();
+      if (!this.minha(w, r, i)) continue;
+      w.cr[i] = (w.cr[i] + 2 * cr) / 3 | 0; w.cg[i] = (w.cg[i] + 2 * cg) / 3 | 0; w.cb[i] = (w.cb[i] + 2 * cb) / 3 | 0;
+      w.touch(i % W, w.top + Math.floor(i / W));
+      p.n++;
+      for (let k = 0; k < 8; k += 2) {
+        const j = i + N4[k] + N4[k + 1] * W;
+        if (j >= 0 && j < w.mat.length && !p.visto.has(j) && this.minha(w, r, j)) { p.visto.add(j); p.fila.push(j); }
+      }
+    }
+    if (p.n * 100 >= r.celulas.length * CG.PODRE_FRACAO || !p.fila.length) { this.podres++; this.morrer(w, r); }
   }
   familia(r) { const f = [r]; for (const id of r.filhos) f.push(...this.familia(this.ramos[id])); return f; }
   morrer(w, r) {

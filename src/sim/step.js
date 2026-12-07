@@ -1,4 +1,4 @@
-import { P } from './params.js';
+import { P, M } from './params.js';
 import { Actions } from './actions.js';
 import { Physics } from './materials.js';
 import { Water, paint } from './water.js';
@@ -17,6 +17,7 @@ import { Raizes } from './raizviva.js';
 import { Nematoides } from './nematoide.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
+import { Cargas } from './cargas.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -38,8 +39,9 @@ export class Simulation {
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
     // J2: a matéria orgânica encharcada e sem ar vira gás aos poucos (bolsões anóxicos).
     this.anoxia = this.reactions ? new Anoxia(world, this.reactions, world.g4?.anoxicas ?? null) : null;
-    // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida.
-    this.recife = world.recifeDados ? new Recife(world.recifeDados) : null;
+    // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida. J2:
+    // existe sempre que há partículas (o pedaço de Fusarium que cai longe vira colônia nova).
+    this.recife = world.recifeDados ? new Recife(world.recifeDados) : this.particles ? new Recife(null) : null;
     // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
     this.minhocas = world.g4 ? new Minhocas(world, world.g4) : null;
     // G4: a raiz viva (ramos morrem e viram canal), os nematoides e a argila que incha com a chuva.
@@ -50,6 +52,15 @@ export class Simulation {
     // avisam o colêmbolo no mesmo tique (ele é arremessado e se fere).
     this.colembolo = null;
     if (world.g4) this.colocarColembolo();
+    // J2 (Parte B): as cargas biológicas que o colêmbolo deposita (cargas.js). As partículas avisam
+    // quando uma célula de colônia sai da grade e onde ela pousa.
+    this.cargas = this.particles ? new Cargas(world) : null;
+    if (this.cargas) { this.particles.vida = this.cargas; this.cargas.recife = this.recife; this.cargas.raizes = this.raizes; }
+    // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
+    // nematoides (arremessados) e as minhocas (recuam).
+    if (this.particles) this.particles.aoExplodir = (x, y, e, r) => {
+      this.colembolo?.explosao(x, y, e, r); this.nematoides?.explosao(x, y, e, r); this.minhocas?.explosao(x, y, e, r);
+    };
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
     world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
@@ -57,8 +68,10 @@ export class Simulation {
     // CHUVA chega uma vez por ação, com a intensidade no raio.
     // FOCO (fase gerada): a região ativa vai para onde a câmera está; entra como ação, reproduzível.
     // REGIAO (fase gerada): a região ativa passa a ter x × y células (cresce com o zoom da câmera).
+    // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action)
+      : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
       : tool==='INOCULAR' ? this.swarm.release(w,x,y)
       : tool==='FOGO' ? this.reactions?.light(w,x,y)
@@ -69,8 +82,20 @@ export class Simulation {
   colocarColembolo(op = {}) {
     if (!this.particles) return null;
     this.colembolo = new Colembolo(this.world, op);
-    this.particles.aoExplodir = (x, y, e, r) => this.colembolo.explosao(x, y, e, r);
     return this.colembolo;
+  }
+  // Bancada (?cena=j2): o que a cena pintada não traz e o experimento pede. b.raizes: ramos de raiz
+  // viva (nenhum morre sozinho); b.feridas: células de raiz já feridas por nematoide; b.crescem:
+  // colônias do recife que crescem (como as da fase); b.colembolo: {x, y} do colêmbolo do jogador.
+  bancada(b) {
+    const w = this.world;
+    if (b.raizes) {
+      this.raizes = new Raizes(w, b.raizes, 0, { semAgenda: true });
+      if (this.cargas) this.cargas.raizes = this.raizes;
+      for (const i of b.feridas ?? []) this.raizes.feridas.add(i);
+    }
+    if (b.crescem && this.recife) for (const c of b.crescem) this.recife.colonias.push({ ...c, celulas: c.celulas.slice(), pontas: (c.pontas ?? []).map(p => ({ ...p })), vivo: true });
+    if (b.colembolo) this.colocarColembolo(b.colembolo);
   }
   step() {
     const w = this.world;
@@ -93,6 +118,7 @@ export class Simulation {
     this.raizes?.run(w);
     this.argila?.run(w);
     this.nematoides?.run(w);
+    this.cargas?.run(w);
     this.colembolo?.run(w);
     w.account();
   }

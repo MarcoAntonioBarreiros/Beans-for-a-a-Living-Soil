@@ -1,5 +1,5 @@
 import { P, COLEMBOLO as K } from '../sim/params.js';
-import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, TETO, trajetoria } from '../sim/colembolo.js';
+import { COLOFORO, PLASTRAO, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
 
 // J1 — controles do colêmbolo, câmera que o segue, painel dos órgãos e os tubos de hidratação e
 // integridade. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
@@ -12,7 +12,8 @@ import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, TETO, trajetoria } fro
 // Teclado e mouse: A/D anda; W/S sobe e desce na parede; espaço segurado mira o salto pelo mouse
 // (a força cresce com o tempo; sem mouse, para cima e para a frente) e soltar salta; o clique
 // esquerdo mira e dispara o plastrão (o tiro de ar, que começa cheio), o direito o colóforo; E (segurado) aspira; Q esvazia o colóforo (Shift+Q, o plastrão); F arma o salto com
-// descarga. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
+// descarga. J2: E aspira também a colônia (para o colóforo) e o gás do bolsão (para o plastrão);
+// R (segurado) esfrega a carga biológica na superfície encostada; G deixa uma gota-mina. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
 // para saltar, ou para disparar o órgão escolhido nos botões.
 // O salto sempre sai do apoio: no chão, pelo menos SAIDA graus acima da horizontal; na parede, pelo
 // menos SAIDA graus para fora dela; embaixo do beiral, pelo menos SAIDA graus abaixo da horizontal. Um toque curto no espaço já dá um pulinho visível (MINIMO).
@@ -39,10 +40,12 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     b.addEventListener('contextmenu', e => e.preventDefault());
     orgaos.append(b); return b;
   };
-  let escolhido = 0, aspirarToque = false, descarga = false;
+  let escolhido = 0, aspirarToque = false, esfregarToque = false, descarga = false;
   const bColoforo = botao('', 'Colóforo: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(COLOFORO); });
   const bPlastrao = botao('', 'Plastrão: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(PLASTRAO); });
-  const bAspirar = botao('Aspirar', 'Aspirar (E): o colóforo puxa a água que encosta', (e, b, d) => { aspirarToque = d; });
+  const bAspirar = botao('Aspirar', 'Aspirar (E): o colóforo puxa a colônia ou a água que encosta; o plastrão, o gás do bolsão', (e, b, d) => { aspirarToque = d; });
+  const bEsfregar = botao('Esfregar', 'Esfregar (R, segurado): a carga do colóforo sai célula a célula na superfície encostada (a raiz primeiro)', (e, b, d) => { esfregarToque = d; });
+  const bMina = botao('Mina', 'Gota-mina (G): uma dose da carga fica parada aos pés e age depois de um tempo', (e, b, d) => { if (d) enviar('MINA', {}); });
   const bEsvaziar = botao('Esvaziar', 'Esvaziar o colóforo (Q); Shift+Q esvazia o plastrão', (e, b, d) => { if (d) enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO }); });
   const bDescarga = botao('Descarga', 'Salto com descarga (F): no ápice, solta o colóforo em nuvem', (e, b, d) => { if (d) descarga = !descarga; });
   const escolher = o => { escolhido = escolhido === o ? 0 : o; };
@@ -89,6 +92,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     if (e.code === 'Space' && !mira) mira = { tipo: 'SALTO', inicio: performance.now() };
     if (e.code === 'KeyQ') enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO });
     if (e.code === 'KeyF') descarga = !descarga;
+    if (e.code === 'KeyG') enviar('MINA', {});
   });
   addEventListener('keyup', e => {
     teclas.delete(e.code);
@@ -219,9 +223,9 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
       if (Math.abs(dx) > MORTA && Math.abs(dx) >= Math.abs(dy) * 0.5) mx = Math.sign(dx);
       if (Math.abs(dy) > MORTA && Math.abs(dy) >= Math.abs(dx) * 0.5) my = Math.sign(dy);
     }
-    const aspira = teclas.has('KeyE') || aspirarToque;
-    const chave = `${mx},${my},${aspira}`;
-    if (chave !== ultima) { ultima = chave; enviar('ENTRADA', { mx, my, aspira }); }
+    const aspira = teclas.has('KeyE') || aspirarToque, esfrega = teclas.has('KeyR') || esfregarToque;
+    const chave = `${mx},${my},${aspira},${esfrega}`;
+    if (chave !== ultima) { ultima = chave; enviar('ENTRADA', { mx, my, aspira, esfrega }); }
   }
 
   // ---------- Câmera ----------
@@ -252,14 +256,17 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
   let painelAntes = '';
   function painel() {
     const c = col.coloforo, p = col.plastrao, dc = col.doses(COLOFORO), dp = col.doses(PLASTRAO);
-    const chave = [!!tub, dc, dp, c.carga, p.carga, escolhido, descarga, aspirarToque, col.hid >> 6, col.integ >> 6, col.modo === MORTO].join();
+    const chave = [!!tub, dc, dp, c.carga, c.especie, p.carga, escolhido, descarga, aspirarToque, esfregarToque, col.hid >> 6, col.integ >> 6, col.modo === MORTO].join();
     if (chave === painelAntes) return;
     painelAntes = chave;
-    bColoforo.innerHTML = `Colóforo <small>${c.carga === C_AGUA ? 'água' : 'vazio'}</small><span class="doses">${pips(dc, K.DOSES, 'agua')}</span>`;
-    bPlastrao.innerHTML = `Plastrão <small>${p.carga === C_AR ? 'ar' : 'vazio'}</small><span class="doses">${pips(dp, K.AR_DOSES, 'ar')}</span>`;
+    const gas = { [C_METANO]: 'metano', [C_FOSFINA]: 'fosfina', [C_CO2]: 'co2' }[p.carga] ?? 'ar';
+    bColoforo.innerHTML = `Colóforo <small>${nomeCarga(col, COLOFORO)}</small><span class="doses">${pips(dc, col.maxDoses(COLOFORO), c.carga === C_VIDA ? 'vida' : 'agua')}</span>`;
+    bPlastrao.innerHTML = `Plastrão <small>${nomeCarga(col, PLASTRAO)}</small><span class="doses">${pips(dp, col.maxDoses(PLASTRAO), gas)}</span>`;
+    bEsfregar.hidden = bMina.hidden = c.carga !== C_VIDA;
     bColoforo.setAttribute('aria-pressed', String(escolhido === COLOFORO));
     bPlastrao.setAttribute('aria-pressed', String(escolhido === PLASTRAO));
     bAspirar.setAttribute('aria-pressed', String(aspirarToque));
+    bEsfregar.setAttribute('aria-pressed', String(esfregarToque));
     bDescarga.setAttribute('aria-pressed', String(descarga));
     tubos.title = `Hidratação ${Math.round(col.hid / 100)}%, integridade ${Math.round(col.integ / 100)}%`;
     if (tub) desenharTubos(tubos, tub, col.hid / K.VIDA_MAX, col.integ / K.VIDA_MAX);

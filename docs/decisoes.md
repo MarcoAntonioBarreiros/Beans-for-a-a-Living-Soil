@@ -1613,7 +1613,7 @@ Ajustes do J1 (o que o Marco apontou ao aprovar):
   - Teste novo em `tests/colembolo.test.js`: beiral de 10 células contorna com lado, W, diagonal e
     para fora; teto de 20 ou de pedra barra; S volta ao chão.
 
-### Parte A: os elementos que faltam no mundo (aguardando o teste do Marco)
+### Parte A: os elementos que faltam no mundo (aprovada pelo Marco em 07/12/2026)
 
 Os números estão em `params.js` (`P`, bloco J2; `INSUMOS`; `LUZ`). Escolhas de design marcadas com
 **(confirmar)** são propostas minhas, à espera do Marco.
@@ -1778,6 +1778,80 @@ experimento recarrega a página com `&exp=<id>`.
     tem 19 (uma faixa de 18 × 3), a Pseudomonas 40 e o Bacillus 74.
 - Testes: `tests/bancada-j2.test.js` (cada experimento faz o que o texto diz, com o controle; as
   cenas são válidas; determinismo).
+
+### Parte B: as cargas e as respostas (aguardando o teste do Marco)
+
+O Marco aprovou a Parte A ("Tudo aprovado", 07/12/2026) e pediu a Parte B, com nova parada para o
+teste. O que vale (os números ficam em `params.js`, `CARGAS` e `COLEMBOLO`; "(confirmar)" marca o que
+decidi sem ele e precisa do aval):
+- **Só a colônia depositada age.** As colônias do arsenal na fase são munição: ficam paradas até o
+  colêmbolo aspirar e depositar. A depositada age por `VIDA` tiques (uns 45 s), uma vez a cada
+  `PERIODO`, e depois fica inerte, como as do recife (`sim/cargas.js`). (confirmar)
+- **Colóforo com carga biológica** (B1): aspira uma célula por tique de uma colônia a até `ASPIRA_R`
+  do casco (alcance de 9 células do centro), uma espécie por vez; `DOSE_CEL` células por dose, as
+  mesmas três doses da água. Três usos: o jato de microcolônias (balístico, `VIDA_V`), esfregar (uma
+  célula a cada `ESFREGA` tiques na superfície encostada, a raiz primeiro) e a gota-mina (a dose fica
+  parada e só age depois de `MINA` tiques).
+- **Pouso:** a partícula de colônia que cai sem apoio desce até `ASSENTA` células até encostar e
+  afunda na água (é assim que a colônia chega ao fundo do tanque).
+- **A água que a colônia solta empurra a que estava ali** (novo, achado na bancada): uma célula de
+  água tem um soluto só, e o Fe e o P que o ácido soltou cercavam a solubilizadora e a Pseudomonas, que
+  paravam. Agora a célula encostada troca de lugar com uma vizinha pura (ou com o soluto da colônia)
+  ou junta o soluto dela numa vizinha igual, se couber (`cargas.js`, `abrir`). Só move: conserva.
+- **A pioverdina se espalha na água** (novo): com Fe dissolvido a até `PIOVERDINA_R` células pela
+  água, a Pseudomonas captura o Fe ali (a regra da Parte A, a mesma quantidade das duas); sem Fe por
+  perto, a pioverdina fica na água encostada e brilha. Antes ela só capturava o Fe encostado na
+  colônia, e o Fe do resto do tanque ficava. (confirmar)
+- **Inibição do Fusarium** só pelo Bacillus e pelo Trichoderma depositados (os do recife não contam)
+  e pela pioverdina, a até `INIBE_R`. Fe dissolvido a até `FE_R` e solo encharcado ou compactado fazem
+  ele crescer mais.
+- **O Trichoderma come o Fusarium e também o micélio branco** encostado, e cresce na direção do
+  Fusarium mais perto (até `BUSCA_R`). (confirmar)
+- **Rizóbio** (B2): esfregado ou em jato na zona jovem (as últimas `ZONA` células do eixo do ramo vivo)
+  forma um nódulo; fora dela, não. O nódulo é desenho por cima da raiz, 1 pixel = 1 célula, com os
+  sprites do lote 13 (`render/nodulo.js`); estágios em `NODULO_T`. Ácido forte a até `ACIDO_R`: fica
+  inativo (verde) e, depois de `ACIDO_MATA` ações com ácido, morto (marrom).
+- **Plastrão** (B3): troca o ar pelo gás, um gás por vez; a célula de gás aspirada vira ar (o gás
+  sai do bolsão). Metano e CO₂ saem em bolha que estoura em nuvem onde bater; a fosfina acende ao
+  sair e estoura em faíscas na boca (acendem palha e a nuvem de metano). Uma dose são 6 células de
+  gás: a nuvem de CO₂ de uma dose apaga só um fogo pequeno, com tiro direto, e se dilui em menos de
+  1 s (achado na bancada; não mexi no tamanho da dose).
+- **O fogo-fátuo não mata o colêmbolo** (chama fria); o fogo de palha e de gás continua matando.
+  (confirmar)
+- **Ácido forte desbota a colônia**: ela morre e vira matéria orgânica pálida; a solubilizadora
+  resiste. Vale também para as colônias depositadas: na bancada, o ácido da solubilizadora mata a
+  Pseudomonas que cai encostada nela.
+- **Explosão:** os pedaços das colônias voam e recolonizam onde caem (substitui a regra do G3, em que
+  viravam detrito); o pedaço de Fusarium que cai preso vira colônia nova, que cresce até
+  `FUSARIO_NOVA` células. A gota de chuva forte (≥ `RESPINGO_CHUVA`) que bate no Fusarium arranca
+  pedaço (respingo).
+- **Fogo:** a chama encostada queima a colônia (1 em `FOGO_VIDA` por tique), que vira matéria orgânica
+  tostada em brasa; as que têm esporos soltam esporos que sobem.
+- **Fusarium na ferida:** a ferida é a marca do J2 de nematoide na raiz; com Fusarium a até 2 células,
+  ele entra e a podridão avança pelo ramo; com `PODRE_FRACAO`% podre, o ramo morre e vira canal.
+- **Minhoca:** ácido na cabeça: solta muco e recua (a endógica volta pelo caminho e vira para o outro
+  lado; a anécica desce a galeria); atingida de novo depois de `DE_NOVO` tiques, morre e vira matéria
+  orgânica (húmus fresco). Explosão perto: só recua.
+- **Nematoide:** ácido forte (≥ `NEMA_ACIDO`) ou chama na cabeça mata; explosão perto arremessa.
+
+Bancada da Parte B (`?cena=j2&exp=<id>`), seis cenas novas com o colêmbolo jogável (o chão é agregado
+úmido, para ele não secar; morto, renasce no abrigo da cena). Na bancada, os botões só repõem o que
+o experimento precisa; o resto é o colêmbolo que faz.
+- `arsenal`: as quatro colônias do arsenal no chão e um alvo para cada uma (monte de areia, bacia
+  encharcada, tanque com crosta de calcário).
+- `ciclo`: dois tanques com P sobre óxido e um Fusarium no chão ao lado de cada um; a solubilizadora
+  devolve o P e o Fe (e o Fusarium ao lado cresce mais); a Pseudomonas, longe do ácido, captura o Fe.
+- `gases`: CO₂ num poço, metano e fosfina sob dois sinos de pedra, duas fogueiras pequenas em covas.
+  Achado: o sino de fosfina parado não acende sozinho (o gás encostado no ar não se mistura); o fátuo
+  acende quando o ar entra no sino, ao aspirar. A faixa longa de palha não serviu: o fogo corria mais
+  rápido que o CO₂ de uma dose; ficaram as fogueiras pequenas.
+- `rizobio`: uma raiz viva deitada; esfregar perto da ponta forma o nódulo; botão de água ácida.
+- `fusarium`: duas raízes iguais com Fusarium encostado; tratar a da esquerda (Trichoderma, Bacillus)
+  e "Ferir" as duas. A ferramenta `FERIDA` (só da bancada) faz a ferida do J2 numa célula de raiz.
+- `recife`: Fusarium na face de uma rocha (o tiro de ar do chão acerta), micélio, musgo, líquen e uma
+  concreção de ferro em cima; botões de ácido e de fogo.
+- Testes: `tests/cargas.test.js` (as mecânicas) e `tests/bancada-j2.test.js` (as cenas da Parte B,
+  com o colêmbolo aspirando e disparando pelas mesmas ações do controle).
 
 ## Em aberto
 

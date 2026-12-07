@@ -246,7 +246,7 @@ test('G3 — colônia sem apoio vira detrito (matéria orgânica escurecida) e c
   assert.ok(cor < 200, 'o detrito é escurecido');
 });
 
-test('G3 — actinomiceto tocado solta pó (esporos foscos) e se desfaz em parte; célula viva arrancada é detrito', () => {
+test('G3 — actinomiceto tocado solta pó (esporos foscos) e se desfaz em parte; célula viva arrancada voa como colônia (J2)', () => {
   // Parede de agregado à esquerda com uma crosta de actinomiceto.
   const pinta = (x, y) => x < 20 ? [M.AGREGADO, 0] : x < 23 && y >= 20 && y < 34 ? [M.VIDA, ESPECIE.ACTINO] : [M.AR, 0];
   const { w, sim } = cena(64, 64, pinta);
@@ -263,12 +263,15 @@ test('G3 — actinomiceto tocado solta pó (esporos foscos) e se desfaz em parte
   let resta = 0;
   for (let k = 0; k < p.n; k++) if (p.kind[k] === KIND.POEIRA && p.carga[k] === 1) resta++;
   assert.equal(resta, 0, 'o pó some (não é matéria)');
-  // Arrancada (como pela explosão ou pela ferramenta), a célula viva voa como matéria orgânica.
+  // Arrancada (como pela explosão ou pela ferramenta), a célula viva voa como colônia (J2, Parte B:
+  // o pedaço recoloniza onde cai; antes virava detrito).
   let i = -1;
   for (let y = 20; y < 34 && i < 0; y++) for (let x = 20; x < 23; x++) if (w.mat[w.index(x, y)] === M.VIDA) { i = w.index(x, y); break; }
+  const e = w.solk[i], s0 = w.sol[i];
   const k = p.lift(w, i % w.width, Math.floor(i / w.width), 0, -100);
   assert.ok(k >= 0);
-  assert.equal(p.mat[k], M.ORGANICA);
+  assert.equal(p.mat[k], M.VIDA);
+  assert.equal(p.solk[k], e); assert.equal(p.sol[k], s0);
   assert.equal(w.mat[i], M.AR);
 });
 

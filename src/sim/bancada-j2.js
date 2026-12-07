@@ -1,12 +1,17 @@
-import { M, P, CAP, SOL } from './params.js';
+import { M, P, CAP, SOL, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { paletaDe } from './pintura.js';
 import { PALHA } from './water.js';
 import { gerarFase, epsDaFase } from './fase.js';
+import { ESPECIE, tomVida } from './recife.js';
+import { CREME } from './raizviva.js';
+import { PLASTRAO, C_METANO, nomeCarga } from './colembolo.js';
 
-// Bancada do J2, Parte A (?cena=j2): um experimento por tela, para o Marco conferir no celular o que a
-// Parte A pôs no mundo (docs/cargas-j2.md, "O que observar"). É de teste, não conteúdo de jogo, como
-// as bancadas do M2 (ensaios.js): cada uma separa a causa do efeito, com um controle ao lado.
+// Bancada do J2 (?cena=j2): um experimento por tela, para o Marco conferir no celular o que o J2 pôs
+// no mundo (docs/cargas-j2.md, "O que observar"). É de teste, não conteúdo de jogo, como as bancadas
+// do M2 (ensaios.js): cada uma separa a causa do efeito, com um controle ao lado. Os da Parte A só
+// têm botões; os da Parte B trazem o colêmbolo do jogador (que coleta e dispara as cargas) e, quando
+// o experimento pede, raiz viva e colônias do recife que crescem (Simulation.bancada).
 //
 // Cada experimento monta uma cena pintada (o formato de paintedScene: material, água, cor, âncora,
 // solutos e EPS) e diz quais ações os botões põem na simulação. Os botões só enfileiram ações (cavar,
@@ -68,9 +73,58 @@ function copo(s, x0, x1, y0, y1, m = M.PEDRA, o) {
 }
 function fechar(s) {
   const { seen, ...scene } = s;
+  // As colônias pintadas tomam a cor pela regra do recife (família da espécie, contorno), como na fase.
+  const out = [0, 0, 0];
+  let vida = null;
+  for (let i = 0; i < s.mat.length; i++) {
+    if (s.mat[i] !== M.VIDA) continue;
+    tomVida(s.mat, s.sol, s.solk, s.width, i, out);
+    s.rgb.set(out, i * 3);
+    (vida ??= new Map()).set((out[0] << 16) | (out[1] << 8) | out[2], 1);
+  }
+  if (vida) seen.set(M.VIDA, vida);
   scene.palette = paletaDe(seen);
   return scene;
 }
+
+// Parte B. Colônia pintada (do arsenal ou do recife): células vivas da espécie e, da colônia `sol`
+// (a variante da cor). Ficam presas, como as da fase; as do arsenal são munição (não agem sozinhas).
+const colonia = (s, x0, x1, y0, y1, e, sol) => caixa(s, x0, x1, y0, y1, M.VIDA, { solk: e, sol });
+// Colônia do recife que cresce (como as da fase, recife.js): o Fusarium avança pela superfície.
+function cresce(s, id, x0, x1, y0, y1, e, sol) {
+  colonia(s, x0, x1, y0, y1, e, sol);
+  const celulas = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) celulas.push(y * s.width + x);
+  return { id, sol, especie: e, x: (x0 + x1) >> 1, y: (y0 + y1) >> 1, celulas, pontas: [], tamanho: celulas.length, n: celulas.length, tx: 1, ty: 0 };
+}
+// Raiz viva deitada (o ramo de raizviva.js): eixo na linha y, da base em x0 até a ponta em x1, com
+// `raio` células para cada lado, na cor da raiz viva da fase (contorno escuro, luz de cima, miolo creme).
+function raiz(s, id, x0, x1, y, raio) {
+  const W = s.width, eixo = [], celulas = [], dono = new Set(), passo = x1 >= x0 ? 1 : -1;
+  for (let x = x0; x !== x1 + passo; x += passo) {
+    eixo.push(x, y);
+    for (let dy = -raio; dy <= raio; dy++) { const i = (y + dy) * W + x; celulas.push(i); dono.add(i); }
+  }
+  for (const i of celulas) {
+    const x = i % W, yy = (i - x) / W;
+    let borda = false, luz = false;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (!dono.has(i + dx + dy * W)) { borda = true; if (dx < 0 || dy < 0) luz = true; }
+    const c = borda ? (luz ? CREME[1] : CREME[0]) : (!dono.has(i - 2) || !dono.has(i - 2 * W)) ? CREME[2] : CREME[1];
+    const h = hash(11, x, yy, 409) % 9 - 4;
+    pinta(s, x, yy, M.RAIZ, { cores: [[c[0] + h, c[1] + h, c[2] + h]] });
+  }
+  return { id, ordem: 0, pai: -1, base: 0, raio, eixo, celulas, filhos: [] };
+}
+// O colêmbolo do jogador começa em (x, y) (o centro, 5 linhas acima do chão) e renasce ali.
+const colembolo = (x, y) => ({ x, y, abrigos: [{ x: x - 4, y: y - 6, w: 8, h: 8 }] });
+// Chão da Parte B: agregado úmido de `chao` até a pedra (o colêmbolo anda nele; na pedra seca, ele
+// resseca), com a moldura de pedra.
+function terreno(s, chao) {
+  moldura(s);
+  caixa(s, 1, s.width - 2, chao, chao + 3, M.AGREGADO);
+  caixa(s, 1, s.width - 2, chao + 4, PISO - 1, M.PEDRA);
+}
+const vivas = (w, x0, x1, y0, y1, e) => conta(w, x0, x1, y0, y1, i => w.mat[i] === M.VIDA && w.solk[i] === e);
 
 // Ações dos botões (t = primeiro tique livre). Pincel célula a célula (raio 0) num retângulo.
 const area = (ferramenta, x0, x1, y0, y1, t) => {
@@ -307,6 +361,211 @@ function colonias() {
   return { scene: deFase(s, f), acoes: [], alvos, medir: () => '' };
 }
 
+// ---------- Parte B: o colêmbolo coleta e dispara ----------
+// Em todas: o chão é agregado úmido na linha `chao`, o colêmbolo começa em x = `inicio` e as colônias
+// do arsenal ficam no chão (munição: só agem depois de depositadas pelo colêmbolo).
+
+// 8. Coletar e disparar: quatro colônias do arsenal à esquerda; à direita, um alvo para cada.
+// (a) Monte de areia solta: o Bacillus cola os grãos (o tiro de ar espalha a areia solta e não a
+// colada) e espuma. (b) Bacia de matéria orgânica encharcada, alagada: a desnitrificante solta N₂O
+// (no chão úmido comum, nada). (c) Tanque com água sobre uma crosta de calcário (impermeável), com
+// solo seco embaixo: o ácido da solubilizadora dissolve a crosta e a água desce; a Pseudomonas acende
+// a água.
+const ARSENAL = { chao: 50, inicio: 31,
+  colonias: [[3, ESPECIE.PSEUDOMONAS, 2], [13, ESPECIE.SOLUBILIZADORA, 3], [46, ESPECIE.BACILLUS, 4], [56, ESPECIE.DESNITRIFICANTE, 5]],
+  areia: { x: 80, topo: 43 }, bacia: { x: [96, 116], topo: 48, agua: [50, 51], lama: [52, 59] },
+  crosta: { x: [128, 154], topo: 38, agua: [41, 46], calcario: [47, 48], seco: [49, 57] } };
+function arsenal() {
+  const s = cena(), F = ARSENAL, G = F.chao;
+  terreno(s, G);
+  for (const [x, e, sol] of F.colonias) colonia(s, x, x + 5, G - 3, G - 1, e, sol);
+  for (let y = F.areia.topo; y < G; y++) { const m = y - F.areia.topo + 1; caixa(s, F.areia.x - m, F.areia.x + m, y, y, M.AREIA); }
+  const b = F.bacia;
+  copo(s, b.x[0], b.x[1], b.topo, b.lama[1]);
+  caixa(s, b.x[0], b.x[1], b.topo, b.agua[0] - 1, M.AR);
+  caixa(s, b.x[0], b.x[1], b.agua[0], b.agua[1], M.AGUA);
+  caixa(s, b.x[0], b.x[1], b.lama[0], b.lama[1], M.ORGANICA, { agua: CAP[M.ORGANICA] });
+  const c = F.crosta;
+  copo(s, c.x[0], c.x[1], c.topo, c.seco[1]);
+  caixa(s, c.x[0], c.x[1], c.topo, c.agua[0] - 1, M.AR);
+  caixa(s, c.x[0], c.x[1], c.agua[0], c.agua[1], M.AGUA);
+  caixa(s, c.x[0], c.x[1], c.calcario[0], c.calcario[1], M.CALCARIO);
+  caixa(s, c.x[0], c.x[1], c.seco[0], c.seco[1], M.AGREGADO, { agua: 0 });
+  const a0 = F.areia.x - (G - F.areia.topo), a1 = F.areia.x + (G - F.areia.topo);
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), acoes: [],
+    medir(sim, w) {
+      const k = w.cargas?.contas ?? {};
+      const agua = conta(w, c.x[0], c.x[1], c.topo, c.calcario[1], i => w.mat[i] === M.AGUA);
+      const solta = conta(w, a0 - 6, a1 + 6, 0, G - 1, i => w.mat[i] === M.AREIA);
+      return `areia: ${solta} solta, ${k.coladas ?? 0} colada, espuma ${k.bolhas ?? 0} bolhas`
+        + ` — N₂O ${k.n2o ?? 0}, nitrato perdido ${w.solutos?.nitratoPerdido ?? 0}`
+        + ` — crosta: ${agua} de água em cima, ácido ${k.acido ?? 0}, pioverdina ${k.pioverdina ?? 0}`;
+    },
+  };
+}
+
+// 9. Ciclo do P com as cargas: dois tanques iguais com uma lâmina rasa de água com P (a pluma) sobre
+// óxido de ferro, e uma colônia de Fusarium no chão ao lado de cada um. Primeiro a pluma apaga
+// sozinha (o óxido prende o P; a lâmina é rasa para ele prender tudo). Depois: a solubilizadora no
+// tanque da esquerda solta ácido, que dissolve o óxido e devolve o P (a pluma volta) e o Fe; o Fe
+// dissolvido faz o Fusarium ao lado crescer mais; a Pseudomonas solta pioverdina, que captura o Fe
+// (o brilho dela apaga) e faz o Fusarium perto parar. O da direita é o controle.
+const CICLO = { chao: 50, inicio: 26, pseudo: 4, solub: 44, copos: [[68, 90], [116, 138]], topo: 42, agua: [46, 48], oxido: [49, 51], fusario: [3, 7], dose: 60 };
+function ciclo() {
+  const s = cena(), F = CICLO, G = F.chao;
+  terreno(s, G);
+  colonia(s, F.pseudo, F.pseudo + 5, G - 3, G - 1, ESPECIE.PSEUDOMONAS, 2);
+  colonia(s, F.solub, F.solub + 5, G - 3, G - 1, ESPECIE.SOLUBILIZADORA, 3);
+  const crescem = F.copos.map(([x0, x1], k) => {
+    copo(s, x0, x1, F.topo, F.oxido[1]);
+    caixa(s, x0, x1, F.topo, F.agua[0] - 1, M.AR);
+    caixa(s, x0, x1, F.agua[0], F.agua[1], M.AGUA, { solk: SOL.FOSFATO, sol: F.dose });
+    caixa(s, x0, x1, F.oxido[0], F.oxido[1], M.OXIDO, { sol: P.FE_STOCK, solk: 0 });
+    return cresce(s, 1 + k, x1 + F.fusario[0], x1 + F.fusario[1], G - 3, G - 1, ESPECIE.FUSARIUM, 5 + k);
+  });
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), crescem, acoes: [],
+    medir(sim, w) {
+      const lado = ([x0, x1], k) => {
+        const y1 = F.oxido[1], fim = k ? w.width - 2 : F.copos[1][0] - 3;
+        const preso = conta(w, x0, x1, F.oxido[0], y1, i => w.mat[i] === M.OXIDO ? w.solk[i] : 0);
+        return { p: soluto(w, x0, x1, F.topo, y1, SOL.FOSFATO), preso, fe: soluto(w, x0, x1, F.topo, y1, SOL.FERRO),
+          pv: soluto(w, x0, x1, F.topo, y1, SOL.PIOVERDINA), fus: vivas(w, x1 + 1, fim, 0, G + 3, ESPECIE.FUSARIUM) };
+      };
+      const [a, b] = F.copos.map(lado);
+      return `P na água: tratado ${a.p} · controle ${b.p} — P preso: ${a.preso} · ${b.preso} — Fe na água: ${a.fe} · ${b.fe}`
+        + ` — pioverdina: ${a.pv} — Fusarium: ${a.fus} · ${b.fus} células`;
+    },
+  };
+}
+
+// 10. Gases do plastrão: CO₂ num poço (pesado, fica no fundo), metano e fosfina presos sob dois sinos
+// de pedra (leves, ficam no teto): passar por baixo do sino encosta no gás. À direita, duas fogueiras
+// pequenas de palha seca em covas no chão. A fosfina acende quando o ar entra no sino (fogo-fátuo,
+// chama fria) e o sino se esvazia: "Encher" repõe os três gases. "Acender as fogueiras" põe fogo nas
+// duas pela ponta: a dose de CO₂ disparada direto numa delas (nuvem pesada, AIR_APAGA) apaga a chama
+// e a brasa; a outra é o controle. Uma dose é pouca: só apaga fogo pequeno, com tiro direto.
+const GASES = { chao: 50, inicio: 12, poco: [22, 44], sinos: [[52, 76, 0], [84, 108, SOL.FOSFINA]], teto: 30, boca: 40,
+  covas: [[120, 128], [144, 152]], fundo: 2, palha: 2 };
+function gases() {
+  const s = cena(), F = GASES, G = F.chao;
+  terreno(s, G);
+  caixa(s, F.poco[0], F.poco[1], G, G + 3, M.GAS, { solk: SOL.CO2 });
+  for (const [x0, x1, solk] of F.sinos) {
+    caixa(s, x0, x1, F.teto, F.teto + 1, M.PEDRA);
+    caixa(s, x0, x0 + 1, F.teto, F.boca, M.PEDRA); caixa(s, x1 - 1, x1, F.teto, F.boca, M.PEDRA);
+    caixa(s, x0 + 2, x1 - 2, F.teto + 2, F.boca, M.GAS, { solk });
+  }
+  // Cova: ar nas primeiras F.fundo linhas abaixo do chão, palha seca nas F.palha de baixo.
+  for (const [x0, x1] of F.covas) {
+    caixa(s, x0, x1, G, G + F.fundo - 1, M.AR);
+    caixa(s, x0, x1, G + F.fundo, G + F.fundo + F.palha - 1, M.ORGANICA, { agua: 0, cores: PALHA });
+  }
+  const [s1, s2] = F.sinos, topoPalha = G + F.fundo;
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5),
+    acoes: [
+      { rotulo: 'Encher os sinos e o poço', gerar: t => [...area('METANO', s1[0] + 2, s1[1] - 2, F.teto + 2, F.boca, t),
+        ...area('FOSFINA', s2[0] + 2, s2[1] - 2, F.teto + 2, F.boca, t), ...area('CO2', F.poco[0], F.poco[1], G, G + 3, t)] },
+      { rotulo: 'Acender as fogueiras', gerar: t => F.covas.map(([x0]) => ({ tique: t, ferramenta: 'FOGO', x: x0 + 1, y: topoPalha, raio: 0 })) },
+    ],
+    medir(sim, w) {
+      const g = w.gasLedger, col = sim.colembolo, pl = col?.plastrao;
+      const nome = !pl ? '' : `${nomeCarga(col, PLASTRAO)} (${pl.carga >= C_METANO ? pl.gas : pl.ar})`;
+      const total = (F.covas[0][1] - F.covas[0][0] + 1) * F.palha;
+      const covas = F.covas.map(([x0, x1], k) => `cova ${k + 1}: chamas ${chamasEm(w, x0 - 1, x1 + 1)}, palha ${conta(w, x0, x1, topoPalha, G + F.fundo + F.palha - 1, i => w.mat[i] === M.ORGANICA)} de ${total}`);
+      return `plastrão: ${nome} — ${covas.join(' · ')} — fogos-fátuos ${sim.reactions.counts.fatuo} · gás queimado ${g.queimado}`;
+    },
+  };
+}
+
+// 11. Rizóbio e nódulo: uma raiz viva deitada (a ponta à direita); a zona jovem (dos pelos
+// radiculares, onde o rizóbio entra) são as últimas ZONA células, perto da ponta. Esfregar o rizóbio
+// ali forma um nódulo (primórdio, jovem, maduro); esfregar no trecho velho, não. O botão derrama água
+// ácida em cima da zona jovem: o nódulo para (verde, inativo) e, demorando, morre.
+const RIZOBIO = { chao: 50, inicio: 18, colonia: 3, raiz: [26, 154], eixo: 47, raio: 2, calha: [80, 156], borda: 38 };
+function rizobio() {
+  const s = cena(), F = RIZOBIO, G = F.chao;
+  terreno(s, G);
+  colonia(s, F.colonia, F.colonia + 5, G - 3, G - 1, ESPECIE.RIZOBIO, 2);
+  const r = raiz(s, 0, F.raiz[0], F.raiz[1], F.eixo, F.raio);
+  // Depois da ponta, uma parede de pedra até o chão segura a água ácida em cima da raiz.
+  caixa(s, F.raiz[1] + 1, F.calha[1], F.borda, G - 1, M.PEDRA);
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), raizes: [r],
+    acoes: [{ rotulo: 'Água ácida na zona jovem', gerar: t => area('ACIDO', F.raiz[1] - CG.ZONA, F.raiz[1] - 2, F.borda + 2, F.borda + 3, t) }],
+    medir(sim, w) {
+      const n = w.cargas?.nodulos ?? [];
+      const est = ['primórdio', 'jovem', 'maduro'], st = ['ativo', 'inativo', 'morto'];
+      const lista = n.map(o => o.estagio < 0 ? 'começando' : `${est[o.estagio]} ${st[o.estado]}`).join(', ');
+      return `nódulos: ${n.length}${lista ? ` (${lista})` : ''} — a zona jovem começa em x ${F.raiz[1] - CG.ZONA}`;
+    },
+  };
+}
+
+// 12. Fusarium e a ferida: duas raízes vivas iguais (esquerda tratável, direita controle, separadas
+// por uma parede), cada uma com uma colônia de Fusarium encostada em cima. O Fusarium encostado na
+// raiz inteira não faz nada; "Ferir" faz a ferida do J2 (nematoide) no mesmo ponto das duas, ao lado
+// do Fusarium: ele entra, a podridão avança pelo ramo e o ramo morre. Antes de ferir, dá para tratar
+// a da esquerda: o Trichoderma (no chão) cresce sobre o Fusarium e o consome; o Bacillus (na
+// prateleira) para o crescimento dele em volta.
+const FUSARIUM = { chao: 50, inicio: 18, tricho: 3, prateleira: [1, 12, 36], raizes: [[30, 76], [112, 158]], eixo: 47, raio: 2, ferida: 22, parede: [79, 81] };
+function fusarium() {
+  const s = cena(), F = FUSARIUM, G = F.chao, topo = F.eixo - F.raio;
+  terreno(s, G);
+  caixa(s, F.parede[0], F.parede[1], 22, G - 1, M.PEDRA);
+  colonia(s, F.tricho, F.tricho + 5, G - 3, G - 1, ESPECIE.TRICHODERMA, 2);
+  const [p0, p1, py] = F.prateleira;
+  caixa(s, p0, p1, py, py + 1, M.PEDRA);
+  colonia(s, p0 + 3, p0 + 8, py - 3, py - 1, ESPECIE.BACILLUS, 4);
+  const raizes = F.raizes.map(([x0, x1], k) => raiz(s, k, x0, x1, F.eixo, F.raio));
+  const crescem = F.raizes.map(([x0], k) => cresce(s, 1 + k, x0 + F.ferida + 2, x0 + F.ferida + 7, topo - 3, topo - 1, ESPECIE.FUSARIUM, 5 + k));
+  const feridas = F.raizes.map(([x0]) => [x0 + F.ferida, topo]);
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), raizes, crescem,
+    acoes: [{ rotulo: 'Ferir as duas raízes', gerar: t => feridas.map(([x, y]) => ({ tique: t, ferramenta: 'FERIDA', x, y, raio: 0 })) }],
+    medir(sim, w) {
+      const rz = sim.raizes, estado = r => !r ? '' : r.estado ? 'morta' : r.podre ? 'apodrecendo' : 'viva';
+      const lado = ([x0, x1]) => vivas(w, x0 - 4, Math.min(w.width - 2, x1 + 2), 0, G - 1, ESPECIE.FUSARIUM);
+      return `raiz tratada: ${estado(rz?.ramos[0])} · controle: ${estado(rz?.ramos[1])} — feridas ${rz?.feridas.size ?? 0}`
+        + ` — Fusarium: ${lado(F.raizes[0])} · ${lado(F.raizes[1])} células — o Trichoderma comeu ${w.cargas?.contas.consumidas ?? 0}`;
+    },
+  };
+}
+
+// 13. O recife responde: um bloco de pedra com Fusarium que cresce na face da esquerda (de frente
+// para o colêmbolo) e colônias do recife em cima (micélio branco, musgo, líquen) e uma concreção de
+// ferro. O tiro de ar (o do J1) explode: os pedaços das colônias voam e recolonizam onde caem (o
+// Fusarium que cai preso vira colônia nova, que cresce). Os botões põem água ácida (as colônias
+// desbotam; a concreção solta Fe) e chamas encostadas nas colônias de cima (a colônia queima e os
+// esporos sobem).
+const RECIFE_B = { chao: 50, inicio: 22, rocha: [92, 152, 32] };
+function recife() {
+  const s = cena(), F = RECIFE_B, G = F.chao, [r0, r1, ry] = F.rocha;
+  terreno(s, G);
+  caixa(s, r0, r1, ry, G - 1, M.PEDRA);
+  const crescem = [cresce(s, 1, r0 - 3, r0 - 1, ry + 2, ry + 12, ESPECIE.FUSARIUM, 5)];
+  colonia(s, r0 + 4, r0 + 18, ry - 3, ry - 1, ESPECIE.MICELIO, 4);
+  colonia(s, r0 + 22, r0 + 30, ry - 3, ry - 1, ESPECIE.MUSGO, 2);
+  caixa(s, r0 + 34, r0 + 40, ry - 4, ry - 1, M.OXIDO, { sol: P.FE_STOCK, solk: P.P_LEGADO });
+  colonia(s, r0 + 44, r0 + 54, ry - 3, ry - 1, ESPECIE.LIQUEN, 3);
+  // As chamas do botão: uma linha de ar logo acima de cada colônia de cima.
+  const chamas = [[r0 + 4, r0 + 18], [r0 + 22, r0 + 30], [r0 + 44, r0 + 54]].flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k));
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), crescem,
+    acoes: [
+      { rotulo: 'Água ácida no recife', gerar: t => area('ACIDO', r0 + 4, r1 - 4, ry - 10, ry - 9, t) },
+      { rotulo: 'Fogo no recife', gerar: t => chamas.map(x => ({ tique: t, ferramenta: 'FOGO', x, y: ry - 4, raio: 0 })) },
+    ],
+    medir(sim, w) {
+      const c = sim.reactions.counts;
+      return `Fusarium: ${vivas(w, 1, w.width - 2, 0, G - 1, ESPECIE.FUSARIUM)} células, ${sim.recife?.novas ?? 0} colônias novas`
+        + ` — desbotadas ${c.desbota ?? 0} · queimadas ${c.vidaQueimada ?? 0} — Fe na água ${soluto(w, 1, w.width - 2, 0, G + 3, SOL.FERRO)}`;
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'fatuo', nome: 'Fogo-fátuo', montar: fatuo,
     observar: 'Toque em "Abrir os bolsões". Esquerda (metano com fosfina): a fosfina acende sozinha ao encontrar o ar e a chama azul-pálida pega no metano. Direita (só metano): o gás sai e não acende.' },
@@ -322,5 +581,18 @@ export const EXPERIMENTOS = [
     observar: 'O mesmo trecho da fase com os dois manejos. Toque em "Chuva forte". Esquerda (direto): palha e agregados com EPS, a água entra. Direita (convencional): os agregados desmancham e selam a superfície, e a água empoça em cima.' },
   { id: 'colonias', nome: 'Colônias do arsenal', montar: colonias,
     observar: 'Uma colônia de cada tipo (a de tamanho mediano da fase), na escala do jogo. Da esquerda para a direita: rizóbio (faixa no sulco), solubilizadora, Pseudomonas (a única de brilho verde), Bacillus (borda rugosa) e desnitrificante. Dá para reconhecer cada uma de longe? "Onde estão?" marca cada uma; + aproxima e arrastar move.' },
+  // Parte B: o colêmbolo do jogador entra em cena.
+  { id: 'arsenal', nome: 'B · Coletar e disparar', montar: arsenal,
+    observar: 'No chão, da esquerda: Pseudomonas, solubilizadora, Bacillus e desnitrificante. Encoste numa e segure "Aspirar": o colóforo leva só aquela (esvazie para trocar). Dispare: a colônia voa, assenta onde cai (na água, afunda) e age. Bacillus no monte de areia: espuma branca e os grãos colados (um tiro de ar depois espalha a areia solta e não a colada). Desnitrificante na bacia alagada: solta N₂O; no chão comum, nada. Solubilizadora no tanque da direita: o ácido dissolve a crosta de calcário (bolhas de CO₂) e a água desce para o solo seco; no seco, ela espera. Pseudomonas na água: verde luminoso.' },
+  { id: 'ciclo', nome: 'B · Ciclo do P', montar: ciclo,
+    observar: 'Os dois tanques têm uma lâmina de água com P (brilha) sobre óxido de ferro; no chão ao lado de cada um cresce um Fusarium. Primeiro a pluma apaga sozinha (o óxido prende o P). Leve a solubilizadora (direita da casa) ao tanque da esquerda: o ácido solta o P (a pluma volta) e o Fe, e o Fusarium ao lado passa a crescer mais que o do controle. Depois leve a Pseudomonas (esquerda da casa) para a outra ponta do mesmo tanque, longe da solubilizadora (o ácido forte mata a Pseudomonas que encosta nele): a pioverdina se espalha pela água e captura o Fe (onde há Fe ela não brilha; quando sobra, acende verde), e o Fusarium perto dela cresce mais devagar. A solubilizadora segue soltando ácido por uns 45 s, então o Fe não zera.' },
+  { id: 'gases', nome: 'B · Gases do plastrão', montar: gases,
+    observar: 'Segure "Aspirar" dentro do gás (o plastrão troca o ar pelo gás, um gás por vez): no poço (CO₂, pesado), sob o primeiro sino (metano) ou sob o segundo (fosfina: o ar que entra no sino a acende, chama fria que não mata, e o sino se esvazia; "Encher" repõe). Dispare o plastrão: metano sai em nuvem inflamável; fosfina estoura em faíscas na saída (acendem a palha e a nuvem de metano); CO₂ sai em nuvem pesada. "Acender as fogueiras" acende as duas covas de palha pela ponta esquerda e o fogo leva uns 3 s para tomar a cova. Com CO₂ no plastrão, fique a umas 10 células da primeira cova e dispare direto na palha que queima: a nuvem pesada assenta e apaga (a palha que sobrou fica); a segunda cova é o controle e queima até o fim. A nuvem de CO₂ de uma dose é pequena e se dilui em menos de 1 s: errou o alvo, não apaga (o CO₂ do poço dá duas doses). Perto do fogo o colêmbolo morre. "Recomeçar" repõe a palha.' },
+  { id: 'rizobio', nome: 'B · Rizóbio e nódulo', montar: rizobio,
+    observar: 'Aspire o rizóbio (a mancha à esquerda), suba na raiz e segure "Esfregar" perto da ponta (a zona jovem, as últimas 70 células, à direita): ele sai célula a célula na raiz. Em uns 4 s nasce o primórdio do nódulo, depois o jovem (15 s) e o maduro (30 s), rosado. Esfregar no trecho velho (perto da base, à esquerda) não forma nódulo. Com o nódulo feito, saia de cima e aperte "Água ácida na zona jovem": ele fica verde (inativo) e, uns 5 s depois, marrom (morto).' },
+  { id: 'fusarium', nome: 'B · Fusarium e a ferida', montar: fusarium,
+    observar: 'Duas raízes iguais com Fusarium encostado (o da direita é o controle). Sem ferida, nada acontece. Trate a da esquerda: Trichoderma (no chão) disparado no Fusarium cresce sobre ele e o consome; Bacillus (na prateleira) para o crescimento em volta. Depois toque em "Ferir": onde ainda há Fusarium encostado na ferida, ele entra, a podridão (roxa-escura) avança pela raiz e ela morre.' },
+  { id: 'recife', nome: 'B · O recife responde', montar: recife,
+    observar: 'Dispare o ar (plastrão) na face da rocha, onde está o Fusarium (dá para mirar reto, do chão): a explosão arranca pedaços, que voam e recolonizam onde caem; o Fusarium que cai preso vira colônia nova e cresce (veja "colônias novas"). O micélio, o musgo e o líquen ficam em cima da rocha. "Água ácida no recife": as colônias desbotam (a solubilizadora resiste) e a concreção de ferro solta Fe na água. "Fogo no recife": as colônias de cima queimam e viram matéria orgânica tostada; as que têm esporos soltam esporos que sobem.' },
 ];
 export const experimento = id => EXPERIMENTOS.find(e => e.id === id) ?? EXPERIMENTOS[0];

@@ -1,6 +1,7 @@
-import { M, P, CAP, SOL, QUEIMA } from './params.js';
+import { M, P, CAP, SOL, QUEIMA, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
+import { ESPECIE, recolorir } from './recife.js';
 import { Fire, FOGO } from './fogo.js';
 import { Pressure } from './pressao.js';
 
@@ -47,6 +48,8 @@ const acidOn = (w, i) => {
 const fixes = (w, j) => w.mat[j] === M.OXIDO && w.solk[j] < P.P_FIXA_MAX && w.sol[j] >= P.FE_STOCK && !acidOn(w, j);
 const dryOrganic = (w, j) => w.mat[j] === M.ORGANICA && w.wat[j] * 256 < CAP[M.ORGANICA] * P.FOGO_SECO;
 const N8 = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+// J2 (Parte B): colônia que o ácido forte desbota (a solubilizadora, que o produz, resiste).
+const desbota = (w, j) => w.mat[j] === M.VIDA && w.solk[j] !== ESPECIE.SOLUBILIZADORA;
 
 export const REACOES = [
   { nome: 'desagregacao', rotulo: 'Água que chega rápido + agregado seco sem EPS → grãos soltos e ar',
@@ -67,6 +70,9 @@ export const REACOES = [
   { nome: 'fixacao', rotulo: 'Água com P + óxido de ferro intacto → o P fica preso no óxido (a pluma apaga); o óxido que o ácido atacou não prende mais',
     mats: [M.OXIDO], b: fixes, a: plume, taxa: P.REA_FIXA, energia: 'nenhuma: a pluma perde o brilho',
     reagir: (R, w, i, j) => R.fix(w, i, j) },
+  { nome: 'desbota', rotulo: 'Ácido forte + colônia → a colônia morre e desbota (vira matéria orgânica pálida); a solubilizadora resiste',
+    mats: [M.VIDA], b: desbota, a: (w, j) => acid(w, j) && w.sol[j] >= CG.DESBOTA_MIN, taxa: CG.DESBOTA, energia: 'nenhuma: a cor some',
+    reagir: (R, w, i, j) => R.desbotar(w, i, j) },
   { nome: 'fosfato', rotulo: 'Água + superfosfato → P dissolvido (pluma)',
     mats: [M.SUPERFOSFATO], b: (w, j) => w.mat[j] === M.SUPERFOSFATO && w.sol[j] > 0, a: solvent, taxa: P.REA_P, energia: 'pluma com brilho fraco',
     reagir: (R, w, i, j) => R.dissolve(w, i, j) },
@@ -503,6 +509,18 @@ export class Reactions {
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
     if (!w.sol[i] && !w.solk[i]) this.empty(w, i, x, y);
     w.touch(x, y); release(w, x, y, 2, true);
+  }
+  // Desbota: a célula viva i vira matéria orgânica pálida (presa onde estava) e gasta ácido de j.
+  desbotar(w, i, j) {
+    const x = i % w.width, y = w.top + Math.floor(i / w.width);
+    if (w.cargas) w.cargas.marca[i] = 0;
+    w.mat[i] = M.ORGANICA; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
+    w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
+    w.cr[i] = (w.cr[i] + 3 * 176) >> 2; w.cg[i] = (w.cg[i] + 3 * 166) >> 2; w.cb[i] = (w.cb[i] + 3 * 146) >> 2;
+    w.sol[j] = Math.max(0, w.sol[j] - CG.DESBOTA_GASTO);
+    if (!w.sol[j]) w.solk[j] = 0;
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    w.poreVersion++; w.touch(x, y);
   }
   // Fixação: a água com P perde P para o óxido encostado (o óxido guarda até P_FIXA_MAX).
   fix(w, i, j) {

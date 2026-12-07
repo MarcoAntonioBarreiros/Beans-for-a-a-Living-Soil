@@ -1,7 +1,7 @@
-import { M, P, HARD, SOL, RECIFE } from './params.js';
+import { M, P, HARD, SOL, RECIFE, CARGAS } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
-import { detrito } from './recife.js';
+import { ESPECIE } from './recife.js';
 
 // Partículas livres (M3), como no Noita: a célula que recebe impulso sai da grade e voa, levando
 // tudo o que tinha (material, cor herdada da pintura, água, biologia e soluto). Voa com gravidade e
@@ -17,9 +17,13 @@ import { detrito } from './recife.js';
 // carga do colêmbolo), PROJETIL (o tiro do lançador, que estoura no impacto), FAISCA (brasa
 // emissiva que gruda no teto e pinga esfriando; não é matéria) e POEIRA (fria, da explosão; não é
 // matéria, só some).
+//
+// J2 (Parte B): o pedaço de colônia do recife (VIDA) voa como colônia e recoloniza onde cai (o mundo
+// decide como, em cargas.js: `vida`); as bolhas de metano e de CO₂ do plastrão são projéteis que
+// estouram em nuvem no ar (a quantidade de gás vai em `sol`).
 
 export const KIND = Object.freeze({ MATERIA: 0, PROJETIL: 1, FAISCA: 2, POEIRA: 3 });
-export const CARGA = Object.freeze({ AGUA: 1, AR: 2, ACIDO: 3, FAISCA: 4 });
+export const CARGA = Object.freeze({ AGUA: 1, AR: 2, ACIDO: 3, FAISCA: 4, METANO: 5, CO2: 6 });
 const ONE = 256, HALF = 128;
 const sign = v => (v > 0) - (v < 0);
 const abs = Math.abs;
@@ -40,8 +44,12 @@ export class Particles {
     // Explosões recentes, só para o desenho (clarão do M5): {x, y, energia, tique}. A simulação
     // nunca lê esta lista, e ela não entra no hash.
     this.flashes = [];
-    // Quem precisa saber das explosões no mesmo tique (o colêmbolo do J1): (x, y, energia, raio).
+    // Quem precisa saber das explosões no mesmo tique (o colêmbolo, os nematoides e as minhocas):
+    // (x, y, energia, raio).
     this.aoExplodir = null;
+    // J2: as cargas (cargas.js): sabem quando uma célula de colônia sai da grade e decidem onde ela
+    // volta (solta(w, i, k) e pousar(w, parts, k, x, y)).
+    this.vida = null;
     this.w = w;
   }
   // Água guardada nas partículas (entra no livro-caixa do mundo).
@@ -78,11 +86,9 @@ export class Particles {
     if (w.sol) { this.sol[k] = w.sol[i]; this.solk[k] = w.solk[i]; w.sol[i] = w.solk[i] = 0; }
     // Gesso que voa é estilhaço (sol = 1): ao pousar, é cascalho e não se parte de novo.
     if (m === M.GESSO) this.sol[k] = 1;
-    // Pedaço de colônia do recife arrancado (G3): é detrito, matéria orgânica escurecida.
-    if (m === M.VIDA) {
-      const c = detrito(this.cr[k], this.cg[k], this.cb[k]);
-      this.mat[k] = M.ORGANICA; this.cr[k] = c[0]; this.cg[k] = c[1]; this.cb[k] = c[2]; this.sol[k] = this.solk[k] = 0;
-    }
+    // Pedaço de colônia do recife arrancado: voa como colônia (sol: a colônia; solk: a espécie) e
+    // recoloniza onde cai (J2, Parte B; antes virava detrito).
+    if (m === M.VIDA) this.vida?.solta(w, i, k);
     w.mat[i] = M.AR; w.wat[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.anchor[i] = 0;
     w.vx[i] = w.vy[i] = 0; w.flags[i] = 0;
     w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
@@ -111,6 +117,9 @@ export class Particles {
     }
     if (tx < 0) return false;
     const i = w.index(tx, ty), m = this.mat[k];
+    // Colônia: volta à grade como colônia (as cargas decidem se ela age, se é Fusarium que se espalha
+    // ou se só fica, como as do recife).
+    if (m === M.VIDA && this.vida) { this.vida.pousar(w, this, k, tx, ty); this.remove(k); return true; }
     if (!m) {
       // Microcolônia: a biologia passa para o sólido logo abaixo (ou ao lado) de onde ela parou.
       for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
@@ -250,10 +259,11 @@ export class Particles {
   }
   // Pó do actinomiceto tocado (G3): esporos, poeira fria e fosca (carga 1: sem o brilho da poeira
   // da explosão), na cor da colônia, saindo devagar em volta de (cx, cy). Não é matéria: só some.
-  esporos(w, cx, cy, r, g, b, n) {
+  // `sobe`: empurrão para cima (os esporos que o calor do fogo levanta).
+  esporos(w, cx, cy, r, g, b, n, sobe = 0) {
     for (let q = 0; q < n; q++) {
       const h = hash(w.seed, w.tick, cy * w.width + cx + q * 7919, 99), v = RECIFE.PO_V;
-      const p = this.spawn(cx * ONE + HALF, cy * ONE + HALF, (h % (2 * v + 1)) - v, ((h >>> 10) % (2 * v + 1)) - v, KIND.POEIRA);
+      const p = this.spawn(cx * ONE + HALF, cy * ONE + HALF, (h % (2 * v + 1)) - v, ((h >>> 10) % (2 * v + 1)) - v - sobe, KIND.POEIRA);
       if (p < 0) return;
       this.carga[p] = 1; this.life[p] = RECIFE.PO_VIDA + ((h >>> 20) % RECIFE.PO_VIDA);
       this.cr[p] = r; this.cg[p] = g; this.cb[p] = b;
@@ -378,6 +388,12 @@ export class Particles {
     if (m === M.GAS) { this.land(w, k); return false; }
     if (m === M.AGUA || m === M.MUCILAGEM) {
       const fast = speed >= P.PART_SPLASH_V;
+      // J2: gota de chuva forte que bate no Fusarium arranca um pedaço (esporos por respingo).
+      if (hit === M.VIDA && w.rain >= CARGAS.RESPINGO_CHUVA && fast && w.inside(hx, hy)) {
+        const j = w.index(hx, hy), e = w.solk[j];
+        if ((e === ESPECIE.FUSARIUM || e === ESPECIE.ESPORODOQUIO) && (h >>> 6) % CARGAS.RESPINGO === 0)
+          this.lift(w, hx, hy, -(vx >> 1) + ((h >>> 12) % 256) - 128, -abs(vy >> 1) - 160);
+      }
       if (hit === M.AGUA) {
         // Gota na água: entra na grade com a velocidade que trazia (empurra a superfície); se veio
         // rápido, levanta a água em que bateu (coroa do respingo).
@@ -565,6 +581,8 @@ export class Particles {
     if (!nx && !ny) ny = -256;
     if (nx && ny) { nx = (nx * 181) >> 8; ny = (ny * 181) >> 8; }
     if (carga === CARGA.AR) { this.remove(k); this.explode(w, hx, hy, P.EXPLO_ENERGY, P.EXPLO_RADIUS, cx, cy); return; }
+    // Bolha de gás do plastrão: estoura em nuvem no ar (metano: inflamável; CO₂: pesado, escorre).
+    if (carga === CARGA.METANO || carga === CARGA.CO2) { this.nuvem(w, cx, cy, carga === CARGA.CO2 ? SOL.CO2 : 0, this.sol[k]); this.remove(k); return; }
     // Estourou dentro de algo (disparado de dentro do solo): a carga sai do vazio mais próximo; sem
     // vazio por perto, não estoura (nada é criado).
     [cx, cy] = this.nearest(w, cx, cy, 16);
@@ -584,14 +602,29 @@ export class Particles {
     }
     this.remove(k);
   }
+  // Nuvem de `n` células de gás do tipo `kind` no ar simulado, em volta de (x, y) (as células de ar
+  // mais perto, até 3 de distância). O gás entra no ar como o que escapa de um bolsão.
+  nuvem(w, x, y, kind, n) {
+    const air = this.reactions?.air;
+    if (!air || !n) return;
+    for (let q = 0; q < n; q++) {
+      const h = hash(w.seed, w.tick, q, 107), dx = (h % 7) - 3, dy = ((h >>> 3) % 7) - 3;
+      const ok = this.free(w, x + dx, y + dy) && this.clear(w, x, y, x + dx, y + dy);
+      air.deposit(w, ok ? x + dx : x, ok ? y + dy : y, kind);
+      w.gasLedger.escapou++;
+    }
+  }
   // Lançador: projétil com a carga escolhida, a partir de (x, y), velocidade em 1/256 de célula.
-  launch(w, x, y, vx, vy, carga) {
+  // A bolha de gás leva `gas` células (em sol).
+  launch(w, x, y, vx, vy, carga, gas = 0) {
     const k = this.spawn(x * ONE + HALF, y * ONE + HALF, vx, vy, KIND.PROJETIL);
-    if (k < 0) return;
-    this.carga[k] = carga;
-    const c = carga === CARGA.AGUA ? [120, 200, 220] : carga === CARGA.AR ? [235, 235, 225] : carga === CARGA.ACIDO ? [214, 188, 240] : [255, 230, 150];
+    if (k < 0) return -1;
+    this.carga[k] = carga; this.sol[k] = gas;
+    const c = carga === CARGA.AGUA ? [120, 200, 220] : carga === CARGA.AR ? [235, 235, 225] : carga === CARGA.ACIDO ? [214, 188, 240]
+      : carga === CARGA.METANO ? [196, 214, 226] : carga === CARGA.CO2 ? [150, 156, 160] : [255, 230, 150];
     this.cr[k] = c[0]; this.cg[k] = c[1]; this.cb[k] = c[2];
     if (carga === CARGA.FAISCA) this.glow[k] = 160;
+    return k;
   }
   // Gota de chuva: entra pelo topo como partícula, já caindo.
   drop(w, x, y, h) {

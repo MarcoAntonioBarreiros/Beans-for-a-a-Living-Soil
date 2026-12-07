@@ -1,4 +1,4 @@
-import { M, P, CAP, RECIFE as R, INSUMOS as I } from './params.js';
+import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
 
@@ -143,6 +143,11 @@ export function tomVida(mat, sol, solk, W, i, out, o = 0) {
     else if (k === E.RIZOBIO && t === 2 && (h & 7) === 0) t = 3;
   }
   forte(f[t], out, o);
+  return out;
+}
+// Cor do miolo da espécie (variante da colônia `sol`): a da colônia em voo (o jato do colóforo).
+export function corEspecie(e, sol, out = [0, 0, 0]) {
+  forte((FAMILIA[e]?.[sol & 1] ?? CINZA)[2], out, 0);
   return out;
 }
 // Detrito: o pedaço que se solta da colônia é matéria orgânica (morta), escurecida.
@@ -1458,10 +1463,53 @@ function arco(x0, y0, x1, y1, nx, ny, h, pega, nossa) {
 // como crosta e o mixomiceto rasteja (ganha uma célula na frente e perde uma atrás). Só na região
 // ativa, uma vez a cada PERIODO tiques; cada colônia anda com chance PASSO/100. As colônias são
 // copiadas da fase (a fase gerada não muda).
+//
+// J2 (Parte B): o pedaço de Fusarium que cai longe (explosão, respingo da chuva forte) vira colônia
+// nova (novaColonia), que cresce até CARGAS.FUSARIO_NOVA células. O Fusarium cresce mais com Fe
+// dissolvido perto e no solo encharcado ou compactado, e para com pioverdina, Bacillus ou
+// Trichoderma depositados perto (ambienteFusarium).
 export class Recife {
   constructor(dados) {
     this.colonias = (dados?.crescem ?? []).map(c => ({ ...c, celulas: c.celulas.slice(), pontas: c.pontas.map(p => ({ ...p })), vivo: true }));
-    this.passos = 0;
+    this.passos = 0; this.novas = 0;
+    this.serial = 1 << 20;
+  }
+  // Pedaço de Fusarium que pousou em i (já é célula viva, espécie FUSARIUM, colônia `sol`): junta-se
+  // à colônia encostada que cresce, ou começa uma nova.
+  novaColonia(w, i, sol) {
+    const W = w.width;
+    for (const [dx, dy] of N8) {
+      const j = i + dx + dy * W;
+      if (j < 0 || j >= w.mat.length || w.mat[j] !== M.VIDA || w.sol[j] !== sol || w.solk[j] !== E.FUSARIUM) continue;
+      const c = this.colonias.find(o => o.vivo && o.especie === E.FUSARIUM && o.sol === sol && o.celulas.includes(j));
+      if (c) { c.celulas.push(i); c.n++; return c; }
+    }
+    const x = i % W, y = w.top + Math.floor(i / W);
+    const c = { id: this.serial++, sol, especie: E.FUSARIUM, x, y, celulas: [i], pontas: [], tamanho: 1, n: 1, max: CG.FUSARIO_NOVA, tx: 1, ty: 0, vivo: true };
+    this.colonias.push(c); this.novas++;
+    return c;
+  }
+  // O que está em volta de (x, y) faz o Fusarium crescer mais (devolve as tentativas a mais) ou parar
+  // (-1): pioverdina na água ou Bacillus e Trichoderma depositados (w.cargas.marca) a até INIBE_R; Fe
+  // dissolvido a até FE_R; solo encharcado ou compactado encostado.
+  ambienteFusarium(w, x, y) {
+    const r = Math.max(CG.INIBE_R, CG.FE_R), marca = w.cargas?.marca;
+    let fe = false;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (!w.inside(x + dx, y + dy)) continue;
+      const j = w.index(x + dx, y + dy), m = w.mat[j], perto = Math.abs(dx) <= CG.INIBE_R && Math.abs(dy) <= CG.INIBE_R;
+      if (m === M.AGUA && w.sol[j]) {
+        if (w.solk[j] === SOL.PIOVERDINA && perto) return -1;
+        if (w.solk[j] === SOL.FERRO && Math.abs(dx) <= CG.FE_R && Math.abs(dy) <= CG.FE_R) fe = true;
+      } else if (m === M.VIDA && perto && marca && marca[j] && marca[j] === w.solk[j] && (marca[j] === E.BACILLUS || marca[j] === E.TRICHODERMA)) return -1;
+    }
+    let umido = false;
+    for (const [dx, dy] of N4) {
+      if (!w.inside(x + dx, y + dy)) continue;
+      const j = w.index(x + dx, y + dy), m = w.mat[j];
+      if (m === M.COMPACTADO || (CAP[m] && w.wat[j] * 256 >= CAP[m] * CG.UMIDO)) { umido = true; break; }
+    }
+    return (fe ? CG.FE_EXTRA : 0) + (umido ? CG.UMIDO_EXTRA : 0);
   }
   run(w) {
     if (!this.colonias.length || w.tick % R.PERIODO) return;
@@ -1515,13 +1563,20 @@ export class Recife {
       c.pontas.push({ i: p.i, dir: (p.dir + (hash(w.seed, w.tick, c.id, 354) & 1 ? 11 : -11)) & 63, falhas: 0 });
   }
   fusarium(w, c) {
-    if (c.n >= R.FUSARIUM_MAX || !c.celulas.length) { if (!c.celulas.length) c.vivo = false; return; }
+    if (c.n >= (c.max ?? R.FUSARIUM_MAX) || !c.celulas.length) { if (!c.celulas.length) c.vivo = false; return; }
     const k = hash(w.seed, w.tick, c.id, 355) % c.celulas.length, i = c.celulas[k];
     if (!this.nossa(w, c, i)) { c.celulas[k] = c.celulas[c.celulas.length - 1]; c.celulas.pop(); return; }
-    const x = i % w.width, y = Math.floor(i / w.width), h = hash(w.seed, w.tick, c.id, 356);
+    const extra = this.ambienteFusarium(w, i % w.width, w.top + Math.floor(i / w.width));
+    for (let t = 0; t <= extra && c.n < (c.max ?? R.FUSARIUM_MAX); t++) this.fusariumPasso(w, c, t);
+  }
+  fusariumPasso(w, c, t) {
+    // A primeira tentativa é a de sempre (G3); as a mais (J2) sorteiam em outros canais.
+    const k = hash(w.seed, w.tick, c.id, t ? 370 + 2 * t : 355) % c.celulas.length, i = c.celulas[k];
+    if (!this.nossa(w, c, i)) return;
+    const x = i % w.width, y = Math.floor(i / w.width), h = hash(w.seed, w.tick, c.id, t ? 371 + 2 * t : 356);
     // Avança pela superfície (ar encostado no substrato); às vezes engrossa onde já é colônia dos dois lados.
-    for (let t = 0; t < 8; t++) {
-      const [dx, dy] = N8[(h + t) & 7];
+    for (let q = 0; q < 8; q++) {
+      const [dx, dy] = N8[(h + q) & 7];
       if (!this.livre(w, x + dx, y + dy)) continue;
       const j = w.index(x + dx, y + dy);
       let lados = 0;

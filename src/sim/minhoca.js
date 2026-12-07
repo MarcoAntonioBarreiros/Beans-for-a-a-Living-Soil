@@ -1,8 +1,9 @@
-import { M, P, CAP, MINHOCA as K, FASE as F } from './params.js';
+import { M, P, CAP, SOL, MINHOCA as K, FASE as F, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { SENO } from './texturas.js';
 import { TIRA } from './minhoca-tira.js';
 import { release } from './materials.js';
+import { paint } from './water.js';
 
 // Minhocas vivas do G4 (docs/gerador-fase-g4.md, seção 1), em escala real: o corpo é material CORPO
 // na grade, uma célula por pixel da arte aprovada (lote 18b), deformada ao longo de uma linha (a
@@ -17,6 +18,10 @@ import { release } from './materials.js';
 // intestino; a água do intestino fica em ledger.engolida.
 // Anécica: sobe e desce pela galeria permanente do gerador (a que atravessa o fundo da fase), puxa
 // palha para dentro da galeria e a larga na parede, lá embaixo, já como matéria orgânica.
+// J2 (Parte B): ácido encostado na cabeça faz a minhoca recuar e soltar muco (a endógica volta pelo
+// caminho e vira para o outro lado; a anécica desce a galeria); atingida de novo depois de
+// CARGAS.DE_NOVO tiques, morre (o corpo vira matéria orgânica). Explosão perto da cabeça: só recua.
+// A endógica também evita a água ácida que vê à frente (avaliar).
 
 // ---------- Textura: a tira reta (cauda em u = 0, cabeça em u = TW), índices da paleta ----------
 const TW = TIRA.largura, TH = TIRA.altura, EIXO = TIRA.eixo;
@@ -52,6 +57,9 @@ const grossura = (u, tau) => 1 - K.ENGROSSA * K.CONTRACAO * sen(u * FU + OMEGA *
 const DU = K.VERTICE / K.ANEIS, NV = Math.ceil(TW / DU), RING = 8192, MASK = RING - 1, MAXC = 1 << 18;
 const GIRO = K.CURVA / 360 * VOLTA / 100, DESVIO = K.DESVIO / 360 * VOLTA;
 const FLUIDO = m => m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
+const ACIDA = (w, i) => w.mat[i] === M.AGUA && w.solk[i] === SOL.ACIDO && w.sol[i] > 0;
+// Morta (as duas minhocas): não anda mais.
+const MORTA = 9;
 const MINERAL = m => m === M.QUARTZO || m === M.OXIDO || m === M.GESSO || m === M.CALCARIO;
 const CRUZ = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]];
 // Vértices da linha do corpo (reaproveitados por todas as minhocas).
@@ -294,6 +302,73 @@ class Minhoca {
     for (let cy = Math.floor(y0 / s); cy <= Math.floor(y1 / s); cy++)
       for (let cx = Math.floor(x0 / s); cx <= Math.floor(x1 / s); cx++) w.quiet[cy * w.cols + cx] = 0;
   }
+  // ---------- Reflexos (J2) ----------
+  // Raio do corpo na cabeça e o centro dela (em this.qx, this.qy).
+  cabeca() { const r = this.raioCorpo(); this.pos(this.sHead - r); return r; }
+  // Água ácida encostada na cabeça (a até MINHOCA_ACIDO células da borda do corpo): devolve a célula
+  // dela (a primeira na ordem da varredura) ou -1. Só na região ativa (fora dela nada reage).
+  acido(w) {
+    const r = this.cabeca(), x0 = Math.floor(this.qx), y0 = Math.floor(this.qy), R = r + CG.MINHOCA_ACIDO, R2 = R * R;
+    if (!w.inside(x0, y0)) return -1;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      if (dx * dx + dy * dy > R2 || !w.inside(x0 + dx, y0 + dy)) continue;
+      const i = w.index(x0 + dx, y0 + dy);
+      if (ACIDA(w, i)) return i;
+    }
+    return -1;
+  }
+  // Muco: MUCO células de mucilagem no ar encostado no corpo, perto da cabeça.
+  muco(w, S) {
+    const r = this.cabeca(), x0 = Math.floor(this.qx), y0 = Math.floor(this.qy), R = r + 3;
+    let n = 0;
+    for (let d = r - 2; d <= R && n < CG.MUCO; d++) for (let k = 0; k < 64 && n < CG.MUCO; k++) {
+      const a = (k * 37 & 63) * (VOLTA / 64), x = Math.floor(x0 + cos(a) * d), y = Math.floor(y0 + sen(a) * d);
+      if (!w.inside(x, y) || w.mat[w.index(x, y)] !== M.AR) continue;
+      const W = w.width, i = w.index(x, y);
+      if (w.mat[i - 1] !== M.CORPO && w.mat[i + 1] !== M.CORPO && w.mat[i - W] !== M.CORPO && w.mat[i + W] !== M.CORPO) continue;
+      paint(w, 'MUCILAGEM', x, y); n++;
+    }
+    S.muco += n;
+  }
+  // Estímulo na cabeça: água ácida (acido = true) ou explosão perto. Devolve true se reagiu.
+  estimulo(w, S) {
+    // Fora da fase (a endógica entre uma travessia e outra) não há corpo para reagir.
+    if (!this.n) return false;
+    const ia = this.acido(w);
+    if (ia >= 0) {
+      // Atingida de novo depois de DE_NOVO tiques do primeiro reflexo: morre.
+      if (this.acidoT !== undefined && w.tick - this.acidoT >= CG.DE_NOVO) { this.morrer(w, S, 'ácido'); return true; }
+      if (this.acidoT === undefined) {
+        this.acidoT = w.tick; this.muco(w, S);
+        this.recuar(w, S, ia % w.width, w.top + Math.floor(ia / w.width)); S.reflexos++;
+        return true;
+      }
+    }
+    const ex = S.explosoes;
+    if (!ex.length) return false;
+    const r = this.cabeca(), hx = this.qx, hy = this.qy;
+    if (!w.inside(Math.floor(hx), Math.floor(hy))) return false;
+    for (let k = 0; k < ex.length; k += 4) {
+      const R = CG.EXPLO_R + r;
+      if ((ex[k] - hx) ** 2 + (ex[k + 1] - hy) ** 2 > R * R) continue;
+      this.recuar(w, S, ex[k], ex[k + 1]); S.reflexos++;
+      return true;
+    }
+    return false;
+  }
+  // O corpo vira matéria orgânica (húmus fresco) onde está; o que está no intestino fica contado nele.
+  morrer(w, S, causa) {
+    this.limparTufo?.(w);
+    const W = w.width;
+    for (let k = 0; k < this.n; k++) {
+      const i = this.corpo[k];
+      if (w.mat[i] !== M.CORPO) continue;
+      const c = humificar(w.cr[i], w.cg[i], w.cb[i]);
+      w.mat[i] = M.ORGANICA; w.anchor[i] = 1; w.wat[i] = 0; w.cr[i] = c[0]; w.cg[i] = c[1]; w.cb[i] = c[2];
+      w.poreVersion++; w.touch(i % W, w.top + Math.floor(i / W));
+    }
+    this.n = 0; this.estado = MORTA; this.causa = causa; S.mortas++;
+  }
   // Nada além da própria minhoca à frente, no caminho de agora (ax, ay → direção dx, dy)?
   livre(w, S, ax, ay, dx, dy) {
     const W = w.width, H = w.height, nx = -dy, ny = dx;
@@ -323,6 +398,22 @@ class Endogica extends Minhoca {
     this.fecha();
     this.desenhar(w, S);
   }
+  raioCorpo() { return K.TUNEL; }
+  // Recua RECUA células pelo próprio caminho (o túnel atrás ainda está aberto) e vira para o lado
+  // contrário ao estímulo em (sx, sy). O trecho que ela abriu à frente fica aberto (ela saiu dele).
+  recuar(w, S, sx, sy) {
+    if (this.estado !== CAVA) return;
+    this.pos(this.sHead - K.TUNEL);
+    const hx = this.qx, hy = this.qy, tx = cos(this.rumo), ty = sen(this.rumo);
+    this.tau = Math.max(0, this.tau - CG.RECUA / C);
+    this.sHead = this.sBase + G(this.tau);
+    this.fim = Math.max(this.ini + 2, Math.min(this.fim, Math.ceil(this.sHead) + 1));
+    // O lado do estímulo (produto vetorial com o rumo); ela vira para o outro lado.
+    const lado = tx * (sy - hy) - ty * (sx - hx) > 0 ? -1 : 1;
+    this.alvo = this.rumo + lado * VOLTA / 4; this.passos = 0;
+    this.desenhar(w, S);
+    this.fecha();
+  }
   // Entra pela borda (sentido dir: 1 = para a direita), noutra profundidade a cada volta.
   entrar(w, S, dir) {
     const W = w.width, x = dir > 0 ? K.ENTRADA : W - 1 - K.ENTRADA, borda = dir > 0 ? 1 : W - 2;
@@ -333,7 +424,7 @@ class Endogica extends Minhoca {
     for (let k = 0; k <= pre; k++) { this.px[k & MASK] = x - dir * (pre - k); this.py[k & MASK] = y + 0.5; }
     this.tau = 0; this.sBase = pre - G(0); this.sHead = pre;
     this.aterrado = Math.floor(this.cauda() - K.ABERTO);
-    this.passos = 0; this.n = 0; this.estado = CAVA;
+    this.passos = 0; this.n = 0; this.estado = CAVA; this.acidoT = undefined;
   }
   passo(w, S) {
     if (this.estado === FORA) {
@@ -420,6 +511,7 @@ class Endogica extends Minhoca {
       const xx = Math.min(W - 2, Math.max(1, ix + dx)), yy = Math.min(H - 2, Math.max(1, iy + dy)), i = yy * W + xx, m = w.mat[i];
       if (m === M.ORGANICA) v += Q.ORGANICA;
       else if (m === M.VIDA) v += Q.ORGANICA / 2;
+      else if (ACIDA(w, i)) v -= Q.BLOQUEIO;
       else if (m === M.AR || m === M.GAS) v -= Q.ABERTO;
       else if (m === M.COMPACTADO) v -= Q.DURO;
       else if (MINERAL(m)) v -= Q.MINERAL;
@@ -563,6 +655,12 @@ class Anecica extends Minhoca {
       this.timer -= K.PERIODO;
       if (this.timer <= 0) { this.estado = SOBE; this.timer = 0; }
     }
+  }
+  raioCorpo() { return this.raio; }
+  // Recua: desce a galeria (de onde estiver subindo ou puxando).
+  recuar() {
+    if (this.estado !== SOBE && this.estado !== PUXA) return;
+    this.estado = DESCE; this.sDesce = this.sHead; this.pedaco = null; this.timer = 0;
   }
   mover(w, S) {
     this.moveu = true;
@@ -731,6 +829,8 @@ export class Minhocas {
     this.marca = new Uint8Array(N);
     this.sup = dados.faixas.superficie;
     this.comido = this.depositado = this.palhaEnterrada = 0;
+    // J2: explosões do tique (particles.aoExplodir), reflexos, mortes e células de muco.
+    this.explosoes = []; this.reflexos = 0; this.mortas = 0; this.muco = 0;
     // Galerias anécicas (as janelas de luz): x do centro e raio, por linha.
     this.luzes = (dados.galerias ?? []).filter(g => g.tipo === 2).map(g => g.pontos);
     this.lista = [];
@@ -752,10 +852,17 @@ export class Minhocas {
     }
     return s;
   }
+  explosao(x, y, e, r) { this.explosoes.push(x, y, e, r); }
   run(w) {
     if (w.tick % K.PERIODO) return;
-    for (const m of this.lista) m.passo(w, this);
+    for (const m of this.lista) {
+      if (m.estado === MORTA) continue;
+      if (!m.estimulo(w, this)) m.passo(w, this);
+    }
+    this.explosoes.length = 0;
   }
+  // Para o painel: a minhoca está morta?
+  morta(m) { return m?.estado === MORTA; }
   // Células comidas ainda no intestino de todas as minhocas.
   intestino() { return this.lista.reduce((t, m) => t + m.tripa, 0); }
 }

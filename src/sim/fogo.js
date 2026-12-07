@@ -1,6 +1,7 @@
-import { M, P, CAP, SOL, HARD, QUEIMA } from './params.js';
+import { M, P, CAP, SOL, HARD, QUEIMA, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
+import { ESPOROS, tomVida } from './recife.js';
 
 // Fogo (cadeia do M4). Inspirado no fogo do Sandspiel (MIT): a chama é calor numa célula de ar, que
 // esfria a cada tique, anda e acende o que encosta. Aqui ela também conversa com o ar (air.js): cada
@@ -17,6 +18,8 @@ import { release } from './materials.js';
 // sobe sozinha nem estoura nada: fica na boca do bolsão queimando devagar o gás inflamável que
 // encosta (célula a célula) e o metano do ar dali, e acende a palha seca. O CO₂ (pesado, no ar ou no
 // bolsão) apaga a chama e a brasa que encostam; o N₂O no ar faz a chama durar mais e soltar faíscas.
+// J2 (Parte B): a colônia (VIDA) encostada na chama quente pega fogo com chance 1 em CARGAS.FOGO_VIDA:
+// vira matéria orgânica seca, tostada, em brasa; as que têm esporos soltam esporos que sobem.
 
 const Q = 4096;
 const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
@@ -68,6 +71,21 @@ export class Fire {
     this.embers.push(i);
     this.R.counts.queima++;
     return true;
+  }
+  // A colônia em j queima: esporos (se a espécie tem) sobem com o calor; a célula vira matéria
+  // orgânica seca e tostada (a cor dela escurecida), que fica em brasa.
+  queimarVida(w, j, x, y) {
+    const c = this.cor ??= [0, 0, 0];
+    tomVida(w.mat, w.sol, w.solk, w.width, j, c);
+    if (ESPOROS[w.solk[j]] && w.parts) w.parts.esporos(w, x, y, c[0], c[1], c[2], CG.ESPOROS_N, CG.ESPOROS_SOBE);
+    if (w.cargas) w.cargas.marca[j] = 0;
+    w.ledger.evaporada += w.wat[j];
+    w.mat[j] = M.ORGANICA; w.wat[j] = 0; w.sol[j] = w.solk[j] = 0; w.flags[j] = 0;
+    w.bio.definir(j, 0, 0); w.bio.definirEps(j, 0);
+    w.cr[j] = (w.cr[j] * 3 + 40 * 5) >> 3; w.cg[j] = (w.cg[j] * 3 + 28 * 5) >> 3; w.cb[j] = (w.cb[j] * 3 + 22 * 5) >> 3;
+    w.poreVersion++; w.touch(x, y);
+    this.R.counts.vidaQueimada = (this.R.counts.vidaQueimada || 0) + 1;
+    this.kindle(w, j);
   }
   // Gás inflamável no solo queima: a célula vira chama que se expande na direção (dx, dy) — para
   // longe de quem a acendeu —, mais rápido quanto maior a pressão do bolsão. A expansão empurra o
@@ -201,6 +219,7 @@ export class Fire {
         // Bolsão sob pressão ainda não aceso: detona (cadeia); o resto queima para longe da chama.
         if (flammable(w, j)) { if (!R.lit[j]) R.detonate(w, j); else this.burnGas(w, j, 255, dx, dy); }
         else if (w.mat[j] === M.ORGANICA && t > P.FOGO_PEGA_MIN && hash(w.seed, w.tick, j, 114) % P.FOGO_PEGA === 0) this.kindle(w, j);
+        else if (w.mat[j] === M.VIDA && t > P.FOGO_PEGA_MIN && hash(w.seed, w.tick, j, 118) % CG.FOGO_VIDA === 0) this.queimarVida(w, j, x + dx, y + dy);
       }
       if (apaga) { heat[i] = 0; continue; }
       // Ar: o gás solto na célula de ar queima; a chama empurra o ar para cima e o agita. O fátuo

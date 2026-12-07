@@ -55,6 +55,11 @@ body:not(.jogo) .col-orgaos{display:none}
 .col-orgaos .doses i{width:8px;height:8px;border-radius:50%;border:1px solid #c8c0a8}
 .col-orgaos .doses i.agua{background:#5aa6dc;border-color:#84bee8}
 .col-orgaos .doses i.ar{background:#e8eef0;border-color:#fff}
+.col-orgaos .doses i.vida{background:#c99ad0;border-color:#e2c4e6}
+.col-orgaos .doses i.metano{background:#c4d6e2;border-color:#e4eef4}
+.col-orgaos .doses i.fosfina{background:#b8e07a;border-color:#dcf4b4}
+.col-orgaos .doses i.co2{background:#969ca0;border-color:#c0c4c6}
+.col-orgaos button[hidden]{display:none}
 .col-orgaos button.vazio{animation:col-vazio .3s 3}
 @keyframes col-vazio{50%{border-color:#e0663c;background:#5c2c1ee0}}
 .col-joy{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:2px solid #f0e9d780;border-radius:50%;pointer-events:none}

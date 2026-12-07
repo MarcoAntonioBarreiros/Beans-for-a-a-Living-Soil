@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { World } from '../src/sim/world.js';
 import { Simulation } from '../src/sim/step.js';
-import { M, SOL } from '../src/sim/params.js';
+import { M, SOL, COLEMBOLO as K } from '../src/sim/params.js';
 import { paintedOptions } from '../src/sim/pintura.js';
 import { EXPERIMENTOS, experimento } from '../src/sim/bancada-j2.js';
 import { ESPECIE } from '../src/sim/recife.js';
+import { PLASTRAO } from '../src/sim/colembolo.js';
 
 // Bancada do J2 (?cena=j2): cada experimento mostra o que diz o texto dele, com o controle ao lado.
 // As ações entram como entram pelos botões (no tique seguinte, pela fila de ações).
 
 const montar = id => {
   const b = experimento(id).montar(), w = new World(1, paintedOptions(b.scene)), sim = new Simulation(w, false);
+  sim.bancada(b);
   return { b, w, sim };
 };
 // Roda n tiques; plano = [[tique, índice do botão]].
@@ -120,4 +122,79 @@ test('bancada J2 — determinismo: mesmos botões nos mesmos tiques, mesmo resul
     return h.digest('hex') + JSON.stringify(c.w.gasLedger);
   };
   assert.equal(hash(), hash());
+});
+
+// Parte B: o colêmbolo entra como entra pelo controle (ações COL no tique seguinte).
+const col = (sim, tipo, extra = {}) => sim.actions.enqueue({ tique: sim.world.tick + 1, ferramenta: 'COL', x: 0, y: 0, raio: 0, tipo, ...extra });
+const passo = (sim, n) => { for (let t = 0; t < n; t++) sim.step(); };
+const ir = (sim, x) => {
+  const c = sim.colembolo;
+  for (let t = 0; t < 900 && Math.abs(x - c.cx) > 1; t++) { col(sim, 'ENTRADA', { mx: Math.sign(x - c.cx) }); sim.step(); }
+  col(sim, 'ENTRADA', {}); passo(sim, 20);
+};
+const segura = (sim, botao, n) => { col(sim, 'ENTRADA', { [botao]: true }); passo(sim, n); col(sim, 'ENTRADA', {}); sim.step(); };
+const botao = ({ b, w, sim }, k) => { for (const a of b.acoes[k].gerar(w.tick + 1)) sim.actions.enqueue(a); };
+const vivas = (w, e) => conta(w, 1, w.width - 2, i => w.mat[i] === M.VIDA && w.solk[i] === e);
+
+test('bancada J2 B — gases: o CO₂ aspirado no poço, disparado na fogueira acesa, apaga; a outra queima', () => {
+  const c = montar('gases'), { w, sim } = c, [[a0, a1], [b0, b1]] = [[120, 128], [144, 152]];
+  const palha = (x0, x1) => conta(w, x0, x1, i => w.mat[i] === M.ORGANICA);
+  const p0 = palha(a0, a1);
+  passo(sim, 20); ir(sim, 33); segura(sim, 'aspira', 80);
+  assert.equal(sim.colembolo.plastrao.carga, 6, 'CO₂ no plastrão');
+  ir(sim, 108); botao(c, 1); passo(sim, 30);
+  assert.ok(chamas(w, a0 - 1, a1 + 1) > 5 && chamas(w, b0 - 1, b1 + 1) > 5, 'as duas acesas');
+  for (const t of [0, 10]) { passo(sim, t); col(sim, 'DISPARO', { orgao: PLASTRAO, vx: Math.round(K.GAS_V * 0.95), vy: Math.round(K.GAS_V * 0.3) }); }
+  passo(sim, 300);
+  assert.equal(chamas(w, a0 - 1, a1 + 1), 0, 'a do CO₂ apagou');
+  assert.ok(palha(a0, a1) > p0 - 5 && palha(b0, b1) < 3, `palha: com CO₂ ${palha(a0, a1)}, controle ${palha(b0, b1)} (de ${p0})`);
+  assert.equal(sim.colembolo.morto, 0, 'de longe, o colêmbolo não morre');
+});
+
+test('bancada J2 B — rizóbio: no trecho velho, nada; na zona jovem, nódulo que cresce; o ácido mata', () => {
+  const c = montar('rizobio'), { w, sim } = c;
+  passo(sim, 20); ir(sim, 6); segura(sim, 'aspira', 60);
+  ir(sim, 50); segura(sim, 'esfrega', 60); passo(sim, 60);
+  assert.equal(w.cargas.nodulos.length, 0, 'raiz velha não noduliza');
+  ir(sim, 120); segura(sim, 'esfrega', 60); ir(sim, 30);
+  assert.equal(w.cargas.nodulos.length, 1, 'um nódulo na zona jovem');
+  passo(sim, 960);
+  assert.ok(w.cargas.nodulos[0].estagio >= 1 && w.cargas.nodulos[0].estado === 0, `jovem e ativo: ${JSON.stringify(w.cargas.nodulos[0])}`);
+  botao(c, 0); passo(sim, 700);
+  assert.equal(w.cargas.nodulos[0].estado, 2, 'o ácido mata');
+});
+
+test('bancada J2 B — Fusarium: com Trichoderma esfregado, a raiz ferida sobrevive; o controle apodrece e morre', () => {
+  const c = montar('fusarium'), { w, sim } = c;
+  passo(sim, 20); ir(sim, 6); segura(sim, 'aspira', 60);
+  ir(sim, 49); segura(sim, 'esfrega', 90); ir(sim, 20);
+  assert.ok(w.cargas.contas.consumidas > 10, `o Trichoderma comeu ${w.cargas.contas.consumidas}`);
+  passo(sim, 300); botao(c, 0); passo(sim, 600);
+  const [tratada, controle] = sim.raizes.ramos;
+  assert.equal(tratada.estado, 0, 'a tratada vive');
+  assert.ok(controle.estado !== 0, 'o controle morre');
+});
+
+test('bancada J2 B — recife: o tiro de ar espalha o Fusarium em colônias novas; o fogo queima; o ácido desbota e solta Fe', () => {
+  { const c = montar('recife'), { w, sim } = c, f0 = vivas(w, ESPECIE.FUSARIUM);
+    passo(sim, 20); ir(sim, 60);
+    col(sim, 'DISPARO', { orgao: PLASTRAO, vx: K.AR_V, vy: Math.round(-0.15 * K.AR_V) }); passo(sim, 800);
+    assert.ok(sim.recife.novas >= 5 && vivas(w, ESPECIE.FUSARIUM) > 2 * f0, `novas ${sim.recife.novas}, Fusarium ${vivas(w, ESPECIE.FUSARIUM)} de ${f0}`); }
+  { const c = montar('recife'), { sim } = c; passo(sim, 20); botao(c, 1); passo(sim, 240);
+    assert.ok((sim.reactions.counts.vidaQueimada ?? 0) > 20, `queimadas ${sim.reactions.counts.vidaQueimada}`); }
+  { const c = montar('recife'), { w, sim } = c; passo(sim, 20); botao(c, 0); passo(sim, 300);
+    assert.ok(sim.reactions.counts.desbota > 20 && soluto(w, 1, w.width - 2, SOL.FERRO) > 500, `desbota ${sim.reactions.counts.desbota}, Fe ${soluto(w, 1, w.width - 2, SOL.FERRO)}`); }
+});
+
+test('bancada J2 B — ciclo: o óxido prende o P; a solubilizadora o devolve com o Fe; a pioverdina captura o Fe', () => {
+  const c = montar('ciclo'), { w, sim } = c, tanques = [[70, 88], [118, 136]];
+  passo(sim, 400);
+  const p = ([a, b]) => soluto(w, a, b, SOL.FOSFATO), fe = ([a, b]) => soluto(w, a, b, SOL.FERRO);
+  assert.ok(p(tanques[0]) < 400 && p(tanques[1]) < 400, `P preso: ${p(tanques[0])} · ${p(tanques[1])}`);
+  const dep = (e, xs) => { const o = w.cargas.nova(w, e, 3, 'jato'); for (const x of xs) w.cargas.por(w, o, x, w.cargas.afundar(w, x, 44)); };
+  dep(ESPECIE.SOLUBILIZADORA, [71, 72, 73, 74, 75, 76]); passo(sim, 600);
+  assert.ok(p(tanques[0]) > 1000 && fe(tanques[0]) > 1000, `tratado: P ${p(tanques[0])}, Fe ${fe(tanques[0])}`);
+  assert.ok(p(tanques[1]) < 400 && fe(tanques[1]) === 0, 'o controle segue preso');
+  dep(ESPECIE.PSEUDOMONAS, [83, 84, 85, 86, 87, 88]); passo(sim, 150);
+  assert.ok(w.solutos.feCapturado > 300, `Fe capturado ${w.solutos.feCapturado}`);
 });

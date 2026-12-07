@@ -1,0 +1,70 @@
+{
+  "objeto": "nodulo determinado do feijoeiro, em corte",
+  "escala": "1 px = 1 celula (~30 um)",
+  "tingimento": "o motor tinge so os pixels da mascara (zona infectada): rosado ativo, verde inativo, marrom morto",
+  "pivo": "base do nodulo, onde prende na raiz; o motor orienta pela normal da raiz",
+  "estados": {
+    "1-primordio": {
+      "arquivo": "nodulo-1-primordio.png",
+      "mascara": "nodulo-1-primordio-mascara.png",
+      "tamanho": [
+        30,
+        34
+      ],
+      "pivo": [
+        15,
+        33
+      ]
+    },
+    "2-jovem": {
+      "arquivo": "nodulo-2-jovem.png",
+      "mascara": "nodulo-2-jovem-mascara.png",
+      "tamanho": [
+        62,
+        65
+      ],
+      "pivo": [
+        30,
+        64
+      ]
+    },
+    "3-maduro": {
+      "arquivo": "nodulo-3-maduro.png",
+      "mascara": "nodulo-3-maduro-mascara.png",
+      "tamanho": [
+        102,
+        104
+      ],
+      "pivo": [
+        50,
+        103
+      ]
+    },
+    "4-senescente": {
+      "arquivo": "nodulo-4-senescente.png",
+      "mascara": "nodulo-4-senescente-mascara.png",
+      "tamanho": [
+        102,
+        104
+      ],
+      "pivo": [
+        50,
+        103
+      ]
+    },
+    "5-velho-oco": {
+      "arquivo": "nodulo-5-velho-oco.png",
+      "mascara": "nodulo-5-velho-oco-mascara.png",
+      "tamanho": [
+        98,
+        99
+      ],
+      "pivo": [
+        48,
+        98
+      ],
+      "nota": "cavidade vazia (transparente) com ruptura no alto a direita: e o abrigo"
+    }
+  },
+  "sheet": "nodulo-sheet-5x102.png (quadros alinhados pela base, centralizados)"
+}

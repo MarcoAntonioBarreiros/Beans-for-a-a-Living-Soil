@@ -1,4 +1,4 @@
-import { M, P, NEMATOIDE as K } from './params.js';
+import { M, P, HARD, SOL, NEMATOIDE as K, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { porosDaPonta } from './raizviva.js';
 
@@ -9,6 +9,8 @@ import { porosDaPonta } from './raizviva.js';
 // (pedido do Marco: a umidade invisível da parede não conta). Viram aos poucos (nada de saltar de
 // rumo) e, diante da parede, para o lado livre mais perto. A água que corre os leva. O J2 desce o
 // campo de exsudato até a ponta da raiz viva e se fixa; o macho vaga.
+// J2 (Parte B): ácido forte (≥ CARGAS.NEMA_ACIDO) ou chama na cabeça mata o nematoide (sai da lista);
+// a explosão perto arremessa (voa enrolado, com gravidade, até bater em algo ou cair na água).
 
 export const J2 = 0, MACHO = 1;
 export const NADANDO = 0, ENROLADO = 1, FIXO = 2;
@@ -30,6 +32,7 @@ export class Nematoides {
   constructor(w, raizes) {
     this.raizes = raizes;
     this.lista = [];
+    this.explosoes = []; this.mortos = 0; this.causas = { acido: 0, fogo: 0 };
     this.campos = new Map();
     this.poros = [];
     const W = w.width;
@@ -161,9 +164,65 @@ export class Nematoides {
     nm.vigor = perto(nm.vigor, K.PARADO, 24);
     if (nm.enrola === 256) this.esticar(nm);
   }
+  // A explosão avisa no mesmo tique (particles.aoExplodir); o arremesso sai no tique dos nematoides.
+  explosao(x, y, e, r) { this.explosoes.push(x, y, e, r); }
+  // Arremesso: energia que chega até a cabeça (cai com a distância e com o que está no caminho, como
+  // no colêmbolo) vira velocidade para fora do centro.
+  arremessar(w, nm) {
+    const ex = this.explosoes;
+    for (let k = 0; k < ex.length; k += 4) {
+      const x0 = ex[k], y0 = ex[k + 1], alc = (ex[k + 3] * CG.NEMA_EXPLO) >> 8, dx = nm.x - x0, dy = nm.y - y0, d2 = dx * dx + dy * dy;
+      if (d2 > alc * alc) continue;
+      const d = Math.sqrt(d2);
+      let e = Math.floor(ex[k + 2] * (alc - d) / alc);
+      const n = Math.max(Math.abs(dx), Math.abs(dy));
+      for (let q = 1; q < n && e > 0; q++) {
+        const x = x0 + Math.round(dx * q / n), y = y0 + Math.round(dy * q / n);
+        if (w.inside(x, y)) e -= Math.min(255, HARD[w.mat[w.index(x, y)]]) * P.EXPLO_BLOCK;
+      }
+      if (e <= 0) continue;
+      const v = Math.min(CG.NEMA_VMAX, e * CG.NEMA_EMPURRA), l = Math.max(1, d);
+      const h = hash(w.seed, w.tick, nm.id, 424);
+      const ux = d2 ? dx / l : ((h & 255) - 128) / 128, uy = d2 ? dy / l : -1;
+      nm.voo = { vx: Math.trunc(ux * v), vy: Math.trunc(uy * v) - (v >> 2) };
+      if (nm.estado === FIXO) this.soltar(nm);
+      nm.estado = ENROLADO; nm.enrola = 256;
+    }
+  }
+  // Um tique de voo: gravidade e o caminho célula a célula; para ao bater em sólido ou entrar na água.
+  voar(w, nm) {
+    const v = nm.voo, W = w.width;
+    v.vy = Math.min(CG.NEMA_VMAX, v.vy + CG.NEMA_G);
+    let fx = nm.fx + v.vx, fy = nm.fy + v.vy;
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(v.vx), Math.abs(v.vy)) / 128));
+    let px = nm.fx, py = nm.fy;
+    for (let q = 1; q <= n; q++) {
+      const qx = nm.fx + Math.trunc(v.vx * q / n), qy = nm.fy + Math.trunc(v.vy * q / n), x = qx >> 8, y = qy >> 8;
+      if (x < 1 || y < 1 || x >= W - 1 || y >= w.height - 1 || !FLUIDO(w.mat[y * W + x])) { nm.voo = null; fx = px; fy = py; break; }
+      px = qx; py = qy;
+      if (w.mat[y * W + x] === M.AGUA) { nm.voo = null; fx = qx; fy = qy; break; }
+    }
+    this.por(nm, fx, fy);
+    this.enrolar(nm);
+  }
+  // Ácido forte ou chama na cabeça (ou encostados nela): morre. Devolve a causa (ou '').
+  morte(w, i) {
+    const W = w.width, heat = w.fire?.heat;
+    for (const j of [i, i - 1, i + 1, i - W, i + W]) {
+      if (j < 0 || j >= w.mat.length) continue;
+      if (w.mat[j] === M.AGUA && w.solk[j] === SOL.ACIDO && w.sol[j] >= CG.NEMA_ACIDO) return 'acido';
+      if (heat && heat[j] >= CG.NEMA_FOGO) return 'fogo';
+    }
+    return '';
+  }
   run(w) {
     const W = w.width;
+    let mortos = 0;
     for (const nm of this.lista) {
+      if (this.explosoes.length) this.arremessar(w, nm);
+      const causa = this.morte(w, nm.y * W + nm.x);
+      if (causa) { nm.morto = true; mortos++; this.causas[causa]++; continue; }
+      if (nm.voo) { this.voar(w, nm); continue; }
       let i = nm.y * W + nm.x;
       // Dentro de sólido (a minhoca passou, a argila inchou): sai para o poro mais perto.
       if (!FLUIDO(w.mat[i])) { if (!this.resgatar(w, nm)) { this.enrolar(nm); continue; } i = nm.y * W + nm.x; }
@@ -201,6 +260,8 @@ export class Nematoides {
       nm.vigor = perto(nm.vigor, andou ? 256 : K.PARADO, 24);
       if (andou) nm.fase = (nm.fase + K.ONDA) & (VOLTA - 1);
     }
+    this.explosoes.length = 0;
+    if (mortos) { this.lista = this.lista.filter(nm => !nm.morto); this.mortos += mortos; }
   }
   pode(w, j) { return FLUIDO(w.mat[j]) && this.molhado(w, j) && (w.mat[j] === M.AGUA || this.apoio(w, j)); }
   // Caminho livre no rumo a, até OLHA células à frente da cabeça (amostras a cada meia célula).
