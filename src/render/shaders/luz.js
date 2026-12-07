@@ -1,4 +1,5 @@
-import { M } from '../../sim/params.js';
+import { M, LUZ } from '../../sim/params.js';
+import { DRAW } from '../../sim/snapshot.js';
 
 // Luz da cena pintada (M5). Tudo aqui é desenho: lê o retrato da simulação e nunca escreve nela.
 //
@@ -29,6 +30,8 @@ uniform ivec2 uView;
 uniform int uD,uFlashN;
 uniform float uGain;
 uniform vec4 uFlash[8];
+uniform vec4 uAura;
+uniform vec3 uAuraCor;
 out vec4 outSeed;
 ${OPEN}
 void main(){
@@ -55,6 +58,8 @@ void main(){
       float d=distance(c,uFlash[k].xy)/max(uFlash[k].z,1.);
       e+=vec3(1.,.95,.88)*uFlash[k].w*clamp(1.-d,0.,1.);
     }
+    // Aura do colêmbolo: uma fonte pequena no corpo (a propagação a leva pelo ar até as paredes).
+    if(uAura.w>0.)e+=uAuraCor*uAura.w*clamp(1.-distance(c,uAura.xy)/uAura.z,0.,1.);
   }
   outSeed=vec4(e,type);
 }`;
@@ -157,7 +162,8 @@ uniform ivec2 uView,uShake;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
 uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
 uniform vec3 uTint;
-uniform vec4 uBloomW,uFlash[8];
+uniform vec4 uBloomW,uFlash[8],uAura;
+uniform vec3 uAuraCor;
 out vec4 color;
 ${OPEN}
 const float ENC=8.;
@@ -218,13 +224,19 @@ void main(){
     float l=lumAt(c), avg=.25*(lumAt(c+ivec2(1,0))+lumAt(c-ivec2(1,0))+lumAt(c+ivec2(0,1))+lumAt(c-ivec2(0,1)));
     albedo*=clamp(1.+uDetail*(l-avg)/(avg+.06),.4,1.8);
   }
+  // Aura do colêmbolo: luz ambiente a mais em volta dele (sem bloqueio), plena até uAura.w e
+  // sumindo suave até a borda (uAura.z de raio).
+  vec3 aura=vec3(0.);
+  if(uAura.z>0.)aura=uAuraCor*(1.-smoothstep(uAura.w,1.,distance(cf,uAura.xy)/uAura.z));
   vec3 col;
   // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.
   // O céu ilumina o fundo por inteiro (acima da superfície é dia; no poro, o feixe bate na parede
   // do fundo); a luz das fontes chega ao fundo enfraquecida.
-  if(openCell(m)&&m<200)col=albedo*(uAmbBg+uTint*.5+L*uBgLight+S)+S*uHaze;
-  else if(liquidCell(m))col=albedo*(uAmb+uTint+L+S)+S*uHazeWater*vec3(.45,.85,.9);
-  else col=albedo*(uAmb+uTint+L+S);
+  if(openCell(m)&&m<200)col=albedo*(uAmbBg+aura*(uAmbBg/max(uAmb,1e-3))+uTint*.5+L*uBgLight+S)+S*uHaze;
+  else if(liquidCell(m))col=albedo*(uAmb+aura+uTint+L+S)+S*uHazeWater*vec3(.45,.85,.9);
+  // O corpo do colêmbolo: a luz que ele recebe tem teto (a própria aura não o estoura no branco).
+  else if(m==${DRAW.CORPO})col=albedo*min(uAmb+aura+uTint+L+S,vec3(${LUZ.AURA_CORPO.toFixed(3)}));
+  else col=albedo*(uAmb+aura+uTint+L+S);
   col+=em+bloom;
   // Clarão da explosão (fria: ar comprimido, bolsão de gás): branco, curto, some no cinza (só desenho).
   for(int k=0;k<uFlashN;k++){

@@ -1435,7 +1435,7 @@ Movimento (agente, como a minhoca e os nematoides):
   Degraus de até 3 células, subindo ou descendo, são passo. Pisadas na areia solta jogam um grão
   para trás de vez em quando (1 em `PISADA`).
 - Salto: velocidade máxima `SALTO_V` (7,5 células por tique), alcance de umas 225 células a 45°
-  (cerca de 8 comprimentos de corpo). A força cresce com o tempo segurando, até 0,7 s (mínimo 18%).
+  (cerca de 8 comprimentos de corpo). A força cresce com o tempo segurando, até 0,7 s (mínimo 45%, ver abaixo).
   O corpo gira no ar, no sentido do salto e com um acaso (`GIRO`). Pouso: no chão e em parede
   áspera gruda e para; em parede lisa escorrega por ela; em mucilagem, lama e minhoca quica; no
   teto bate e cai; na água, rápido quica, devagar boia.
@@ -1483,9 +1483,9 @@ Sobrevivência:
 - As partículas avisam o colêmbolo das explosões no mesmo tique (`particles.aoExplodir`).
 
 Controles, câmera e modo:
-- Teclado e mouse como no handoff, mais: setas valem como A/D/W/S; Shift+Q esvazia o plastrão; F
-  arma a descarga; Tab alterna jogo e depuração. O clique dos órgãos mira ao apertar (aparece o arco)
-  e dispara ao soltar.
+- Teclado e mouse como no handoff (menos os botões do mouse, trocados depois do teste: ver abaixo),
+  mais: setas valem como A/D/W/S; Shift+Q esvazia o plastrão; F arma a descarga; Tab alterna jogo e
+  depuração. O clique dos órgãos mira ao apertar (aparece o arco) e dispara ao soltar.
 - Toque como no handoff: metade esquerda, joystick flutuante (zona morta de 14 px); metade direita,
   estilingue: puxar para trás lança para a frente, a força vem do tamanho do puxão (máximo em 22% da
   altura da tela) e um toque curto cancela. O órgão escolhido nos botões dispara no próximo
@@ -1510,6 +1510,31 @@ Medição e testes:
   abrigo, início na fase.
 - **Vídeo:** o handoff pede um vídeo curto do Code; a entrada do G4 registra "sem vídeo: o Marco
   prefere testar no navegador". Ficou sem vídeo, à espera do Marco dizer se quer.
+
+Depois do primeiro teste do Marco (06/12):
+- **O salto "não saltava":** a direção vem do mouse, e com o mouse abaixo do colêmbolo (ou um toque
+  rápido no espaço, com 18% de força) a fúrcula esticava e ele não saía do chão. Agora: o salto
+  sempre sai do apoio (no chão, pelo menos 25° acima da horizontal; na parede, pelo menos 25° para
+  fora dela); sem o mouse na tela, vai para cima e para a frente; o mouse é lido na tela a cada
+  quadro (antes, a célula sob ele ficava parada enquanto a câmera andava); o toque curto dá 45% da
+  força (sobe umas 14 células).
+- **Botões do mouse trocados, a pedido dele:** o esquerdo é o do tiro. **Esquerdo = plastrão** (ar
+  comprimido, começa cheio e recarrega sozinho); **direito = colóforo** (o jato d'água, depois de
+  aspirar com E). O handoff dizia o contrário; o colóforo começa vazio e o clique esquerdo parecia
+  não fazer nada. Atirar com o órgão vazio faz o botão dele piscar.
+- **Luz em volta dele (pedido dele, "como no Yoshi's Story"):** a área em volta do colêmbolo fica
+  iluminada. São duas partes (`LUZ.AURA_*`, só desenho): luz ambiente a mais num círculo de 90
+  células de raio, plena até 30% do raio e sumindo suave até a borda, sem bloqueio (o solo em volta
+  aparece); e uma fonte de luz quente no corpo, que se espalha pelo ar e acende as paredes da
+  cavidade como as outras fontes (bloqueada por elas). O corpo dele ganhou código de desenho próprio
+  (`DRAW.CORPO`), com teto de luz (`AURA_CORPO`), para a própria luz não estourá-lo no branco.
+- Testando no navegador local, os arquivos novos podem vir do cache: recarregar com Ctrl+Shift+R.
+
+**J1 aprovado pelo Marco (06/12): "tá excelente".** Publicado a pedido dele. Ajustes que ele apontou
+e deixou para depois:
+- a orientação do corpo ainda precisa de ajustes;
+- ele anda sobre as partículas soltas que caem (grãos em queda contam como chão);
+- não deveria andar sobre a vegetação (as colônias do recife contam como superfície áspera).
 
 ## Em aberto
 

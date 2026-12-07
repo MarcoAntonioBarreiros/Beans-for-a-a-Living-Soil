@@ -176,8 +176,10 @@ export class Lighting {
     return out;
   }
   // tex: {color, emission, state} da cena; v: a janela; emissionTotal: soma da emissão da janela.
-  draw(tex, v, parts, emissionTotal, now) {
+  // aura: {x, y} (célula do mundo) do personagem, que leva a luz em volta (ou null).
+  draw(tex, v, parts, emissionTotal, now, aura = null) {
     const gl = this.gl, D = this.res, lw = Math.ceil(v.width / D), lh = Math.ceil(v.height / D);
+    const ax = aura ? aura.x - v.x : 0, ay = aura ? aura.y - v.y : 0;
     this.collect();
     this.updateFlashes(parts, v, now);
     let q = this.query('luz');
@@ -190,6 +192,7 @@ export class Lighting {
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(s.u.uColor, 2);
       gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
       gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
+      gl.uniform4f(s.u.uAura, ax, ay, 6, aura ? LUZ.AURA_LUZ / 8 : 0); gl.uniform3f(s.u.uAuraCor, ...LUZ.AURA_COR);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // Propagação: PASSOS por quadro, partindo do quadro anterior.
       const p = this.propProg;
@@ -258,6 +261,8 @@ export class Lighting {
     gl.uniform3f(c.u.uTint, tint, tint * 0.55, tint * 0.28);
     gl.uniform4f(c.u.uBloomW, ...LUZ.BLOOM);
     gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash);
+    gl.uniform4f(c.u.uAura, ax, ay, aura && this.on ? LUZ.AURA_RAIO : 0, LUZ.AURA_MIOLO);
+    gl.uniform3f(c.u.uAuraCor, ...LUZ.AURA_COR.map(k => k * LUZ.AURA_AMB));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.end(q);
     gl.activeTexture(gl.TEXTURE0);

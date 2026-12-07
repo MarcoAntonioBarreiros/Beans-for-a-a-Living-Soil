@@ -1,5 +1,5 @@
 import { P, COLEMBOLO as K } from '../sim/params.js';
-import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, trajetoria } from '../sim/colembolo.js';
+import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, trajetoria } from '../sim/colembolo.js';
 
 // J1 — controles do colêmbolo, câmera que o segue, painel dos órgãos e os tubos de hidratação e
 // integridade. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
@@ -10,11 +10,13 @@ import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, trajetoria } from '../sim/cole
 // pincéis, o lançador, a chuva e o mapa da fase (como no G4), e a câmera fica livre.
 //
 // Teclado e mouse: A/D anda; W/S sobe e desce na parede; espaço segurado mira o salto pelo mouse
-// (a força cresce com o tempo) e soltar salta; clique esquerdo mira e dispara o colóforo, direito o
-// plastrão; E (segurado) aspira; Q esvazia o colóforo (Shift+Q, o plastrão); F arma o salto com
+// (a força cresce com o tempo; sem mouse, para cima e para a frente) e soltar salta; o clique
+// esquerdo mira e dispara o plastrão (o tiro de ar, que começa cheio), o direito o colóforo; E (segurado) aspira; Q esvazia o colóforo (Shift+Q, o plastrão); F arma o salto com
 // descarga. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
 // para saltar, ou para disparar o órgão escolhido nos botões.
-const CARGA_MS = 700, MINIMO = 0.18, MORTA = 14, PUXAO = 0.22;
+// O salto sempre sai do apoio: no chão, pelo menos SAIDA graus acima da horizontal; na parede, pelo
+// menos SAIDA graus para fora dela. Um toque curto no espaço já dá um pulinho visível (MINIMO).
+const CARGA_MS = 700, MINIMO = 0.45, MORTA = 14, PUXAO = 0.22, SAIDA = 25 * Math.PI / 180;
 
 export function jogoColembolo({ canvas, view, sim, bar }) {
   const w = sim.world, col = sim.colembolo;
@@ -44,6 +46,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
   const bEsvaziar = botao('Esvaziar', 'Esvaziar o colóforo (Q); Shift+Q esvazia o plastrão', (e, b, d) => { if (d) enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO }); });
   const bDescarga = botao('Descarga', 'Salto com descarga (F): no ápice, solta o colóforo em nuvem', (e, b, d) => { if (d) descarga = !descarga; });
   const escolher = o => { escolhido = escolhido === o ? 0 : o; };
+  const avisarVazio = b => { b.classList.remove('vazio'); void b.offsetWidth; b.classList.add('vazio'); };
   hud.append(orgaos);
   const joy = document.createElement('div'); joy.className = 'col-joy'; joy.hidden = true;
   const pino = document.createElement('div'); joy.append(pino);
@@ -74,7 +77,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
 
   // ---------- Entrada ----------
   const teclas = new Set();
-  let mouse = null; // célula do mundo sob o mouse
+  let mouse = null; // posição do mouse na tela (a célula sob ele muda quando a câmera anda)
   let mira = null;  // { tipo: 'SALTO' | orgao, inicio, origem (toque), ponteiro }
   const editando = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName);
   addEventListener('keydown', e => {
@@ -97,8 +100,10 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     return { x: view.x + (e.clientX - r.left) * canvas.width / r.width / view.scale, y: view.y + (e.clientY - r.top) * canvas.height / r.height / view.scale };
   };
   const toque = { joy: null, estilingue: null };
+  // A captura falha se o ponteiro já sumiu (o gesto segue sem ela).
+  const capturar = e => { try { canvas.setPointerCapture(e.pointerId); } catch { /* sem captura */ } };
   function baixo(e) {
-    mouse = celula(e);
+    mouse = { clientX: e.clientX, clientY: e.clientY };
     const r = canvas.getBoundingClientRect();
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       if (e.clientX - r.left < r.width / 2) {
@@ -110,15 +115,15 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
         toque.estilingue = { id: e.pointerId, x: e.clientX, y: e.clientY };
         mira = { tipo: escolhido || 'SALTO', inicio: performance.now(), ponteiro: e.pointerId, puxao: [0, 0] };
       }
-      canvas.setPointerCapture(e.pointerId);
+      capturar(e);
       return;
     }
     if (mira) return;
-    canvas.setPointerCapture(e.pointerId);
-    mira = { tipo: e.button === 2 ? PLASTRAO : COLOFORO, inicio: performance.now(), ponteiro: e.pointerId, mouse: true };
+    capturar(e);
+    mira = { tipo: e.button === 2 ? COLOFORO : PLASTRAO, inicio: performance.now(), ponteiro: e.pointerId, mouse: true };
   }
   function move(e) {
-    mouse = celula(e);
+    mouse = { clientX: e.clientX, clientY: e.clientY };
     if (toque.joy?.id === e.pointerId) {
       const dx = e.clientX - toque.joy.x, dy = e.clientY - toque.joy.y, d = Math.hypot(dx, dy), m = 48;
       toque.joy.dx = dx; toque.joy.dy = dy;
@@ -156,22 +161,36 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
       if (d < 1) return null;
       ux = px / d; uy = py / d; forca = Math.min(1, d / (PUXAO * r.height));
     } else {
-      if (!mouse) return null;
-      const dx = mouse.x - cx, dy = mouse.y - cy, d = Math.hypot(dx, dy);
+      // Mouse: a direção até ele; sem mouse na tela, o salto vai para cima e para a frente.
+      const m = mouse && celula(mouse), dx = m ? m.x - cx : col.face, dy = m ? m.y - cy : -1.7, d = Math.hypot(dx, dy);
       if (d < 0.5) return null;
       ux = dx / d; uy = dy / d;
       forca = mira.tipo === 'SALTO' ? Math.min(1, (performance.now() - mira.inicio) / CARGA_MS) : 1;
     }
+    if (mira.tipo === 'SALTO') [ux, uy] = sair(ux, uy);
     forca = Math.max(MINIMO, forca);
     const v = mira.tipo === 'SALTO' ? K.SALTO_V : mira.tipo === COLOFORO ? K.JATO_V : K.AR_V;
     return { vx: Math.round(ux * v * forca), vy: Math.round(uy * v * forca), forca };
+  }
+  // Mira de salto que entraria no apoio vira a mais próxima que sai dele (chão: para cima; parede:
+  // para fora; boiando: para cima, como no chão).
+  function sair(ux, uy) {
+    const s = Math.sin(SAIDA), c = Math.cos(SAIDA);
+    if (col.modo === PAREDE) {
+      const fora = -col.lado;
+      if (ux * fora < s) { ux = fora * s; uy = (uy > 0 ? 1 : -1) * c; }
+    } else if (uy > -s) { uy = -s; ux = (ux > 0 ? 1 : ux < 0 ? -1 : col.face) * c; }
+    return [ux, uy];
   }
   function disparar() {
     const v = vetor(), tipo = mira?.tipo;
     mira = null; view.aim = null;
     if (!v || col.modo === MORTO) return;
-    if (tipo === 'SALTO') { enviar('SALTO', { vx: v.vx, vy: v.vy, descarga }); descarga = false; }
-    else { enviar('DISPARO', { orgao: tipo, vx: v.vx, vy: v.vy }); if (escolhido === tipo) escolhido = 0; }
+    if (tipo === 'SALTO') { enviar('SALTO', { vx: v.vx, vy: v.vy, descarga }); descarga = false; return; }
+    // Órgão vazio: o botão dele pisca (o colóforo começa vazio: aspire água com E).
+    if (!col.doses(tipo)) avisarVazio(tipo === COLOFORO ? bColoforo : bPlastrao);
+    else enviar('DISPARO', { orgao: tipo, vx: v.vx, vy: v.vy });
+    if (escolhido === tipo) escolhido = 0;
   }
   // Prévia: a parábola do salto (a mesma conta da simulação) ou o arco do tiro.
   function previa() {

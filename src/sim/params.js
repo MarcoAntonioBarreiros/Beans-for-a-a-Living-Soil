@@ -299,6 +299,13 @@ export const LUZ = Object.freeze({
   // da bola de luz e da luz que ela joga na cena; tremor de tela em pixels de tela e duração.
   CLARAO_MS: 280, CLARAO_R0: 6, CLARAO_R1: 26, CLARAO_BOLA: 0.35, CLARAO_LUZ: 2.2,
   TREMOR: 5, TREMOR_MS: 260,
+  // Aura do colêmbolo (J1; como nas fases escuras dos jogos de plataforma, a área em volta do
+  // personagem fica iluminada). AURA_RAIO: raio em células; até AURA_MIOLO dele a luz é plena e
+  // depois some suave até a borda. AURA_AMB: luz ambiente somada (não é bloqueada: mostra também o
+  // sólido em volta). AURA_LUZ: uma fonte no corpo, que se espalha pelo ar e acende as paredes como
+  // as outras fontes (bloqueada por elas). AURA_COR: o tom.
+  // AURA_CORPO: teto da luz no próprio corpo dele (1 = a cor da arte), senão a fonte o estoura no branco.
+  AURA_RAIO: 90, AURA_MIOLO: 0.3, AURA_AMB: 0.45, AURA_LUZ: 1.6, AURA_COR: [1.0, 0.93, 0.8], AURA_CORPO: 1.0,
   // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
   // rampa branco → amarelo → laranja → vermelho-escuro → apagada.
   FAISCA_BRANCA: 50,

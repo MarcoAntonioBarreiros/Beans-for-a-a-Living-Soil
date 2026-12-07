@@ -178,6 +178,8 @@ async function start() {
     view.snapshot(sim.root);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
+    // A área em volta do colêmbolo fica iluminada (luz.js).
+    view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;
     const sprites=renderer.sprites;
     sprites.clear();
     if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);

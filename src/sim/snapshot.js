@@ -136,7 +136,8 @@ export function glyphs(w,x0,y0,width,height,out) {
 
 // Códigos de desenho gravados no canal de material do retrato (não são materiais da simulação):
 // partícula, rastro da partícula e pontos da mira do lançador.
-export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203});
+// CORPO: o colêmbolo (cor pronta como a partícula; a luz nele tem teto, LUZ.AURA_CORPO).
+export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203,CORPO:204});
 // Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
 // laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
 const ACID = [200, 140, 255];

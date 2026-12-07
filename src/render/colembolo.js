@@ -166,7 +166,7 @@ export function pintarColembolo(view, col, w, tick) {
     const x = Math.floor(X) - ox, y = Math.floor(Y) - oy;
     if (x < 0 || y < 0 || x >= VW || y >= VH) return;
     const p = (y * VW + x) * 4, agua = data[p] === M.AGUA;
-    data[p] = DRAW.PART;
+    data[p] = DRAW.CORPO;
     for (let q = 0; q < 3; q++) tints[p + q] = agua ? (cor[q] * 4 + AGUA_COR[q]) / 5 : cor[q];
     if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
   };

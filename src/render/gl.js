@@ -159,7 +159,7 @@ export class Renderer {
     gl.bindVertexArray(this.vao);
     if(this.lighting){
       this.lighting.bloom=this.bloom;
-      this.lighting.draw({color:this.color,emission:this.emission,state:this.state},v,v.world.parts,v.emissionTotal??0,performance.now());
+      this.lighting.draw({color:this.color,emission:this.emission,state:this.state},v,v.world.parts,v.emissionTotal??0,performance.now(),v.aura);
       return;
     }
     const bw=Math.ceil(v.width/4), bh=Math.ceil(v.height/4);
