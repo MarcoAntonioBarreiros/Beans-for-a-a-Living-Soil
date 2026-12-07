@@ -1779,7 +1779,10 @@ experimento recarrega a página com `&exp=<id>`.
 - Testes: `tests/bancada-j2.test.js` (cada experimento faz o que o texto diz, com o controle; as
   cenas são válidas; determinismo).
 
-### Parte B: as cargas e as respostas (aguardando o teste do Marco)
+### Parte B: as cargas e as respostas (aprovada pelo Marco em 07/12/2026)
+
+Aprovada como entregue ("aprovado", depois do teste no celular com o painel encaixado). Os pontos
+marcados "(confirmar)" abaixo ficam como estão; ele não comentou um a um.
 
 O Marco aprovou a Parte A ("Tudo aprovado", 07/12/2026) e pediu a Parte B, com nova parada para o
 teste. O que vale (os números ficam em `params.js`, `CARGAS` e `COLEMBOLO`; "(confirmar)" marca o que
