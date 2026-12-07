@@ -919,11 +919,16 @@ export function gerarFase(semente, opcoes = {}) {
 // nada fora da fase é gerado.
 // O recife (sol: colônia; solk: espécie) entra no mundo junto com o resto, e as colônias que crescem
 // vão para a simulação (recifeDados; a Simulation faz a sua cópia).
-export function faseOptions(fase) {
-  // J2: no plantio direto, a maior parte dos agregados tem EPS maduro (não desmancha com a chuva).
+// J2: no plantio direto, a maior parte dos agregados tem EPS maduro (não desmancha com a chuva).
+export function epsDaFase(fase) {
   const eps = new Uint8Array(fase.width * fase.height);
   if (fase.manejo !== 'convencional') for (let i = 0; i < eps.length; i++)
     if (fase.mat[i] === M.AGREGADO && hash(fase.semente, i, 0, 487) % 100 < I.EPS_DIRETO) eps[i] = I.EPS_VALOR;
+  return eps;
+}
+
+export function faseOptions(fase) {
+  const eps = epsDaFase(fase);
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
     sol: fase.sol, solk: fase.solk, eps };
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.

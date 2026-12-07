@@ -1,9 +1,10 @@
 const tools = {CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',ORGANICA:'Orgânica',INOCULAR:'Inocular',FUNGO:'Fungo',MINHOCA:'Minhoca'};
 
-// options.tools: os pincéis mostrados (padrão: todos); options.follow: false esconde "Seguir raiz".
+// options.tools: os pincéis mostrados (padrão: todos); options.follow: false esconde "Seguir raiz";
+// options.inicial: o pincel escolhido ao abrir (padrão: Cavar).
 export function controls(view,sim,clock,params,options={}) {
   const bar=document.querySelector('#ferramentas'), canvas=view.canvas;
-  let tool='CAVAR', radius=params.BRUSH_RADIUS;
+  let tool=options.inicial??'CAVAR', radius=params.BRUSH_RADIUS;
   function button(text, action, parent=bar) {
     const b=document.createElement('button');
     b.type='button'; b.textContent=text; b.addEventListener('click',action);

@@ -29,7 +29,7 @@ function pumped(w,i){
   if(t[i]===w.tick) return false;
   t[i]=w.tick; return true;
 }
-const PALHA=[[214,178,96],[190,150,70],[232,202,124],[168,128,58],[204,170,84]];
+export const PALHA=[[214,178,96],[190,150,70],[232,202,124],[168,128,58],[204,170,84]];
 // Pincéis de depuração do J2 (Parte A): o material e o que ele leva (sol, solk; água em `agua`).
 // Água com soluto, gás de cada tipo, óxido com P, matéria orgânica encharcada e as colônias do arsenal.
 export const PINCEIS_J2 = {

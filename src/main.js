@@ -1,5 +1,5 @@
 import { World } from './sim/world.js';
-import { P } from './sim/params.js';
+import { P,LUZ } from './sim/params.js';
 import { controls } from './input/pointer.js';
 import { Simulation,Clock } from './sim/step.js';
 import { View } from './render/view.js';
@@ -20,6 +20,8 @@ import { FUNDOS,cover,ladrilhar } from './render/fundos.js';
 import { gerarFase,faseOptions } from './sim/fase.js';
 import { painelFase } from './ui/fase.js';
 import { controleZoom } from './ui/zoom.js';
+import { experimento } from './sim/bancada-j2.js';
+import { painelBancada } from './ui/bancada-j2.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -58,6 +60,16 @@ async function loadPainting(name,trials) {
   return {scene,cor:corData,fundo};
 }
 
+// Bancada do J2: a cor das células vira a "pintura" (RGBA) e o fundo é escuro e liso.
+function bancadaImagens(scene) {
+  const n=scene.width*scene.height, cor=new Uint8Array(n*4), fundo=new Uint8Array(n*4);
+  for(let i=0;i<n;i++){
+    cor[i*4]=scene.rgb[i*3];cor[i*4+1]=scene.rgb[i*3+1];cor[i*4+2]=scene.rgb[i*3+2];cor[i*4+3]=255;
+    fundo[i*4]=18;fundo[i*4+1]=15;fundo[i*4+2]=13;fundo[i*4+3]=255;
+  }
+  return {cor,fundo};
+}
+
 async function start() {
   const query=new URLSearchParams(location.search);
   const canvas=document.querySelector('#solo');
@@ -66,18 +78,31 @@ async function start() {
   // ?cena=fase&semente=N: a fase gerada da semente N (gerador de fase, etapa G1), com o motor da cena
   // de teste. A câmera anda pela fase inteira e a região ativa vai atrás dela.
   const faseScene=query.get('cena')==='fase';
-  const painted=testScene || faseScene;
+  // ?cena=j2&exp=<id>: a bancada do J2 (Parte A), um experimento por tela (sim/bancada-j2.js).
+  const bancadaJ2=query.get('cena')==='j2';
+  const painted=testScene || faseScene || bancadaJ2;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
   const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
+  let banc=null, exp=null;
+  if(bancadaJ2){
+    // Os recortes da fase levam um ou dois segundos para gerar: o aviso aparece antes.
+    exp=experimento(query.get('exp'));
+    const aviso=document.querySelector('#diagnostico');
+    aviso.textContent='Montando a bancada…';
+    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+    banc=exp.montar();
+    aviso.textContent='';
+  }
   let faseFundo=null;
   if(fase){
     faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
     if(!faseFundo){faseFundo=new Uint8ClampedArray(fase.width*fase.height*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
   }
-  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase)) : new World(seed);
+  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase)) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
   const sceneOptions=testScene ? {scene:{cor:painting.cor,fundo:painting.fundo}}
+    : banc ? {scene:bancadaImagens(banc.scene)}
     : fase ? {scene:{cor:new Uint8Array(w.maxAw*w.maxAh*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
   const renderer=new Renderer(canvas,w,sceneOptions), view=new View(canvas,w,renderer.limit);
   // Zoom das cenas pintadas: botões na barra (ui/zoom.js); ?px=N abre com N pixels da tela por
@@ -98,6 +123,7 @@ async function start() {
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
+  if(bancadaJ2 && renderer.lighting) renderer.lighting.ambient=LUZ.AMBIENTE_BANCADA;
   if(query.get('cena')==='eps') {
     // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
     const blocks=sceneBlocks(w);
@@ -135,11 +161,13 @@ async function start() {
   const j2={ACIDO:'Água ácida',FOSFATO:'Água com P',FERRO:'Água com Fe',PIOVERDINA:'Pioverdina',METANO:'Metano',FOSFINA:'Fosfina',CO2:'CO₂',N2O:'N₂O',
     ANOXICO:'Orgânica encharcada',CALCARIO:'Calcário',SUPERFOSFATO:'Superfosfato',OXIDO:'Óxido de ferro',OXIDO_P:'Óxido com P',
     SOLUBILIZADORA:'Solubilizadora',PSEUDOMONAS:'Pseudomonas',BACILLUS:'Bacillus',DESNITRIFICANTE:'Desnitrificante',RIZOBIO:'Rizóbio'};
-  const input=painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},extra:j2,extraRotulo:'J2',follow:false,charge:()=>charge.value})
+  // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
+  const input=bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
+    : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},extra:j2,extraRotulo:'J2',follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim) : null;
+  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim) : banc ? painelBancada(exp,banc,sim) : null;
   // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração).
   const jogo=fase ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas')}) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
@@ -195,7 +223,7 @@ async function start() {
     if(scale?.on){sprites.add('colembolo',0,w.width-110-view.x,6-view.y);sprites.add('nematoideJ2',0,w.width-70-view.x,10-view.y);}
     const prepared=panel?performance.now():0;
     renderer.draw(view);
-    depurar?.(w);
+    depurar?.(w,view);
     if(panel)panel.update(now,prepared-start,performance.now()-prepared);
     requestAnimationFrame(frame);
   }

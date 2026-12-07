@@ -289,6 +289,9 @@ export const LUZ = Object.freeze({
   // FUNDO_NITIDO: o fundo derivado da pintura (que vem desfocado) é trocado pela própria pintura,
   // escurecida e sem desfoque (1 = todo nítido); use 0 com um fundo.png pintado à parte.
   AMBIENTE: 0.2, AMBIENTE_FUNDO: 0.1, FUNDO_LUZ: 0.3, FUNDO_NITIDO: 0,
+  // Bancada do J2 (?cena=j2): quase tudo é pedra e a luz do céu não entra; o ambiente sobe para que
+  // os copos e bolsões apareçam (o brilho da pluma, da pioverdina e das chamas continua por cima).
+  AMBIENTE_BANCADA: 0.5,
   // Queda da luz por célula no ar (0,95 alcança ~100 células numa fonte forte); água absorve e puxa
   // para o verde-azulado (por célula, por canal); quanto passa, por célula, para dentro do solo (a
   // face iluminada mostra a pintura por algumas células; slider na cena) e da pedra (opaca).

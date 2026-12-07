@@ -59,3 +59,18 @@ body:not(.jogo) .col-orgaos{display:none}
 @keyframes col-vazio{50%{border-color:#e0663c;background:#5c2c1ee0}}
 .col-joy{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:2px solid #f0e9d780;border-radius:50%;pointer-events:none}
 .col-joy div{position:absolute;left:30px;top:30px;width:32px;height:32px;border-radius:50%;background:#f0e9d7a0}
+/* Bancada do J2 (ui/bancada-j2.js): painel no alto, com botões grandes para o dedo. */
+.bancada{position:fixed;top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));max-height:46%;overflow:auto;padding:6px 8px;border:1px solid #796b51;border-radius:9px;background:#25251fe6;color:#f0e9d7;font:13px/1.35 system-ui,sans-serif}
+.bancada .linha{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bancada select{font:600 14px system-ui,sans-serif;min-height:40px;padding:4px 8px;background:#1b1b17;color:#f0e9d7;border:1px solid #67604c;border-radius:6px}
+.bancada button{min-height:40px;padding:6px 12px;font-size:14px;border:1px solid #796b51;background:#3a3a30}
+.bancada button.acao{background:#56663a;border-color:#a3b070}
+.bancada button.acao.feito{background:#3a3a30;border-color:#796b51}
+.bancada details{margin-top:4px}
+.bancada summary{cursor:pointer;font-weight:650}
+.bancada p{margin:2px 0}
+.bancada .medida{font:12px/1.35 ui-monospace,Consolas,monospace;color:#d8cfb6}
+.bancada .medida:empty{display:none}
+@media(max-height:460px){.bancada{font-size:12px}.bancada button,.bancada select{min-height:34px;padding:4px 9px;font-size:13px}}
+.marca-colonia{position:fixed;border:2px dashed #ffda84;border-radius:6px;pointer-events:none;font:600 11px/1 system-ui,sans-serif;color:#ffda84;text-shadow:0 1px 2px #000}
+.marca-colonia::before{content:attr(data-nome);position:absolute;left:0;bottom:100%;margin-bottom:3px;white-space:nowrap}

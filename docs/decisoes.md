@@ -1729,6 +1729,47 @@ Testes: `tests/j2.test.js`.
 
 O teste de famílias por tela do recife deixa o arsenal de fora.
 
+### Bancada do J2 (`?cena=j2`), para o teste da Parte A no celular
+
+O Marco testa no celular e pediu a bancada antes de aprovar a Parte A: um experimento por tela, com
+botões grandes, o que observar e um controle ao lado. Cada experimento é uma cena pintada pequena
+(`sim/bancada-j2.js`, sem DOM); o painel fica no alto (`ui/bancada-j2.js`), e a escolha do
+experimento recarrega a página com `&exp=<id>`.
+- **Os botões só enfileiram ações** (cavar, fogo, chuva e os pincéis do J2) no tique seguinte, como
+  os pincéis da cena de teste: a bancada é reproduzível. A linha de medição só lê contadores.
+- **Os sete experimentos** (o que observar está no próprio painel):
+  1. fogo-fátuo: bolsão de metano com fosfina × só metano, em pedra com tampa de argila; "Abrir" cava
+     as tampas. Uma parede até o alto separa as câmaras (senão a nuvem de metano da direita chegava
+     ao fogo da esquerda e acendia lá).
+  2. CO₂ apaga o fogo: duas baias de palha seca; acender as duas e soltar CO₂ na da direita.
+  3. P no óxido: lâmina de água com P sobre óxido × sobre pedra; depois, trocar a água por ácido.
+  4. pioverdina: dois copos com pioverdina; água com Fe num, água pura no outro (a diluição sozinha
+     não apaga).
+  5. bolsão anóxico: matéria orgânica úmida sob uma laje de pedra com poros, com e sem superfosfato;
+     8 s de chuva forte enchem os copos.
+  6. direto × convencional: o mesmo trecho da superfície da fase (semente 1) gerado com os dois
+     manejos, lado a lado; chuva forte.
+  7. colônias do arsenal: uma janela da fase (semente 1) em volta da colônia de tamanho mediano de
+     cada tipo, na escala do jogo; "Onde estão?" marca cada uma (marca de tela, fora da simulação).
+- Os números da montagem (posições, doses, duração da chuva) ficam em `bancada-j2.js`, como os das
+  bancadas do M2 em `ensaios.js`. Na tela, só a luz ambiente sobe (`LUZ.AMBIENTE_BANCADA`): a bancada
+  é quase toda pedra e a luz do céu não entra.
+- Pincéis na barra de baixo: cavar, água, fogo e a lista J2; abre com "Câmera" (tocar na tela não
+  cava sem querer; `controls` ganhou a opção `inicial`).
+- O que apareceu montando a bancada:
+  - **P no óxido** **(perguntar ao Marco)**: a fixação aparece bem (a lâmina sobre o óxido perde 80%
+    do P em uns 10 s). Mas o ácido, no óxido com P, solta o Fe e quase nada de P: o P que sai volta
+    a grudar no mesmo óxido logo em seguida (fica uns 200 na água, contra 14 400 presos). O teste do
+    J2 passava porque pede só um pouco de P a mais.
+  - **N₂O** ficou fora: com palha, o fogo na zona de N₂O queimou o mesmo tanto e no mesmo ritmo do
+    controle. Fica para a Parte B, quando a desnitrificante soltar o N₂O.
+  - Bolsão anóxico: com areia por cima, a chuva sela a superfície da areia e a água não entra; com a
+    matéria orgânica exposta, ela se solta e boia. Por isso a laje com poros.
+  - Colônias: o tamanho do arsenal na semente 1 vai de 12 a 108 células; a desnitrificante mediana
+    tem 19 (uma faixa de 18 × 3), a Pseudomonas 40 e o Bacillus 74.
+- Testes: `tests/bancada-j2.test.js` (cada experimento faz o que o texto diz, com o controle; as
+  cenas são válidas; determinismo).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
