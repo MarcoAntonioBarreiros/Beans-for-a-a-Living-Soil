@@ -21,8 +21,10 @@ import { FUNDOS,cover,ladrilhar } from './render/fundos.js';
 import { gerarFase,faseOptions } from './sim/fase.js';
 import { painelFase } from './ui/fase.js';
 import { controleZoom } from './ui/zoom.js';
-import { experimento } from './sim/bancada-j2.js';
+import { experimento,EXPERIMENTOS } from './sim/bancada-j2.js';
+import { experimento as experimentoE1,EXPERIMENTOS as EXPERIMENTOS_E1 } from './sim/bancada-e1.js';
 import { painelBancada } from './ui/bancada-j2.js';
+import { pintarAlca,carregarProtozoarios } from './render/alca.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -81,15 +83,18 @@ async function start() {
   const faseScene=query.get('cena')==='fase';
   // ?cena=j2&exp=<id>: a bancada do J2 (Parte A), um experimento por tela (sim/bancada-j2.js).
   const bancadaJ2=query.get('cena')==='j2';
-  const painted=testScene || faseScene || bancadaJ2;
+  // ?cena=e1&exp=<id>: a bancada do E1 (alça microbiana, Parte A; sim/bancada-e1.js), no mesmo formato.
+  const bancadaE1=query.get('cena')==='e1';
+  const bancadaCena=bancadaJ2 || bancadaE1;
+  const painted=testScene || faseScene || bancadaCena;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
   const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
   let banc=null, exp=null;
-  if(bancadaJ2){
+  if(bancadaCena){
     // Os recortes da fase levam um ou dois segundos para gerar: o aviso aparece antes.
-    exp=experimento(query.get('exp'));
+    exp=(bancadaE1?experimentoE1:experimento)(query.get('exp'));
     const aviso=document.querySelector('#diagnostico');
     aviso.textContent='Montando a bancada…';
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -120,7 +125,9 @@ async function start() {
   // Bancada do J2: o que o experimento pede além da cena pintada (raiz viva, colêmbolo...).
   if(banc) sim.bancada(banc);
   // Nematoides vivos (G4): a textura reta, deformada pela corrente na hora de pintar.
-  if(fase) await carregarNematoides(pixels).catch(e=>console.warn(e));
+  if(fase || sim.nematoides || bancadaE1) await carregarNematoides(pixels).catch(e=>console.warn(e));
+  // E1: protozoários (lote 23).
+  if(fase || sim.protozoarios || bancadaE1) await carregarProtozoarios(pixels).catch(e=>console.warn(e));
   // O colêmbolo do jogador (J1): a textura reta deformada pela corrente, pernas e antenas em linhas.
   if(fase || sim.colembolo) await carregarColembolo(pixels).catch(e=>console.warn(e));
   // Nódulos do rizóbio (J2, Parte B): sprites do lote 13.
@@ -128,7 +135,7 @@ async function start() {
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
-  if(bancadaJ2 && renderer.lighting) renderer.lighting.ambient=LUZ.AMBIENTE_BANCADA;
+  if(bancadaCena && renderer.lighting) renderer.lighting.ambient=LUZ.AMBIENTE_BANCADA;
   if(query.get('cena')==='eps') {
     // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
     const blocks=sceneBlocks(w);
@@ -166,13 +173,17 @@ async function start() {
   const j2={ACIDO:'Água ácida',FOSFATO:'Água com P',FERRO:'Água com Fe',PIOVERDINA:'Pioverdina',METANO:'Metano',FOSFINA:'Fosfina',CO2:'CO₂',N2O:'N₂O',
     ANOXICO:'Orgânica encharcada',CALCARIO:'Calcário',SUPERFOSFATO:'Superfosfato',OXIDO:'Óxido de ferro',OXIDO_P:'Óxido com P',
     SOLUBILIZADORA:'Solubilizadora',PSEUDOMONAS:'Pseudomonas',BACILLUS:'Bacillus',DESNITRIFICANTE:'Desnitrificante',RIZOBIO:'Rizóbio'};
+  // E1 (Parte A): solutos, bactérias e os pastadores.
+  const e1={AMONIO:'Água com amônio',NITRATO:'Água com nitrato',EXSUDATO:'Água com exsudato',BACTERIAS:'Bactérias',AMEBA:'Ameba',CILIADO:'Ciliado',TESTACEA:'Testácea',RABDITIDEO:'Rabditídeo'};
   // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
-  const input=bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
+  const input=bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
+    : bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
     : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},extra:j2,extraRotulo:'J2',follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim) : banc ? painelBancada(exp,banc,sim) : null;
+  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim)
+    : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
   // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração).
   const jogo=fase || sim.colembolo ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas')}) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
@@ -216,6 +227,7 @@ async function start() {
     view.snapshot(sim.root);
     if(sim.cargas)pintarNodulos(view,sim.cargas.nodulos);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
+    if(sim.alca)pintarAlca(view,sim,w.tick);
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     // A área em volta do colêmbolo fica iluminada (luz.js).
     view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;

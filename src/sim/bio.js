@@ -1,14 +1,21 @@
-import { M,P,CAP,AVAIL } from './params.js';
+import { M,P,CAP,AVAIL,ALCA } from './params.js';
 import { transform } from './water.js';
 import { hash } from './rng.js';
 
 // O restante do motor trata a ocupação como uma única camada lógica: organismo dominante,
 // intensidade (biomassa) e EPS. O EPS é o que a colônia deixa no grão e persiste sem ela.
+// E1 (alça microbiana, alca.js): mais quatro camadas que andam com a célula, como a biomassa: o
+// exsudato da raiz (exs, carbono), o N das bactérias (nit), o amônio (nh4) e o nitrato (no3).
 export class Biology {
   constructor(size) {
     this.bioOrg = new Uint8Array(size);
     this.bioInt = new Uint8Array(size);
     this.bioEps = new Uint8Array(size);
+    this.exs = new Uint8Array(size);
+    this.nit = new Uint8Array(size);
+    this.nh4 = new Uint8Array(size);
+    this.no3 = new Uint8Array(size);
+    this.camadas = [this.bioOrg, this.bioInt, this.bioEps, this.exs, this.nit, this.nh4, this.no3];
   }
   organismo(i) { return this.bioOrg[i]; }
   intensidade(i) { return this.bioInt[i]; }
@@ -19,22 +26,23 @@ export class Biology {
   }
   definirEps(i, eps) { this.bioEps[i] = eps; }
   swap(a, b) {
-    const org = this.organismo(a), intensity = this.intensidade(a), eps = this.eps(a);
-    this.definir(a, this.organismo(b), this.intensidade(b)); this.definirEps(a, this.eps(b));
-    this.definir(b, org, intensity); this.definirEps(b, eps);
+    const k = this.camadas;
+    for (let n = 0; n < 7; n++) { const c = k[n], t = c[a]; c[a] = c[b]; c[b] = t; }
   }
   freeze(start, end) {
     const intensity=this.bioInt.slice(start,end);
     return { org: this.bioOrg.slice(start, end), intensity, eps: this.bioEps.slice(start, end),
+      exs: this.exs.slice(start, end), nit: this.nit.slice(start, end), nh4: this.nh4.slice(start, end), no3: this.no3.slice(start, end),
       biomassa: intensity.reduce((total,value)=>total+value,0) };
   }
   restore(offset, data) {
     this.bioOrg.set(data.org, offset);
     this.bioInt.set(data.intensity, offset);
     this.bioEps.set(data.eps, offset);
+    for (const k of ['exs', 'nit', 'nh4', 'no3']) if (data[k]) this[k].set(data[k], offset);
   }
   shift(target, start, end, blank, length) {
-    for (const layer of [this.bioOrg, this.bioInt, this.bioEps]) {
+    for (const layer of this.camadas) {
       layer.copyWithin(target, start, end);
       layer.fill(0, blank, blank + length);
     }
@@ -44,9 +52,11 @@ export class Biology {
 const adjacent=[[0,0],[0,1],[-1,0],[1,0],[0,-1]];
 // Teto da colônia na célula: alto junto a raiz jovem (exsudação), médio na matéria orgânica,
 // baixo no solo a até BIO_REACH células de matéria orgânica (carbono que ela libera), zero no resto.
+// E1: o exsudato na célula (alca.js) dá o mesmo teto alto da raiz jovem.
 export function substrate(w,root,x,y,young=true) {
-  const m=w.mat[w.index(x,y)];
+  const i=w.index(x,y), m=w.mat[i];
   if(!CAP[m]) return 0;
+  if(w.bio.exs[i]>=ALCA.EXS_MIN) return P.BIO_HIGH;
   for(let k=0;root && k<adjacent.length;k++) {
     const nx=x+adjacent[k][0], ny=y+adjacent[k][1];
     if(!w.inside(nx,ny) || w.mat[w.index(nx,ny)]!==M.RAIZ) continue;
@@ -69,7 +79,8 @@ export function inoculate(w,root,x,y) {
 }
 
 export class Colony {
-  constructor(w) { this.seeds=new Int32Array(w.maxAw*w.maxAh); }
+  // alca (E1): avisada quando a colônia cresce (come exsudato e toma N da matéria orgânica).
+  constructor(w) { this.seeds=new Int32Array(w.maxAw*w.maxAh); this.alca=null; }
   run(w,root,swarm=null,fungus=null) {
     if(w.tick%P.BIO_PERIOD) return;
     let count=0;
@@ -85,10 +96,15 @@ export class Colony {
         if(intensity) {
           // Sem substrato ou no seco a colônia recua até o nível de esporo e fica ali, dormente.
           const next=intensity<ceiling ? Math.min(ceiling,intensity+P.BIO_GROW) : Math.max(ceiling,P.BIO_DORMANT,intensity-P.BIO_LOSS);
+          if(next>intensity && this.alca) this.alca.cresceu(w,i,next);
+          else if(next<intensity && this.alca) this.alca.encolheu(w,i,next);
           if(next!==intensity){w.bio.definir(i,next?1:0,next);w.touch(x,y);intensity=next;}
-          if(ceiling===P.BIO_HIGH) w.quiet[chunk]=0;
+          // E1: o teto alto que vem do exsudato não segura o bloco acordado depois que a colônia o
+          // alcança, nem solta células móveis (o florescimento se espalha pelo exsudato).
+          const exsudato=ceiling===P.BIO_HIGH && w.bio.exs[i]>=ALCA.EXS_MIN;
+          if(ceiling===P.BIO_HIGH && !(exsudato && intensity>=ceiling)) w.quiet[chunk]=0;
           // A colônia madura junto à raiz jovem solta células móveis, que vão colonizar adiante.
-          if(swarm && intensity>=P.SWARM_EMIT && ceiling===P.BIO_HIGH
+          if(swarm && !exsudato && intensity>=P.SWARM_EMIT && ceiling===P.BIO_HIGH
               && hash(w.seed,w.tick,y*w.width+x,32)%P.SWARM_EMIT_RATE===0 && swarm.release(w,x,y)) {
             intensity-=P.SWARM_BIOMASS;w.bio.definir(i,1,intensity);
           }

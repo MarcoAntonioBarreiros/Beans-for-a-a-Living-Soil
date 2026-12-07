@@ -1,0 +1,124 @@
+{
+  "organismo": "Meloidogyne (nematoide-das-galhas), forma vermiforme, de perfil",
+  "escala": "1 px = 1 celula (~30 um); LICENCA ARTISTICA: corpo com 7 px de espessura (real ~1 px) para o bulbo e o estilete aparecerem",
+  "orientacao": "cabeca para a direita; o motor espelha",
+  "como_usar": "o motor deforma a textura reta pela corrente (ferramentas/corrente.py / corrente.js): cada pixel da tela pega o elo mais proximo e busca a cor em (s ao longo, d perpendicular). Sem frestas.",
+  "eixo_y": 3,
+  "vertices_s": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    28,
+    32,
+    36,
+    40,
+    44,
+    48,
+    52,
+    56
+  ],
+  "contorno": {
+    "cor": "#3E3C36",
+    "nota": "deformar o MIOLO e refazer o contorno de 1 px na tela (contorno continuo na curva); a textura -reto (com aneis da cuticula) serve de referencia e para o corpo reto"
+  },
+  "angulo_max_por_junta_graus": 30,
+  "ondulacao": "onda dorsoventral em S, da cabeca para a cauda; amplitude ~20 graus por junta; comprimento de onda ~ 1 corpo",
+  "pontos": {
+    "estilete_ponta": [
+      55.5,
+      0
+    ],
+    "bulbo_centro": [
+      38,
+      0
+    ],
+    "boca": [
+      56,
+      0
+    ]
+  },
+  "formas": {
+    "macho": {
+      "arquivo": "nematoide-macho-reto.png",
+      "miolo": "nematoide-macho-miolo.png",
+      "tamanho": [
+        56,
+        7
+      ],
+      "nota": "macho adulto: cauda curta e romba com espiculas (o adulto vermiforme do Meloidogyne)"
+    },
+    "j2": {
+      "arquivo": "nematoide-j2-reto.png",
+      "miolo": "nematoide-j2-miolo.png",
+      "tamanho": [
+        56,
+        7
+      ],
+      "nota": "juvenil J2 infectivo: cauda afilada com ponta hialina; e ele que segue o exsudato ate a ponta da raiz"
+    },
+    "rabditideo": {
+      "arquivo": "nematoide-rabditideo-reto.png",
+      "miolo": "nematoide-rabditideo-miolo.png",
+      "tamanho": [
+        56,
+        7
+      ],
+      "organismo": "nematoide bacterivoro (Rhabditidae; femea/hermafrodita)",
+      "nota": "sem estilete: tubo bucal (estoma) aberto; faringe rabditoide com corpo (procorpo + metacorpo sem valvula), istmo com anel nervoso e bulbo terminal com a valvula que tritura bacterias; intestino escuro (cheio de bacterias); cauda afilada. Mesma corrente, eixo e contorno das outras formas",
+      "pontos": {
+        "boca": [
+          56,
+          0
+        ],
+        "bulbo_terminal_centro": [
+          31,
+          0
+        ],
+        "metacorpo_centro": [
+          42.5,
+          0
+        ],
+        "anus": [
+          12,
+          2.5
+        ]
+      },
+      "estilete_projetado": null,
+      "comportamento_nota": "come bacterias pela boca (sem picar); o bulbo terminal pode 'pulsar' (o motor escurece/clareia a valvula) quando come"
+    }
+  },
+  "estilete_projetado": {
+    "pixels_extras_s": [
+      56,
+      57
+    ],
+    "d": 0,
+    "cor": "#2C2A26",
+    "nota": "picar a raiz: o estilete avanca 1-2 px para fora da boca e volta"
+  },
+  "femea": {
+    "arquivo": "nematoide-femea.png",
+    "tamanho": [
+      22,
+      16
+    ],
+    "pivo": [
+      21,
+      8
+    ],
+    "pivo_nota": "ponta da cabeca, presa ao sitio de alimentacao (celulas gigantes) dentro da galha",
+    "juntas": {
+      "massa_ovos": [
+        0,
+        8
+      ]
+    },
+    "massa_ovos_nota": "usar ovos-meloidogyne-* do lote 14 ESPELHADA na horizontal (o pivo dela fica a direita) e encaixada aqui; a massa sai para fora da raiz",
+    "nota": "femea adulta sedentaria (forma de pera), branco perolado; pescoco com estilete, nodulos e bulbo mediano; nao anda: so pulsa (pode-se escalar 1 px na respiracao)"
+  },
+  "formas_nota": "macho e j2 = Meloidogyne (lote 20); rabditideo = bacterivoro (lote 23)"
+}

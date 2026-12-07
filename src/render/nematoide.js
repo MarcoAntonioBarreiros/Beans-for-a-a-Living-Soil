@@ -1,6 +1,6 @@
 import { M, NEMATOIDE as K } from '../sim/params.js';
 import { DRAW } from '../sim/snapshot.js';
-import { FIXO, VOLTA, RASTRO } from '../sim/nematoide.js';
+import { FIXO, VOLTA, RASTRO, BACTERIVORO } from '../sim/nematoide.js';
 
 // Nematoides vivos (G4), pintados célula a célula na camada da vista, como na janela de teste do
 // lote 20 (previa-4-corrente.html): a textura reta (cauda à esquerda, cabeça à direita) é deformada
@@ -31,8 +31,9 @@ function metade(img) {
 }
 export async function carregarNematoides(pixels) {
   const base = './assets/sprites/nematoide/';
-  const [j2, macho] = await Promise.all([pixels(base + 'nematoide-j2-miolo.png'), pixels(base + 'nematoide-macho-miolo.png')]);
-  TX = [metade(j2), metade(macho)];
+  // Na ordem dos tipos (sim/nematoide.js): J2, macho e o bacterívoro do E1 (lote 23).
+  const [j2, macho, rab] = await Promise.all(['j2', 'macho', 'rabditideo'].map(n => pixels(base + 'nematoide-' + n + '-miolo.png')));
+  TX = [metade(j2), metade(macho), metade(rab)];
 }
 
 // Corrente de NE + 1 pontos, da cabeça (0) à cauda (NE), espaçados de 2 células, em células da vista.
@@ -92,6 +93,9 @@ export function pintarNematoides(view, lista, tick) {
     if (hx < -L || hy < -L || hx > VW + L || hy > VH + L) continue;
     corrente(n, view.x, view.y);
     const T = TX[n.tipo];
+    // E1: o rabditídeo vive na lâmina d'água aberta ao céu; com o teto de luz do corpo do colêmbolo a
+    // arte não estoura no branco (o J2 e o macho ficam como foram aprovados).
+    const codigo = n.tipo === BACTERIVORO ? DRAW.CORPO : DRAW.PART;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (let i = 0; i <= NE; i++) { x0 = Math.min(x0, qx[i]); x1 = Math.max(x1, qx[i]); y0 = Math.min(y0, qy[i]); y1 = Math.max(y1, qy[i]); }
     x0 = Math.floor(x0) - 3; y0 = Math.floor(y0) - 3; x1 = Math.ceil(x1) + 3; y1 = Math.ceil(y1) + 3;
@@ -119,7 +123,7 @@ export function pintarNematoides(view, lista, tick) {
       const vx = x0 + x, vy = y0 + y;
       if (vx < 0 || vy < 0 || vx >= VW || vy >= VH) return;
       const p = (vy * VW + vx) * 4, agua = data[p] === M.AGUA;
-      data[p] = DRAW.PART;
+      data[p] = codigo;
       for (let q = 0; q < 3; q++) tints[p + q] = agua ? (c[q] * 4 + AGUA[q]) / 5 : c[q];
       if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
     };

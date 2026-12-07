@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { World } from '../src/sim/world.js';
 import { Simulation } from '../src/sim/step.js';
-import { M, P, RAIZ_VIVA, ARGILA_EXP } from '../src/sim/params.js';
+import { M, P, RAIZ_VIVA, ARGILA_EXP, NEMATOIDE } from '../src/sim/params.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
 import { balance } from '../src/sim/water.js';
-import { NADANDO, ENROLADO, FIXO, J2 } from '../src/sim/nematoide.js';
+import { NADANDO, ENROLADO, FIXO, J2, BACTERIVORO } from '../src/sim/nematoide.js';
 
 // G4 — o espaço vivo: minhocas que cavam e devolvem o solo em coprólito, raiz que morre e vira
 // canal, nematoides que só andam molhados e argila que fecha as fendas com a chuva.
@@ -23,7 +23,10 @@ test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo,
   const fase = gerarFase(3);
   const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
   const b0 = balance(w), mh = sim.minhocas, rz = sim.raizes, nm = sim.nematoides, ar = sim.argila;
-  assert.ok(nm.lista.length >= 10 && nm.lista.length <= 30, `${nm.lista.length} nematoides`);
+  // Os parasitas de planta (J2 e machos); os bacterívoros do E1 vêm à parte (NEMATOIDE.BACT_N).
+  const parasitas = nm.lista.filter(n => n.tipo !== BACTERIVORO).length;
+  assert.ok(parasitas >= 10 && parasitas <= 30, `${parasitas} nematoides parasitas`);
+  assert.equal(nm.lista.length - parasitas, NEMATOIDE.BACT_N, 'bacterívoros do E1');
   assert.ok(ar.fendas.length > 0, 'a semente 3 tem bolsão de argila expansiva');
   const primeira = rz.agenda[0].ramo, canal = RAIZ_VIVA.MORTE_INICIO + RAIZ_VIVA.DECOMPOE + 3;
   const CHUVA = 600, FIM = 2100;

@@ -1887,6 +1887,100 @@ Decisões do Marco para o E1:
   com área constante, pseudópodes que crescem, seguram e recolhem, gel atrás das pontas que adere ao
   substrato. Com isso, os sprites da ameba nua do lote 23 ficam só como referência de cor.
 
+### Parte A: exsudato, protozoários, bacterívoros e nitrogênio (para o teste do Marco)
+
+O que vale (os números ficam em `params.js`, `ALCA`, `PROTOZOARIO` e o fim de `NEMATOIDE`, com a regra
+de cada um no comentário; "(confirmar)" marca o que decidi sem ele):
+- **Camadas novas da biologia** (`bio.js`): exsudato (`exs`), N das bactérias (`nit`), amônio (`nh4`)
+  e nitrato (`no3`), inteiros de 0 a 255 por célula, que andam com a célula (troca de lugar, água). Não
+  usam `sol`/`solk`: uma célula de água continua com um soluto só, e o N anda junto com ele.
+- **Livro do N** (`alca.js`, `nitrogenio`): entrou = o que está nas camadas + o que os pastadores
+  guardam + faíscas no ar + absorvido pela raiz + lixiviado + N₂O. Fecha em 0 na fase e nos sete
+  experimentos (teste).
+- **Exsudato** (A1): a ponta de cada ramo vivo solta na água e no solo úmido encostados (no seco, não);
+  ele se espalha pela umidade e anda com a água. Com exsudato, o teto das bactérias é o da raiz jovem e
+  as dormentes acordam. **As bactérias respiram o exsudato** (1 por célula a cada vez) e a colônia que
+  cresce come um pouco: sem isso, ele se acumulava sem fim e a fase ficava lenta (achado). O florescer
+  pelo exsudato **não mantém o pedaço do mundo acordado nem solta enxame**: só o teto da raiz jovem
+  sem exsudato faz isso (achado de desempenho).
+- **N das bactérias**: crescendo, elas tomam N (biomassa >> `N_BACT`), primeiro o amônio da célula
+  (imobilização) e o resto da matéria orgânica do solo ("entrou" no livro); murchando, o N das que
+  morrem vira amônio ali. (confirmar)
+- **Amônio e nitrato** (A4): o amônio fica preso no solo (argila, matéria orgânica, agregado,
+  coprólito; o da água passa para a vizinha que prende); a nitrificação só acontece no solo com
+  amônio, não encharcado e encostado em ar (`NIT_CHANCE` 8: na bancada, uns 30 s para o pontilhado virar
+  véu); solta 1 de ácido. O nitrato anda com a água, inclusive com a umidade que se espalha no solo, e o
+  solo encostado em água livre solta metade da diferença de nitrato nela (achado: a difusão da umidade no
+  solo para em diferenças pequenas, e o nitrato não descia). A raiz absorve amônio e nitrato na zona dos
+  pelos. **Lixiviado:** na fase, o N que chega às últimas `FUNDO` linhas sai (a água fica; a que sai é do
+  C1); na bancada, o ralo tira a água acima de `DRENO` e o N dela. A desnitrificante depositada (J2)
+  passa a usar esse nitrato (a camada `no3`, a até `NITRATO_R` células da célula encharcada): cada
+  unidade consumida sai como N₂O no livro; sem nitrato por perto, nada.
+- **Protozoários** (A2, `protozoarios.js`), na licença: ameba de ~7 células que se alonga até ~10; ciliado
+  e testácea com os sprites do lote 23 como estão (ciliado 10 × 6 com os cílios, corpo de 8; testácea 9,
+  12 com os pseudópodes), um pouco acima da faixa proposta (5 a 8 e 6 a 8). (confirmar)
+  - Ameba: anel de 14 nós com área constante (sol-gel simplificado: pseudópode cresce, segura e
+    recolhe, a traseira contrai, o gel encostado adere); quimiotaxia para as bactérias. Nenhum nó fica
+    no sólido: os que caem nele voltam para o centro.
+  - Ciliado: nada só onde o corpo inteiro cabe na água (centro, frente e os dois lados); vira antes de
+    bater. Testácea: rasteja devagar rente ao sólido, com a abertura virada para ele.
+  - Comem as bactérias inteiras de uma célula de solo encostada; digerem em uns 2 s; guardam parte do N
+    e soltam o resto em **faíscas de amônio** que caem na água ou no solo; dividem-se bem alimentados.
+  - Sem água livre por 2 s encistam (o cisto afunda e para quando encosta); com água de novo,
+    desencistam. Com fome longa, encistam também.
+  - **Na fase**: 40, a maioria perto das pontas vivas. Como os nematoides do G4, só ficam ativos com
+    água livre: fora da chuva, quase todos estão em cisto. A colônia pode crescer em volta de um cisto
+    (ele fica no biofilme). Custo: uns 2 ms por tique a mais na fase (15,6 contra 13,5 no PC).
+- **Rabditídeos** (A3): o tipo `BACTERIVORO` do nematoide, com o corpo e o nado do J2 e a arte do lote 23;
+  24 na fase. Sentem as bactérias, param com a cabeça na colônia, comem, soltam faíscas e põem juvenis.
+- **Cores** (confirmar todas; o handoff pedia confirmação): nitrato num véu verde-limão sem brilho
+  (na água, tinta verde-limão); amônio em pontinhos amarelo-limão no solo (na água, tinta amarelo-limão);
+  exsudato num âmbar fraco. Uma cor por célula: a que mais aparece (senão um traço de amônio apagava o
+  âmbar de muito exsudato e a água ficava com buracos). Faísca de amônio: ponto verde-limão com rastro
+  curto e brilho baixo (com brilho de fogo, várias juntas viravam um clarão branco).
+- **Desenho dos bichos do E1 com o teto de luz do colêmbolo** (código `CORPO`, "1 = a cor da arte"): na
+  lâmina d'água aberta ao céu, a luz chega a ~2× e a arte clara (protozoários, rabditídeo) estourava no
+  branco. O J2 e o macho continuam como foram aprovados.
+
+Bancada do E1 (`?cena=e1&exp=<id>`, `sim/bancada-e1.js`), no formato da do J2 (dois copos, tratamento à
+esquerda, controle à direita; os botões só enfileiram ações; a medição só lê):
+1. `exsudato`: a mesma raiz em agregado úmido × seco; "Chuva forte" molha o seco.
+2. `pastagem`: o mesmo biofilme sob uma lâmina d'água, com × sem protozoários; mede o que a raiz
+   absorve (em 30 s, uns 290 contra 40).
+3. `bacterivoros`: rabditídeos com × sem colônia do outro lado do canal.
+4. `seca`: "Secar a esquerda" (tira a água livre) e "Chuva forte".
+5. `nitrificacao`: agregado poroso com amônio, arejado × encharcado.
+6. `lixiviacao`: nitrato × amônio, com ralo no fundo; "Chuva forte".
+7. `desnitrificacao`: a desnitrificante com × sem nitrato, encharcada.
+- O agregado da bancada tem as cores de terra da fase (a pintura do J2 não tinha cor para ele e saía
+  preto). Na lixiviação, o agregado tem EPS maduro (a chuva não sela a superfície) e canais verticais a
+  cada 3 colunas (os macroporos por onde a água desce até o ralo).
+- Pincéis do E1 na barra de baixo: água com amônio, com nitrato, com exsudato; bactérias; ameba,
+  ciliado, testácea e rabditídeo.
+- Testes: `tests/bancada-e1.test.js` (cada experimento faz o que o texto diz, com o controle; livro do
+  N, água e nenhum bicho no sólido em todos; determinismo; o livro do N e os protozoários na fase).
+
+### E1 aprovado (07/12/2026)
+
+O Marco aprovou o E1 ("O E1 foi aprovado por mim"), com a Parte A como entregue acima; os pontos
+marcados "(confirmar)" ficam como estão. A Parte B do handoff (ácaro, colêmbolo que come, fezes) não
+foi feita: fica pendente da decisão dele (fazer antes do E2 ou passar adiante). Antes do E2, ele quer
+testar tudo na fase principal, não só na bancada; o que isso pede está na seção seguinte.
+
+## 2026-12-07 — Regra: etapa aprovada vai para a main e funciona na fase
+
+Decisão do Marco nesta data, vale daqui em diante:
+- **Toda etapa que ele aprovar vai para a `main`** (e, com ela, para o site publicado).
+- **Toda etapa precisa funcionar também na fase**, não só na bancada, com o **painel do mapa levando a
+  cada coisa nova** (o "ir" do painel).
+- **Cada parada para teste diz o que observar na bancada e na fase.**
+
+Pedidos dele para cumprir isso já no E1 (branch `ecossistema-e1`): o "ir" do painel do mapa leva o
+colêmbolo junto com a câmera, até o poro livre mais perto do alvo; um botão "Kit de teste" enche os
+órgãos na hora com a carga escolhida; os pincéis de depuração (J2 e E1) também no modo jogo, por um
+botão que abre e fecha sem sair do colêmbolo (no celular, sem cobrir os botões dos órgãos nem o
+estilingue). Ele autorizou o merge da `ecossistema-e1` (com o J2) na `main`, para ver no site.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

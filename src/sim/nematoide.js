@@ -1,4 +1,4 @@
-import { M, P, HARD, SOL, NEMATOIDE as K, CARGAS as CG } from './params.js';
+import { M, P, CAP, HARD, SOL, NEMATOIDE as K, CARGAS as CG } from './params.js';
 import { hash } from './rng.js';
 import { porosDaPonta } from './raizviva.js';
 
@@ -12,9 +12,13 @@ import { porosDaPonta } from './raizviva.js';
 // J2 (Parte B): ácido forte (≥ CARGAS.NEMA_ACIDO) ou chama na cabeça mata o nematoide (sai da lista);
 // a explosão perto arremessa (voa enrolado, com gravidade, até bater em algo ou cair na água).
 
-export const J2 = 0, MACHO = 1;
-export const NADANDO = 0, ENROLADO = 1, FIXO = 2;
-export const NOME_ESTADO_NEMATOIDE = ['nadando', 'enrolado', 'fixo'];
+// E1: rabditídeos (BACTERIVORO): o mesmo corpo e o mesmo nado (só na água, enrolam no seco, a água
+// que corre leva), mas procuram bactérias (a camada de biologia do solo), comem, soltam amônio em
+// faíscas (alca.excretar) e põem juvenis quando bem alimentados. Não ferem a raiz.
+export const J2 = 0, MACHO = 1, BACTERIVORO = 2;
+export const NOME_TIPO_NEMATOIDE = ['J2', 'macho', 'rabditídeo'];
+export const NADANDO = 0, ENROLADO = 1, FIXO = 2, COMENDO = 3;
+export const NOME_ESTADO_NEMATOIDE = ['nadando', 'enrolado', 'fixo', 'comendo'];
 // Rumos de célula: 0 = direita, 1 = baixo-direita, 2 = baixo, ... (sentido horário na tela, y para baixo).
 export const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
 // Rumo contínuo: 1024 passos por volta; cosseno e seno em 1/4096.
@@ -29,26 +33,19 @@ const SONDAS = [64, 128, 192, 256, 320, 384, 448];
 const perto = (v, alvo, k) => { const d = alvo - v; if (!d) return v; const p = (d * k) >> 8; return v + (p || Math.sign(d)); };
 
 export class Nematoides {
-  constructor(w, raizes) {
+  // op.lista (bancada): [{ tipo, x, y }], no lugar do povoamento da fase.
+  constructor(w, raizes, op = {}) {
     this.raizes = raizes;
     this.lista = [];
     this.explosoes = []; this.mortos = 0; this.causas = { acido: 0, fogo: 0 };
     this.campos = new Map();
     this.poros = [];
+    this.alca = null; this.serial = 0; this.contas = { comidas: 0, juvenis: 0 };
     const W = w.width;
+    const novo = (tipo, i) => this.novo(w, tipo, i % W, Math.floor(i / W));
+    if (op.lista) { for (const p of op.lista) this.novo(w, p.tipo, p.x, p.y); return; }
     // Pontas vivas acessíveis (com poro encostado): o exsudato sai delas.
     const pontas = raizes ? raizes.ramos.filter(r => r.ordem > 0 && porosDaPonta(w.mat, W, r, this.poros).length) : [];
-    let n = 0;
-    const novo = (tipo, i) => {
-      const x = i % W, y = Math.floor(i / W), h = hash(w.seed, n, 0, 420);
-      const nm = { id: n, tipo, x, y, fx: (x << 8) + 128, fy: (y << 8) + 128, ang: h & (VOLTA - 1), dir: 0, giro: 0, lado: (h >>> 10) & 1 ? 1 : -1,
-        fase: 0, vigor: K.PARADO, enrola: 256, estado: ENROLADO, alvo: -1, ferida: -1,
-        rastro: new Int32Array(2 * RASTRO), rk: 0 };
-      nm.dir = ((nm.ang + 64) >> 7) & 7;
-      this.esticar(nm);
-      this.lista.push(nm);
-      n++;
-    };
     // J2 perto das pontas (a uma distância de PERTO pelos poros), encostados em alguma coisa.
     for (let k = 0; k < K.J2_PERTO && pontas.length; k++) {
       const r = pontas[(k * 7) % pontas.length], c = this.campo(w, r);
@@ -76,6 +73,32 @@ export class Nematoides {
     };
     resto(J2, K.J2_N - this.lista.length);
     resto(MACHO, K.MACHO_N);
+    // E1: os rabditídeos, a maioria em poros perto das pontas vivas (onde as bactérias florescem).
+    const vivas = raizes ? raizes.ramos.filter(r => raizes.viva(r.id) && r.eixo.length) : [];
+    for (let t = 0, k = 0; k < K.BACT_N && t < 20000; t++) {
+      let x, y;
+      if (vivas.length && k < (K.BACT_N * 2) / 3) {
+        const r = vivas[hash(w.seed, t, 9, 421) % vivas.length], e = r.eixo, n = e.length >> 1;
+        x = e[2 * n - 2] + hash(w.seed, t, 10, 421) % (2 * K.BACT_PERTO + 1) - K.BACT_PERTO;
+        y = e[2 * n - 1] + hash(w.seed, t, 11, 421) % (2 * K.BACT_PERTO + 1) - K.BACT_PERTO;
+      } else {
+        x = 8 + hash(w.seed, t, 10, 421) % (W - 16);
+        y = fx.superficie[x] + 10 + hash(w.seed, t, 11, 421) % (w.height - fx.superficie[x] - 30);
+      }
+      if (x < 4 || y < 4 || x >= W - 4 || y >= w.height - 4) continue;
+      const i = y * W + x;
+      if ((w.mat[i] === M.AR && this.apoio(w, i)) || w.mat[i] === M.AGUA) { novo(BACTERIVORO, i); k++; }
+    }
+  }
+  novo(w, tipo, x, y) {
+    const n = this.serial++, h = hash(w.seed, n, 0, 420);
+    const nm = { id: n, tipo, x, y, fx: (x << 8) + 128, fy: (y << 8) + 128, ang: h & (VOLTA - 1), dir: 0, giro: 0, lado: (h >>> 10) & 1 ? 1 : -1,
+      fase: 0, vigor: K.PARADO, enrola: 256, estado: ENROLADO, alvo: -1, ferida: -1,
+      rastro: new Int32Array(2 * RASTRO), rk: 0, n: 0, digere: [], prox: 0, comida: -1 };
+    nm.dir = ((nm.ang + 64) >> 7) & 7;
+    this.esticar(nm);
+    this.lista.push(nm);
+    return nm;
   }
   // Ar encostado em alguma coisa (parede ou água): o nematoide não flutua no ar.
   apoio(w, i) {
@@ -218,10 +241,18 @@ export class Nematoides {
   run(w) {
     const W = w.width;
     let mortos = 0;
+    const nascidos = [];
     for (const nm of this.lista) {
       if (this.explosoes.length) this.arremessar(w, nm);
       const causa = this.morte(w, nm.y * W + nm.x);
-      if (causa) { nm.morto = true; mortos++; this.causas[causa]++; continue; }
+      if (causa) {
+        nm.morto = true; mortos++; this.causas[causa]++;
+        // O N do bacterívoro morto volta como amônio.
+        const n = this.guardado(nm);
+        if (n && this.alca) this.alca.excretar(w, nm.fx, nm.fy, n, nm.id);
+        continue;
+      }
+      if (nm.tipo === BACTERIVORO) this.digerir(w, nm, nascidos);
       if (nm.voo) { this.voar(w, nm); continue; }
       let i = nm.y * W + nm.x;
       // Dentro de sólido (a minhoca passou, a argila inchou): sai para o poro mais perto.
@@ -248,6 +279,9 @@ export class Nematoides {
         if (nm.alvo < 0 || !this.raizes?.viva(nm.alvo) || (w.tick + nm.id) % 180 === 0) this.procurar(w, nm);
         if (nm.alvo >= 0) alvo = this.rumoDoCampo(w, nm, i);
         if (nm.estado === FIXO) continue;
+      } else if (nm.tipo === BACTERIVORO) {
+        if (this.pastar(w, nm)) continue;
+        alvo = this.rumoDaComida(w, nm);
       }
       if (alvo < 0) {
         // À deriva: a curva muda devagar (passeio do giro), como na janela de teste.
@@ -262,7 +296,84 @@ export class Nematoides {
     }
     this.explosoes.length = 0;
     if (mortos) { this.lista = this.lista.filter(nm => !nm.morto); this.mortos += mortos; }
+    for (const nm of nascidos) this.lista.push(nm);
   }
+  // ——— E1: o rabditídeo (bacterívoro) ———
+  // Célula de solo com bactérias (pelo menos COME_MIN) encostada na cabeça (até 1 célula), a mais cheia.
+  comidaPerto(w, nm) {
+    let alvo = -1, mv = K.COME_MIN - 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = nm.x + dx, y = nm.y + dy;
+      if (!w.inside(x, y)) continue;
+      const j = w.index(x, y), v = w.bio.bioInt[j];
+      if (v > mv && CAP[w.mat[j]] && w.mat[j] !== M.RAIZ) { mv = v; alvo = j; }
+    }
+    return alvo;
+  }
+  // Com bactéria encostada na cabeça: para e come (BOCADO células a cada COME tiques).
+  pastar(w, nm) {
+    if (this.comidaPerto(w, nm) < 0) { if (nm.estado === COMENDO) nm.estado = NADANDO; return false; }
+    nm.estado = COMENDO;
+    nm.vigor = perto(nm.vigor, K.PARADO, 24);
+    if (w.tick < nm.prox || !this.alca) return true;
+    for (let b = 0; b < K.BOCADO; b++) {
+      const j = this.comidaPerto(w, nm);
+      if (j < 0) break;
+      nm.digere.push({ t: w.tick + K.DIGERE, n: this.alca.comer(w, j) });
+      this.contas.comidas++;
+    }
+    nm.prox = w.tick + K.COME;
+    return true;
+  }
+  // Rumo para a célula com mais bactérias na caixa de SENTE_R (refeito a cada SENTE tiques), ou -1.
+  rumoDaComida(w, nm) {
+    if (nm.comida < 0 || (w.tick + nm.id) % K.SENTE === 0) {
+      nm.comida = -1;
+      let melhor = -1;
+      const R = K.SENTE_R;
+      for (let dy = -R; dy <= R; dy += 3) for (let dx = -R; dx <= R; dx += 3) {
+        const x = nm.x + dx, y = nm.y + dy;
+        if (!w.inside(x, y)) continue;
+        const j = w.index(x, y), v = w.bio.bioInt[j];
+        if (v < K.COME_MIN || !CAP[w.mat[j]]) continue;
+        const s = v - 3 * (Math.abs(dx) + Math.abs(dy));
+        if (s > melhor) { melhor = s; nm.comida = j; }
+      }
+    }
+    if (nm.comida < 0) return -1;
+    const W = w.width, dx = nm.comida % W - nm.x, dy = w.top + Math.floor(nm.comida / W) - nm.y;
+    if (!dx && !dy) return -1;
+    return Math.round(Math.atan2(dy, dx) * VOLTA / (2 * Math.PI) + VOLTA) & (VOLTA - 1);
+  }
+  // Digestão, respiração e juvenis.
+  digerir(w, nm, nascidos) {
+    if (nm.digere.length) {
+      let k = 0;
+      for (const d of nm.digere) {
+        if (d.t > w.tick) { nm.digere[k++] = d; continue; }
+        const guarda = (d.n * K.GUARDA) >> 8, sai = d.n - guarda;
+        nm.n += guarda;
+        if (sai && this.alca) this.alca.excretar(w, nm.fx, nm.fy, sai, nm.id); else nm.n += sai;
+      }
+      nm.digere.length = k;
+    }
+    if (nm.n && (w.tick + nm.id * 5) % K.RESPIRA === 0 && this.alca) { nm.n--; this.alca.excretar(w, nm.fx, nm.fy, 1, nm.id); }
+    if (nm.n < K.DIVIDE) return;
+    let perto = nascidos.length;
+    for (const o of this.lista) if (o.tipo === BACTERIVORO && !o.morto && Math.abs(o.x - nm.x) <= K.TETO_R && Math.abs(o.y - nm.y) <= K.TETO_R) perto++;
+    if (perto >= K.TETO) return;
+    const lista = this.lista;
+    this.lista = nascidos;
+    const f = this.novo(w, BACTERIVORO, nm.x, nm.y);
+    this.lista = lista;
+    f.n = nm.n >> 1; nm.n -= f.n;
+    f.ang = (nm.ang + VOLTA / 2) & (VOLTA - 1); f.prox = w.tick + K.COME;
+    this.esticar(f);
+    this.contas.juvenis++;
+  }
+  guardado(nm) { let t = nm.n ?? 0; for (const d of nm.digere ?? []) t += d.n; return t; }
+  // N dos bacterívoros (com o que estão digerindo), para o livro do N.
+  nitrogenio() { let t = 0; for (const nm of this.lista) t += this.guardado(nm); return t; }
   pode(w, j) { return FLUIDO(w.mat[j]) && this.molhado(w, j) && (w.mat[j] === M.AGUA || this.apoio(w, j)); }
   // Caminho livre no rumo a, até OLHA células à frente da cabeça (amostras a cada meia célula).
   livre(w, nm, a, i) {
@@ -357,7 +468,7 @@ export class Nematoides {
   levar(nm, x, y) { nm.fx = (x << 8) + 128; nm.fy = (y << 8) + 128; nm.x = x; nm.y = y; this.esticar(nm); }
   // Para o painel e os testes.
   contagem() {
-    const c = [0, 0, 0];
+    const c = [0, 0, 0, 0];
     for (const nm of this.lista) c[nm.estado]++;
     return c;
   }

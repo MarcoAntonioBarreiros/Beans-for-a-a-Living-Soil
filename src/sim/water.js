@@ -82,6 +82,17 @@ export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adiciona
   + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida + (w.ledger.coloforo ?? 0)
   + (w.ledger.decomposta ?? 0);
 
+// E1: o que está dissolvido nas camadas da alça (nitrato, exsudato e, na água, o amônio) vai junto
+// com a água, na proporção da água que passou (parte de total). O resto do arredondamento sai por
+// hash: a média é a proporção exata. Só move: conserva.
+function levar(w,c,a,b,parte,total) {
+  const v=c[a];
+  if (!v) return;
+  let t=parte>=total ? v : Math.floor(v*parte/total);
+  if (parte<total && hash(w.seed,w.tick,a,501)%total<(v*parte)%total) t++;
+  t=Math.min(t,255-c[b]);
+  c[a]-=t; c[b]+=t;
+}
 function freeWater(w,x,y,i,nx,ny) {
   if (!w.inside(nx,ny) || !w.wat[i]) return;
   const j=w.index(nx,ny), m=w.mat[j];
@@ -89,6 +100,8 @@ function freeWater(w,x,y,i,nx,ny) {
   const capacity=merge ? P.W_AGUA : CAP[m];
   const amount=Math.min(w.wat[i], capacity-w.wat[j],merge ? P.W_AGUA : INTAKE[m]);
   if (amount<=0) return;
+  const B=w.bio;
+  if (B.no3[i]|B.exs[i]|B.nh4[i]) { const t=w.wat[i]; levar(w,B.no3,i,j,amount,t); levar(w,B.exs,i,j,amount,t); levar(w,B.nh4,i,j,amount,t); }
   w.wat[i]-=amount; w.wat[j]+=amount;
   w.touch(x,y); w.touch(nx,ny);
   if (!w.wat[i]) {
@@ -113,6 +126,9 @@ function diffuse(w,x,y,i,j,vertical) {
   const amount=Math.min(equilibrium,Math.floor(equilibrium*speed/P.DIFFUSION_DIVISOR),
     (down?b:a)-w.wat[to]);
   if (amount<=0) return;
+  // E1: o nitrato e o exsudato andam com a umidade; o amônio fica preso no grão.
+  const B=w.bio;
+  if (B.no3[from]|B.exs[from]) { const t=w.wat[from]; levar(w,B.no3,from,to,amount,t); levar(w,B.exs,from,to,amount,t); }
   w.wat[from]-=amount; w.wat[to]+=amount;
   w.touch(x,y); w.touch(x+Number(!vertical),y+Number(vertical));
 }

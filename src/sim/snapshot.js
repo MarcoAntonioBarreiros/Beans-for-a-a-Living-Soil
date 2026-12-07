@@ -1,5 +1,5 @@
 import { ACTIVE } from './root.js';
-import { M,P,LUZ } from './params.js';
+import { M,P,LUZ,SOL,CAP } from './params.js';
 import { ESPECIE } from './recife.js';
 import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
@@ -279,6 +279,7 @@ function stain(w,x0,y0,width,height,data,extra,hung){
 export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   let total=0;
   // Camada extra das células: brilho das reações, soluto e quanto.
+  const B=w.bio;
   if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
     let i=w.index(x0,y);
     // J2: no gás, G = o tipo; na Pseudomonas, G = a espécie (brilho verde); no óxido, B = o P preso.
@@ -286,6 +287,18 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
       const g=w.glow[i], m=w.mat[i];extra[p]=g;total+=g;extra[p+3]=0;
       extra[p+1]=m===M.AGUA||m===M.GAS||(m===M.VIDA&&w.solk[i]===ESPECIE.PSEUDOMONAS)?w.solk[i]:0;
       extra[p+2]=m===M.AGUA?w.sol[i]:m===M.OXIDO?w.solk[i]:0;
+      // E1: o N e o exsudato (G = o tipo, B = quanto), na água sem outro soluto e no solo. Uma cor por
+      // célula: a que mais aparece (a força de cada uma no shader, pintura.js), senão um traço de amônio
+      // apaga o âmbar de muito exsudato.
+      const n3=B.no3[i], n4=B.nh4[i], ex=B.exs[i];
+      if(!(n3|n4|ex)) continue;
+      const agua=m===M.AGUA;
+      if(agua ? w.solk[i] : !CAP[m] || m===M.VIDA || m===M.OXIDO || m===M.RAIZ) continue;
+      const f3=agua?Math.min(n3/50,1)*.6:Math.min(n3/24,1)*.5, f4=!n4?0:agua?Math.min(n4/50,1)*.6:Math.min(Math.max(n4/40,.12),.7)*.55;
+      const fe=agua?Math.min(ex/220,1)*.35:Math.min(ex/200,1)*.28;
+      if(f3>=f4&&f3>=fe){extra[p+1]=SOL.NITRATO;extra[p+2]=n3;}
+      else if(f4>=fe){extra[p+1]=SOL.AMONIO;extra[p+2]=n4;}
+      else {extra[p+1]=SOL.EXSUDATO;extra[p+2]=ex;}
     }
   }
   if(extra && w.sol){

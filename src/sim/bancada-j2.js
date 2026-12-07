@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, CARGAS as CG } from './params.js';
+import { M, P, CAP, SOL, CARGAS as CG, ALCA } from './params.js';
 import { hash } from './rng.js';
 import { paletaDe } from './pintura.js';
 import { PALHA } from './water.js';
@@ -31,20 +31,23 @@ const SAND = [[176, 146, 104], [164, 134, 94], [188, 158, 116], [154, 126, 90]];
 const PADRAO = paletaDe(new Map());
 // Chuva forte dos botões: intensidade máxima por CHUVA_TIQUES tiques (a 30 por segundo). A caixa da
 // bancada é fechada (a água não sai): chuva demais vira uma piscina.
-const CHUVA_TIQUES = 600;
+export const CHUVA_TIQUES = 600;
 // Quantas linhas de baixo ficam escondidas no celular deitado: o fundo da cena é pedra.
-const PISO = 64;
+export const PISO = 64;
 
-function cena(w = W, h = H) {
+// E1: bactérias (bio), o N delas (nit), amônio, nitrato e exsudato por célula (pintura.js os grava).
+export function cena(w = W, h = H) {
   const n = w * h;
   return { width: w, height: h, mat: new Uint8Array(n), wat: new Uint8Array(n), rgb: new Uint8Array(n * 3), anchor: new Uint8Array(n),
-    sol: new Uint8Array(n), solk: new Uint8Array(n), eps: new Uint8Array(n), seen: new Map() };
+    sol: new Uint8Array(n), solk: new Uint8Array(n), eps: new Uint8Array(n),
+    bio: new Uint8Array(n), nit: new Uint8Array(n), nh4: new Uint8Array(n), no3: new Uint8Array(n), exs: new Uint8Array(n), seen: new Map() };
 }
 // Uma célula: material, cor (da lista do material, por hash), âncora e umidade de repouso. A água e o
 // gás ficam soltos (escorrem e sobem); o resto fica preso até ser perturbado, como o que é pintado.
-function pinta(s, x, y, m, o = {}) {
+export function pinta(s, x, y, m, o = {}) {
   const i = y * s.width + x, h = hash(11, x, y, 77);
   s.mat[i] = m;
+  s.eps[i] = o.eps ?? 0; s.bio[i] = o.bio ?? 0; s.nit[i] = o.bio ? o.bio >> ALCA.N_BACT : 0; s.nh4[i] = o.nh4 ?? 0; s.no3[i] = o.no3 ?? 0; s.exs[i] = o.exs ?? 0;
   s.anchor[i] = m === M.AR || m === M.AGUA || m === M.GAS ? 0 : 1;
   s.wat[i] = o.agua ?? (m === M.AGUA ? P.W_AGUA : CAP[m] ? Math.min((CAP[m] * P.PINTURA_UMIDO) >> 8, m === M.ARGILA ? P.MUD_WATER - 1 : 255) : 0);
   s.sol[i] = o.sol ?? 0; s.solk[i] = o.solk ?? 0;
@@ -59,19 +62,19 @@ function pinta(s, x, y, m, o = {}) {
     l.set((c[0] << 16) | (c[1] << 8) | c[2], 1);
   }
 }
-const caixa = (s, x0, x1, y0, y1, m, o) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pinta(s, x, y, m, typeof o === 'function' ? o(x, y) : o); };
+export const caixa = (s, x0, x1, y0, y1, m, o) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pinta(s, x, y, m, typeof o === 'function' ? o(x, y) : o); };
 // Paredes de pedra nas bordas e o piso de pedra de PISO para baixo.
-function moldura(s) {
+export function moldura(s) {
   caixa(s, 0, s.width - 1, 0, s.height - 1, M.AR);
   caixa(s, 0, s.width - 1, PISO, s.height - 1, M.PEDRA);
   caixa(s, 0, 0, 0, PISO - 1, M.PEDRA); caixa(s, s.width - 1, s.width - 1, 0, PISO - 1, M.PEDRA);
 }
 // Copo (paredes de 2, fundo de 2; de pedra, ou do material m) com o vão de x0 a x1 e de y0 a y1.
-function copo(s, x0, x1, y0, y1, m = M.PEDRA, o) {
+export function copo(s, x0, x1, y0, y1, m = M.PEDRA, o) {
   caixa(s, x0 - 2, x0 - 1, y0, y1 + 2, m, o); caixa(s, x1 + 1, x1 + 2, y0, y1 + 2, m, o);
   caixa(s, x0 - 2, x1 + 2, y1 + 1, y1 + 2, m, o);
 }
-function fechar(s) {
+export function fechar(s) {
   const { seen, ...scene } = s;
   // As colônias pintadas tomam a cor pela regra do recife (família da espécie, contorno), como na fase.
   const out = [0, 0, 0];
@@ -99,7 +102,7 @@ function cresce(s, id, x0, x1, y0, y1, e, sol) {
 }
 // Raiz viva deitada (o ramo de raizviva.js): eixo na linha y, da base em x0 até a ponta em x1, com
 // `raio` células para cada lado, na cor da raiz viva da fase (contorno escuro, luz de cima, miolo creme).
-function raiz(s, id, x0, x1, y, raio) {
+export function raiz(s, id, x0, x1, y, raio) {
   const W = s.width, eixo = [], celulas = [], dono = new Set(), passo = x1 >= x0 ? 1 : -1;
   for (let x = x0; x !== x1 + passo; x += passo) {
     eixo.push(x, y);
@@ -127,15 +130,15 @@ function terreno(s, chao) {
 const vivas = (w, x0, x1, y0, y1, e) => conta(w, x0, x1, y0, y1, i => w.mat[i] === M.VIDA && w.solk[i] === e);
 
 // Ações dos botões (t = primeiro tique livre). Pincel célula a célula (raio 0) num retângulo.
-const area = (ferramenta, x0, x1, y0, y1, t) => {
+export const area = (ferramenta, x0, x1, y0, y1, t) => {
   const a = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) a.push({ tique: t, ferramenta, x, y, raio: 0 });
   return a;
 };
-const chuva = (t, n = CHUVA_TIQUES) => [{ tique: t, ferramenta: 'CHUVA', x: 0, y: 0, raio: P.RAIN_MAX }, { tique: t + n, ferramenta: 'CHUVA', x: 0, y: 0, raio: 0 }];
+export const chuva = (t, n = CHUVA_TIQUES) => [{ tique: t, ferramenta: 'CHUVA', x: 0, y: 0, raio: P.RAIN_MAX }, { tique: t + n, ferramenta: 'CHUVA', x: 0, y: 0, raio: 0 }];
 
 // Medição: só lê o mundo e os contadores.
-const conta = (w, x0, x1, y0, y1, f) => {
+export const conta = (w, x0, x1, y0, y1, f) => {
   let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) n += f(w.index(x, y)) | 0;
   return n;
@@ -383,8 +386,9 @@ function arsenal() {
   const b = F.bacia;
   copo(s, b.x[0], b.x[1], b.topo, b.lama[1]);
   caixa(s, b.x[0], b.x[1], b.topo, b.agua[0] - 1, M.AR);
-  caixa(s, b.x[0], b.x[1], b.agua[0], b.agua[1], M.AGUA);
-  caixa(s, b.x[0], b.x[1], b.lama[0], b.lama[1], M.ORGANICA, { agua: CAP[M.ORGANICA] });
+  // E1: a água e a lama da bacia têm nitrato (o desnitrificante o consome e solta N₂O).
+  caixa(s, b.x[0], b.x[1], b.agua[0], b.agua[1], M.AGUA, { no3: 30 });
+  caixa(s, b.x[0], b.x[1], b.lama[0], b.lama[1], M.ORGANICA, { agua: CAP[M.ORGANICA], no3: 20 });
   const c = F.crosta;
   copo(s, c.x[0], c.x[1], c.topo, c.seco[1]);
   caixa(s, c.x[0], c.x[1], c.topo, c.agua[0] - 1, M.AR);
@@ -583,7 +587,7 @@ export const EXPERIMENTOS = [
     observar: 'Uma colônia de cada tipo (a de tamanho mediano da fase), na escala do jogo. Da esquerda para a direita: rizóbio (faixa no sulco), solubilizadora, Pseudomonas (a única de brilho verde), Bacillus (borda rugosa) e desnitrificante. Dá para reconhecer cada uma de longe? "Onde estão?" marca cada uma; + aproxima e arrastar move.' },
   // Parte B: o colêmbolo do jogador entra em cena.
   { id: 'arsenal', nome: 'B · Coletar e disparar', montar: arsenal,
-    observar: 'No chão, da esquerda: Pseudomonas, solubilizadora, Bacillus e desnitrificante. Encoste numa e segure "Aspirar": o colóforo leva só aquela (esvazie para trocar). Dispare: a colônia voa, assenta onde cai (na água, afunda) e age. Bacillus no monte de areia: espuma branca e os grãos colados (um tiro de ar depois espalha a areia solta e não a colada). Desnitrificante na bacia alagada: solta N₂O; no chão comum, nada. Solubilizadora no tanque da direita: o ácido dissolve a crosta de calcário (bolhas de CO₂) e a água desce para o solo seco; no seco, ela espera. Pseudomonas na água: verde luminoso.' },
+    observar: 'No chão, da esquerda: Pseudomonas, solubilizadora, Bacillus e desnitrificante. Encoste numa e segure "Aspirar": o colóforo leva só aquela (esvazie para trocar). Dispare: a colônia voa, assenta onde cai (na água, afunda) e age. Bacillus no monte de areia: espuma branca e os grãos colados (um tiro de ar depois espalha a areia solta e não a colada). Desnitrificante na bacia alagada (água com nitrato): consome o nitrato e solta N₂O; no chão comum, nada. Solubilizadora no tanque da direita: o ácido dissolve a crosta de calcário (bolhas de CO₂) e a água desce para o solo seco; no seco, ela espera. Pseudomonas na água: verde luminoso.' },
   { id: 'ciclo', nome: 'B · Ciclo do P', montar: ciclo,
     observar: 'Os dois tanques têm uma lâmina de água com P (brilha) sobre óxido de ferro; no chão ao lado de cada um cresce um Fusarium. Primeiro a pluma apaga sozinha (o óxido prende o P). Leve a solubilizadora (direita da casa) ao tanque da esquerda: o ácido solta o P (a pluma volta) e o Fe, e o Fusarium ao lado passa a crescer mais que o do controle. Depois leve a Pseudomonas (esquerda da casa) para a outra ponta do mesmo tanque, longe da solubilizadora (o ácido forte mata a Pseudomonas que encosta nele): a pioverdina se espalha pela água e captura o Fe (onde há Fe ela não brilha; quando sobra, acende verde), e o Fusarium perto dela cresce mais devagar. A solubilizadora segue soltando ácido por uns 45 s, então o Fe não zera.' },
   { id: 'gases', nome: 'B · Gases do plastrão', montar: gases,

@@ -250,7 +250,10 @@ export const P = Object.freeze({
 // Gás: 0 = metano (queima); INERTE = ar preso que sai do torrão; CO2 (efervescência, decomposição;
 // pesado, apaga o fogo); FOSFINA (acende sozinha no ar: fogo-fátuo); N2O (pesado, acelera o fogo).
 // Água: ACIDO, FERRO, FOSFATO, PIOVERDINA (verde luminosa; captura o ferro).
-export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4, CO2: 5, FOSFINA: 6, PIOVERDINA: 7, N2O: 8 });
+// E1: AMONIO, NITRATO e EXSUDATO são só códigos do desenho (camada extra do retrato); os valores ficam
+// nas camadas da biologia (bio.js), não em sol/solk.
+export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4, CO2: 5, FOSFINA: 6, PIOVERDINA: 7, N2O: 8,
+  AMONIO: 9, NITRATO: 10, EXSUDATO: 11 });
 // Gás que queima, por tipo (índice = solk do gás): metano e fosfina.
 export const QUEIMA = Uint8Array.of(1, 0, 0, 0, 0, 0, 1, 0, 0);
 
@@ -480,7 +483,9 @@ export const CARGAS = Object.freeze({
   // Desnitrificante: só encharcada (ENCHARCA vizinhas molhadas de 4: água, ou umidade ≥
   // INSUMOS.DESNIT_UMIDO/256 da capacidade); uma célula de N₂O no ar a cada N2O_CELULAS células
   // encharcadas por ação, no ar a até N2O_BUSCA células.
-  ENCHARCA: 2, N2O_CELULAS: 6, N2O_BUSCA: 8,
+  // E1: só com nitrato (camada no3) a até NITRATO_R células; cada N2O_CELULAS unidades de nitrato
+  // consumidas soltam uma célula de N₂O.
+  ENCHARCA: 2, N2O_CELULAS: 6, N2O_BUSCA: 8, NITRATO_R: 2,
   // Rizóbio → nódulo. ZONA: as últimas ZONA células do eixo do ramo (a zona jovem, dos pelos
   // radiculares). NODULO_T: tiques sem ácido até o primórdio, o jovem e o maduro. ESPACO: distância
   // mínima entre nódulos. Ácido forte (≥ ACIDO_FORTE) a até ACIDO_R: o nódulo para (inativo); depois
@@ -721,6 +726,72 @@ export const NEMATOIDE = Object.freeze({
   VELOC: 40, GIRO: 10, DERIVA: 2, GIRO_PAREDE: 28, OLHA: 3,
   COMPRIMENTO: 28, ONDA: 26, AMPLITUDE: 36, PARADO: 90, ENROLA: 13,
   ARRASTO: 2, ARRASTO_MAX: 3, CHEIRO: 180, CAMPO: 240, RESGATE: 48, ESTILETE: 20,
+  // E1 — rabditídeos (bacterívoros; nematoide.js, tipo BACTERIVORO). BACT_N na fase, nascendo em poros
+  // a até BACT_PERTO células de uma ponta de raiz viva (o resto em poros quaisquer). A cada SENTE
+  // tiques procuram, numa caixa de SENTE_R células (amostras a cada 3), a célula de solo com mais
+  // bactérias (pelo menos COME_MIN de biomassa) e viram para ela. Com a cabeça encostada em bactéria,
+  // param e comem: BOCADO células de bactérias inteiras a cada COME tiques (o N delas vai para o
+  // nematoide), digerem em DIGERE tiques, guardam GUARDA/256 do N e soltam o resto em faíscas de
+  // amônio; gastam 1 do N guardado a cada RESPIRA tiques (sai em faísca). Bem alimentados (N ≥
+  // DIVIDE), põem um juvenil ao lado, se houver menos de TETO bacterívoros a até TETO_R células; o N se
+  // divide entre os dois. Morto (ácido, fogo), o N dele sai em faíscas.
+  BACT_N: 24, BACT_PERTO: 160, SENTE: 30, SENTE_R: 48, COME_MIN: 40, BOCADO: 2, COME: 24,
+  DIGERE: 60, GUARDA: 80, RESPIRA: 300, DIVIDE: 40, TETO: 8, TETO_R: 60,
+});
+
+// E1 — a alça microbiana (alca.js, protozoarios.js; docs/alca-microbiana-e1.md). Licença do jogo:
+// causa e direção verdadeiras; tempo, escala e intensidade do jogo.
+// Unidades: o exsudato (carbono) e o N são inteiros por célula, de 0 a 255, em camadas da biologia
+// (bio.js: exs, nit = N das bactérias, nh4, no3), que andam com a célula.
+// Exsudato: a cada PERIODO tiques, a ponta de cada ramo vivo (as últimas PONTA células do eixo, até
+// 2 células além do raio) solta EXS_GOTA na água e no solo úmido encostados (até EXS_MAX); no seco não
+// sai. Ele se espalha pela água e pelo solo úmido (1/EXS_ESPALHA da diferença para cada vizinha) e anda
+// com a água. Com pelo menos EXS_MIN, o teto das bactérias é o da raiz jovem (BIO_HIGH); onde não há
+// bactérias, EXS_ACORDA acorda as dormentes (BIO_SEED). Cada vez que a colônia cresce, come EXS_COME;
+// a cada vez (PERIODO), as bactérias de cada célula respiram 1 de exsudato.
+// N das bactérias: crescendo, elas tomam N até biomassa >> N_BACT, primeiro o amônio da célula
+// (imobilizam) e o resto da matéria orgânica do solo (entra no livro do N como "entrou"); murchando
+// (sem exsudato, no seco), o N das que morrem vira amônio ali. Fora isso, só o pastador o solta.
+// Amônio: preso na argila, na matéria orgânica, no agregado e no coprólito (até NH4_MAX por célula); o
+// que está na água passa para a vizinha que prende, NH4_PRENDE por vez. Nitrificação: na célula de solo
+// com amônio, não encharcada (umidade abaixo de NIT_UMIDO/256 da capacidade, menos de 2 vizinhas de
+// água) e encostada em ar, 1 unidade vira nitrato com chance 1/NIT_CHANCE por vez; solta 1 de ácido na
+// água encostada (ou só conta). Nitrato: anda com a água (inclusive a umidade que se espalha no solo).
+// A raiz absorve, na zona dos pelos (as últimas CARGAS.ZONA células do eixo, até 2 além do raio), 1
+// de amônio e 1 de nitrato por célula a cada ABSORVE vezes. Lixiviado: o N que chega às últimas FUNDO
+// linhas da fase sai dela (a água fica: a água que sai é do C1); na bancada, o ralo tira a água acima
+// de DRENO/256 da capacidade e o N que vai com ela.
+// Faíscas de amônio: cada unidade de N que o pastador solta sai como uma faísca (vida FAISCA_VIDA mais
+// até FAISCA_VAR tiques, velocidade até FAISCA_V/256 de célula por tique) que cai na água ou no solo
+// onde termina.
+export const ALCA = Object.freeze({
+  PERIODO: 6, PONTA: 14, EXS_GOTA: 10, EXS_MAX: 160, EXS_ESPALHA: 6, EXS_MIN: 4, EXS_ACORDA: 12, EXS_COME: 2,
+  N_BACT: 4, NH4_MAX: 120, NH4_PRENDE: 4, NIT_UMIDO: 235, NIT_CHANCE: 8, ABSORVE: 2, FUNDO: 6, DRENO: 160,
+  FAISCA_VIDA: 26, FAISCA_VAR: 20, FAISCA_V: 90,
+});
+
+// E1 — protozoários (protozoarios.js), na licença do Marco: ameba nua de ~7 células (anel de membrana
+// pela simulação de sol-gel dele, simplificada), ciliado de 10 × 6 e testácea de 9 a 12 (sprites do
+// lote 23). Vivem só na água (célula de água, ou ar encostado nela). Na fase: QUANTOS, nascendo em
+// poros molhados a até PERTO células de uma ponta de raiz viva (o resto em qualquer poro molhado).
+// Seca: SECA tiques sem água e encistam (o cisto se forma em CISTO tiques); com água de novo por UMIDO
+// tiques, desencistam. Fome: sem comer por FOME tiques, encistam também (e acordam depois de DORME
+// tiques na água). Comem as bactérias inteiras de BOCADO célula de solo encostada (com pelo menos
+// COME_MIN de biomassa) a cada COME tiques; digerem em DIGERE tiques: guardam GUARDA/256 do N e soltam
+// o resto em faíscas de amônio; a cada RESPIRA tiques gastam 1 do N guardado (sai como faísca também).
+// Com N ≥ DIVIDE, dividem-se, se houver menos de TETO a até TETO_R células.
+// Ameba (sol-gel): NOS nós no anel, raio de repouso RAIO (área constante), pseudópode que cresce
+// CRESCE tiques a PONTA/256 de célula por tique, segura SEGURA e recolhe; a traseira contrai
+// CONTRAI/256 por tique para o centro; os nós em gel encostados no sólido aderem (só ADESAO/256 do
+// movimento passa). Quimiotaxia: o pseudópode aponta para as bactérias (até SENTE células) com chance
+// QUIMIO/256. Ciliado: nada a NADA/256 de célula por tique, só onde o corpo inteiro cabe na água (centro,
+// frente e lados), vira até GIRO por tique, e vira ao acaso a cada CORRIDA tiques em média. Testácea:
+// rasteja a LENTA/256 por tique, rente ao sólido.
+export const PROTOZOARIO = Object.freeze({
+  QUANTOS: 40, PERTO: 140, SECA: 60, CISTO: 30, UMIDO: 45, FOME: 1800, DORME: 600,
+  COME_MIN: 30, BOCADO: 1, COME: 30, DIGERE: 60, GUARDA: 96, RESPIRA: 240, DIVIDE: 16, TETO: 10, TETO_R: 40,
+  NOS: 14, RAIO: 3.4, CRESCE: 26, SEGURA: 16, PONTA: 26, CONTRAI: 14, ADESAO: 60, SENTE: 14, QUIMIO: 190,
+  NADA: 64, GIRO: 24, CORRIDA: 90, LENTA: 10,
 });
 
 // G4 — argila expansiva (argila.js): nos bolsões do horizonte B, as fendas de contração (poros

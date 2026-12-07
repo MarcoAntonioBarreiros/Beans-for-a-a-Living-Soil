@@ -147,8 +147,10 @@ void main(){
         // Ácido: roxo escuro quando frio, lilás quando acabou de chegar (calor no alfa, só desenho).
         float heat=ex.a;
         // Pioverdina (J2): verde-amarelado vivo, luminoso.
-        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):sk==${SOL.PIOVERDINA}?vec3(.42,.92,.40):vec3(1.,.80,.46);
-        float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
+        // E1: nitrato verde-limão (lavado, sem brilho), amônio amarelo-limão, exsudato âmbar fraco.
+        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):sk==${SOL.PIOVERDINA}?vec3(.42,.92,.40)
+          :sk==${SOL.NITRATO}?vec3(.62,.92,.30):sk==${SOL.AMONIO}?vec3(.86,.94,.36):sk==${SOL.EXSUDATO}?vec3(.92,.70,.32):vec3(1.,.80,.46);
+        float a=sk>=${SOL.AMONIO}?clamp(ex.b*255./(sk==${SOL.EXSUDATO}?220.:50.),0.,1.)*(sk==${SOL.EXSUDATO}?.35:.6):clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
         // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
         // Fluorescência do ácido: lilás vivo, estável (convenção do jogo para o reagente).
@@ -204,6 +206,18 @@ void main(){
   // Óxido com P preso (J2): clareia para um bege pálido, pelo P que guarda.
   vec4 exs=texelFetch(uExtra,p,0);
   if(m==${M.OXIDO}&&exs.b>0.)base=mix(base,vec3(.80,.74,.58),clamp(exs.b*255./${P.P_FIXA_MAX}.,0.,1.)*${f(LUZ.OXIDO_P)});
+  // E1, no solo: amônio preso em pontinhos amarelo-limão (mais, quanto mais amônio); nitrato num véu
+  // verde-limão; exsudato num âmbar fraco.
+  int ek=int(exs.g*255.+.5);
+  if(ek>=${SOL.AMONIO}&&ek<=${SOL.EXSUDATO}&&m!=${M.VIDA}){
+    float q=exs.b*255.;
+    if(ek==${SOL.AMONIO}){
+      float h=fract(sin(dot(vec2(world),vec2(12.9898,78.233)))*43758.5453);
+      if(h<clamp(q/40.,.12,.7))base=mix(base,vec3(.86,.94,.36),.55);
+    }
+    else if(ek==${SOL.NITRATO})base=mix(base,vec3(.50,.90,.30),clamp(q/24.,0.,1.)*.5);
+    else base=mix(base,vec3(.92,.70,.32),clamp(q/200.,0.,1.)*.28);
+  }
   // Brilho de reação no sólido (calcário que efervesce, por exemplo).
   float gl=exs.r;
   if(gl>0.)emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);

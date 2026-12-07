@@ -1,23 +1,23 @@
 import { EXPERIMENTOS } from '../sim/bancada-j2.js';
 
-// Painel da bancada do J2 (?cena=j2&exp=<id>), pensado para o celular deitado: no alto, a escolha do
+// Painel das bancadas (?cena=j2&exp=<id>; ?cena=e1&exp=<id> com op.lista e op.cena do E1), pensado para o celular deitado: no alto, a escolha do
 // experimento (cada um recarrega a página com a sua cena), os botões grandes das ações, o texto do que
 // observar (dobrável) e a medição ao vivo. Os botões só enfileiram as ações do experimento na
 // simulação (sim/bancada-j2.js); a medição só lê.
-export function painelBancada(exp, banc, sim) {
-  const w = sim.world, q = new URLSearchParams(location.search);
+export function painelBancada(exp, banc, sim, op = {}) {
+  const w = sim.world, q = new URLSearchParams(location.search), lista = op.lista ?? EXPERIMENTOS, cena = op.cena ?? 'j2';
   const caixa = document.createElement('section');
-  caixa.className = 'bancada'; caixa.setAttribute('aria-label', 'Bancada do J2');
+  caixa.className = 'bancada'; caixa.setAttribute('aria-label', op.rotulo ?? 'Bancada do J2');
 
   const topo = document.createElement('div'); topo.className = 'linha';
   const escolha = document.createElement('select');
   escolha.setAttribute('aria-label', 'Experimento');
-  EXPERIMENTOS.forEach((e, k) => {
+  lista.forEach((e, k) => {
     const o = document.createElement('option');
     o.value = e.id; o.textContent = `${k + 1}. ${e.nome}`; o.selected = e.id === exp.id;
     escolha.append(o);
   });
-  escolha.onchange = () => { q.set('cena', 'j2'); q.set('exp', escolha.value); location.search = '?' + q; };
+  escolha.onchange = () => { q.set('cena', cena); q.set('exp', escolha.value); location.search = '?' + q; };
   topo.append(escolha);
 
   const botao = (texto, acao, classe = '') => {

@@ -53,8 +53,12 @@ da divergência em vez de escolher em silêncio.
 ## Fluxo de trabalho
 
 - Uma branch por etapa. Commits pequenos, com mensagem em português que descreva o efeito.
-- Ao fim de cada entrega testável: push da branch e aviso ao Marco dizendo o que testar e como.
-- **Merge na `main` só com autorização do Marco.** A `main` é o que o GitHub Pages publicará.
+- Ao fim de cada entrega testável: push da branch e aviso ao Marco dizendo o que testar e como, **o que
+  observar na bancada e na fase**.
+- Toda etapa funciona também na fase, não só na bancada, e o painel do mapa ("ir") leva a cada coisa
+  nova dela (regra do Marco, 07/12/2026).
+- **Merge na `main` só com autorização do Marco.** A `main` é o que o GitHub Pages publicará. Etapa
+  aprovada por ele vai para a `main` (regra de 07/12/2026).
 - Não tocar em outros repositórios do Marco.
 - Não publicar nem hospedar nada em serviços de terceiros sem combinar.
 

@@ -14,10 +14,12 @@ import { Anoxia } from './anoxia.js';
 import { Recife } from './recife.js';
 import { Minhocas } from './minhoca.js';
 import { Raizes } from './raizviva.js';
-import { Nematoides } from './nematoide.js';
+import { Nematoides, BACTERIVORO } from './nematoide.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
+import { Alca } from './alca.js';
+import { Protozoarios } from './protozoarios.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -56,6 +58,10 @@ export class Simulation {
     // quando uma célula de colônia sai da grade e onde ela pousa.
     this.cargas = this.particles ? new Cargas(world) : null;
     if (this.cargas) { this.particles.vida = this.cargas; this.cargas.recife = this.recife; this.cargas.raizes = this.raizes; }
+    // E1: a alça microbiana (exsudato, bactérias, N) e os protozoários (na fase, perto das raízes).
+    this.alca = this.particles ? new Alca(world) : null;
+    this.protozoarios = world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
+    this.ligarAlca();
     // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
     // nematoides (arremessados) e as minhocas (recuam).
     if (this.particles) this.particles.aoExplodir = (x, y, e, r) => {
@@ -71,6 +77,7 @@ export class Simulation {
     // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action)
+      : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
       : tool==='INOCULAR' ? this.swarm.release(w,x,y)
@@ -84,9 +91,38 @@ export class Simulation {
     this.colembolo = new Colembolo(this.world, op);
     return this.colembolo;
   }
-  // Bancada (?cena=j2): o que a cena pintada não traz e o experimento pede. b.raizes: ramos de raiz
-  // viva (nenhum morre sozinho); b.feridas: células de raiz já feridas por nematoide; b.crescem:
-  // colônias do recife que crescem (como as da fase); b.colembolo: {x, y} do colêmbolo do jogador.
+  // E1: quem guarda N e a quem a alça avisa.
+  ligarAlca() {
+    if (!this.alca) return;
+    this.colony.alca = this.alca;
+    this.alca.raizes = this.raizes;
+    if (this.nematoides) this.nematoides.alca = this.alca;
+    if (this.protozoarios) this.protozoarios.alca = this.alca;
+    this.alca.pastadores = [this.protozoarios, this.nematoides].filter(Boolean);
+  }
+  // Pincéis da bancada do E1 que põem um pastador em (x, y), num poro (um por pincelada: nada se já há
+  // um do mesmo tipo a até 6 células).
+  pastador(w, tool, x, y) {
+    const tipos = { AMEBA: 0, CILIADO: 1, TESTACEA: 2 };
+    if (!(tool in tipos) && tool !== 'RABDITIDEO') return false;
+    if (!w.inside(x, y) || (w.mat[w.index(x, y)] !== M.AR && w.mat[w.index(x, y)] !== M.AGUA)) return true;
+    const lista = tool === 'RABDITIDEO' ? this.nematoides?.lista : this.protozoarios?.lista;
+    if (lista?.some(o => (tool === 'RABDITIDEO' ? o.tipo === BACTERIVORO : o.tipo === tipos[tool]) && Math.abs(o.x - x) <= 6 && Math.abs(o.y - y) <= 6)) return true;
+    if (tool === 'RABDITIDEO') {
+      this.nematoides ??= new Nematoides(w, this.raizes, { lista: [] });
+      this.nematoides.novo(w, BACTERIVORO, x, y);
+    } else {
+      this.protozoarios ??= new Protozoarios(w, { lista: [] });
+      this.protozoarios.novo(w, tipos[tool], x, y);
+    }
+    this.ligarAlca();
+    return true;
+  }
+  // Bancada (?cena=j2, ?cena=e1): o que a cena pintada não traz e o experimento pede. b.raizes: ramos
+  // de raiz viva (nenhum morre sozinho); b.feridas: células de raiz já feridas por nematoide;
+  // b.crescem: colônias do recife que crescem (como as da fase); b.colembolo: {x, y} do colêmbolo do
+  // jogador. E1: b.nematoides e b.protozoarios ([{tipo, x, y}]); b.drenos (ralos: {x0, x1, y0, y1});
+  // b.depositadas (colônias de carga já agindo: {especie, sol, celulas: [[x, y]]}).
   bancada(b) {
     const w = this.world;
     if (b.raizes) {
@@ -96,6 +132,15 @@ export class Simulation {
     }
     if (b.crescem && this.recife) for (const c of b.crescem) this.recife.colonias.push({ ...c, celulas: c.celulas.slice(), pontas: (c.pontas ?? []).map(p => ({ ...p })), vivo: true });
     if (b.colembolo) this.colocarColembolo(b.colembolo);
+    if (b.nematoides) this.nematoides = new Nematoides(w, this.raizes, { lista: b.nematoides });
+    if (b.protozoarios) this.protozoarios = new Protozoarios(w, { lista: b.protozoarios });
+    if (b.drenos && this.alca) this.alca.drenos = b.drenos.map(d => ({ ...d, n: 0, agua: 0 }));
+    if (b.depositadas && this.cargas) for (const d of b.depositadas) {
+      const c = this.cargas.nova(w, d.especie, d.sol ?? 255, 'descarga');
+      c.lado = d.lado;
+      for (const [x, y] of d.celulas) this.cargas.por(w, c, x, y);
+    }
+    this.ligarAlca();
   }
   step() {
     const w = this.world;
@@ -118,6 +163,8 @@ export class Simulation {
     this.raizes?.run(w);
     this.argila?.run(w);
     this.nematoides?.run(w);
+    this.protozoarios?.run(w);
+    this.alca?.run(w);
     this.cargas?.run(w);
     this.colembolo?.run(w);
     w.account();

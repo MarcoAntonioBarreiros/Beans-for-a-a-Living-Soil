@@ -91,6 +91,13 @@ export function paintedOptions(scene) {
           world.cr[offset] = scene.rgb[i * 3]; world.cg[offset] = scene.rgb[i * 3 + 1]; world.cb[offset] = scene.rgb[i * 3 + 2];
           world.anchor[offset] = scene.anchor[i];
           if (scene.sol) { world.sol[offset] = scene.sol[i]; world.solk[offset] = scene.solk[i]; world.bio.definirEps(offset, scene.eps[i]); }
+          // E1: bactérias já crescidas (bio, org), o N delas e o que está solto (amônio, nitrato,
+          // exsudato), quando a bancada os grava.
+          if (scene.bio) {
+            const B = world.bio;
+            if (scene.bio[i]) B.definir(offset, scene.org?.[i] ?? 1, scene.bio[i]);
+            B.nit[offset] = scene.nit[i]; B.nh4[offset] = scene.nh4[i]; B.no3[offset] = scene.no3[i]; B.exs[offset] = scene.exs[i];
+          }
         }
       }
       return total;

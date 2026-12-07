@@ -336,19 +336,34 @@ export class Cargas {
     }
     return n >= K.ENCHARCA;
   }
-  // Desnitrificante: o nitrato vira N₂O, que sai para o ar (sem ar por perto, não sai).
+  // Desnitrificante: o nitrato vira N₂O, que sai para o ar (sem ar por perto, não sai). E1: usa o
+  // nitrato de verdade (camada no3 da biologia), a até NITRATO_R células da célula encharcada: cada
+  // unidade consumida conta no livro do N (perdido como N₂O) e no nitrato perdido; a cada N2O_CELULAS
+  // unidades sai uma célula de N₂O. Sem nitrato por perto, nada.
   desnitrificar(w, c, cel) {
-    const air = w.parts?.reactions?.air;
+    const air = w.parts?.reactions?.air, no3 = w.bio.no3, R = K.NITRATO_R;
+    if (!air) return;
     for (const i of cel) {
       const [x, y] = this.xy(w, i);
       if (!this.encharcada(w, x, y)) continue;
+      let j = -1;
+      for (let dy = -R; dy <= R && j < 0; dy++) for (let dx = -R; dx <= R; dx++) {
+        if (!w.inside(x + dx, y + dy)) continue;
+        const q = w.index(x + dx, y + dy);
+        if (no3[q]) { j = q; break; }
+      }
+      if (j < 0) continue;
+      const [ax, ay] = w.parts.nearest(w, x, y, K.N2O_BUSCA);
+      if (ax < 0) continue;
+      no3[j]--;
+      w.solutos.nitratoPerdido++;
+      if (w.nitro) w.nitro.n2o++;
+      c.n2o = (c.n2o ?? 0) + 1;
       if (++c.acum < K.N2O_CELULAS) continue;
       c.acum = 0;
-      const [ax, ay] = w.parts.nearest(w, x, y, K.N2O_BUSCA);
-      if (ax < 0 || !air) continue;
       air.deposit(w, ax, ay, SOL.N2O);
       w.gasLedger.criado++; w.gasLedger.escapou++;
-      w.solutos.nitratoPerdido++; this.contas.n2o++;
+      this.contas.n2o++;
     }
   }
   // Rizóbio: encostado na zona jovem de um ramo vivo, infecta e começa um nódulo ali.
