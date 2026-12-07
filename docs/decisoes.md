@@ -2253,6 +2253,23 @@ Decisão do Marco (07/12/2026), trazida pela sessão principal:
 - Cada push na `ecossistema-e1` vai direto para o site; por isso, **o `npm test` tem de passar antes
   de cada push**.
 
+## 2026-12-07 — E1 aprovado inteiro (Partes A e B); a `main` e o site voltam juntos
+
+O Marco aprovou o E1 inteiro: "O E1 está todo aprovado por mim (Partes A e B: ácaro, fezes, comer,
+grudar)".
+- As Partes A e B ficam como entregues até o `89f11a1`, com a hidratação "murcha mais". Os pontos
+  marcados "(confirmar)" ficam como estão; ele não os comentou um a um.
+- O `89f11a1` foi enviado sem `npm test`, a pedido dele. O `npm test` rodou depois, sobre esse mesmo
+  commit, e passou (153 de 153).
+- Pela regra de 07/12/2026 (etapa aprovada vai para a `main`), e a pedido dele, a `main` avança direto
+  até a `ecossistema-e1`, e o GitHub Pages volta a servir a `main`.
+- Próximos pedidos dele, nesta ordem, cada um registrado na sua seção quando for feito:
+  1. grudar como poeirinha (uma célula grudada, um pixel, espalhado pelo corpo todo);
+  2. os itens 1 e 2 das pendências do andar: andar no teto das galerias, e partícula menor que o corpo
+     não barra nem serve de degrau. O item 3, orientação do corpo e comportamento, fica para sexta;
+  3. câmera para observar no modo jogo;
+  4. botão "Voltar ao jogo" visível no modo depuração.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
