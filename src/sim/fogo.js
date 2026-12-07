@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, HARD } from './params.js';
+import { M, P, CAP, SOL, HARD, QUEIMA } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 
@@ -12,13 +12,19 @@ import { release } from './materials.js';
 // azul) nas células de AR com chama; fuel (tiques que faltam) nas células de matéria orgânica em
 // brasa. A brasa fica no lugar, solta chamas no ar em volta, passa o fogo à palha seca vizinha e,
 // quando o combustível acaba, vira ar (a água que tinha evapora). Água encostada apaga as duas.
+//
+// J2: o fogo-fátuo (kind 3) é a chama fria da fosfina, que acende sozinha ao encontrar o ar. Ela não
+// sobe sozinha nem estoura nada: fica na boca do bolsão queimando devagar o gás inflamável que
+// encosta (célula a célula) e o metano do ar dali, e acende a palha seca. O CO₂ (pesado, no ar ou no
+// bolsão) apaga a chama e a brasa que encostam; o N₂O no ar faz a chama durar mais e soltar faíscas.
 
 const Q = 4096;
 const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 const N8 = [[0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, 1]];
-export const FOGO = Object.freeze({ PALHA: 1, GAS: 2 });
+export const FOGO = Object.freeze({ PALHA: 1, GAS: 2, FATUO: 3 });
 
-const flammable = (w, j) => w.mat[j] === M.GAS && w.solk[j] !== SOL.INERTE;
+const flammable = (w, j) => w.mat[j] === M.GAS && QUEIMA[w.solk[j]] === 1;
+const co2 = (w, j) => w.mat[j] === M.GAS && w.solk[j] === SOL.CO2;
 const pressed = (w, j) => w.mat[j] === M.GAS && w.sol[j] > 0;
 export const dryOrganic = (w, j) => w.mat[j] === M.ORGANICA && w.wat[j] * 256 < CAP[M.ORGANICA] * P.FOGO_SECO;
 
@@ -46,6 +52,15 @@ export class Fire {
     this.heat[i] = Math.min(255, heat); this.kind[i] = kind;
     w.quiet[w.chunkAt(i % w.width, w.top + Math.floor(i / w.width))] = 0;
   }
+  // Fosfina que encontra o ar (célula de ar i): acende sozinha, chama fria. O gás dela queimou.
+  fatuo(w, i) {
+    if (w.mat[i] !== M.AR) return;
+    this.put(w, i, P.FATUO_CALOR, FOGO.FATUO);
+    w.gasLedger.queimado++;
+    this.R.counts.fatuo++;
+  }
+  // CO₂ do ar na célula de ar g passa do limite que apaga o fogo.
+  abafado(g) { const air = this.R.air; return g >= 0 && air.k[g] >= P.AIR_APAGA; }
   // Palha seca pega fogo: vira brasa com combustível para alguns segundos.
   kindle(w, i) {
     if (!dryOrganic(w, i) || this.fuel[i]) return false;
@@ -89,6 +104,22 @@ export class Fire {
     }
     return false;
   }
+  // CO₂ encostado (gás do bolsão) abafa a brasa; o CO₂ do ar (acima de AIR_APAGA) também, na célula
+  // de ar da brasa ou numa vizinha: o CO₂ que cobre a pilha entra nos poros e abafa a brasa de dentro.
+  smothered(w, x, y) {
+    for (const [dx, dy] of N4) {
+      if (w.inside(x + dx, y + dy) && co2(w, w.index(x + dx, y + dy))) return true;
+    }
+    const air = this.R.air, g = air ? air.cell(w, x, y) : -1;
+    if (g < 0) return false;
+    const gx = g % air.gw, gy = (g - gx) / air.gw;
+    if (this.abafado(g)) return true;
+    for (const [dx, dy] of N4) {
+      const ax = gx + dx, ay = gy + dy;
+      if (ax >= 0 && ay >= 0 && ax < air.gw && ay < air.gh && this.abafado(ay * air.gw + ax)) return true;
+    }
+    return false;
+  }
   run(w) {
     if (this.embers.length) this.runEmbers(w);
     if (this.flames.length) this.runFlames(w);
@@ -102,7 +133,7 @@ export class Fire {
       if (!fuel[i]) continue;
       if (w.mat[i] !== M.ORGANICA) { fuel[i] = 0; continue; }
       const x = i % width, y = w.top + Math.floor(i / width), h = hash(w.seed, w.tick, i, 112);
-      if (this.wet(w, x, y)) { fuel[i] = 0; continue; }
+      if (this.wet(w, x, y) || this.smothered(w, x, y)) { fuel[i] = 0; continue; }
       w.quiet[w.chunkAt(x, y)] = 0;
       // Chamas no ar em volta (de preferência em cima).
       if (h % P.FOGO_BRASA_CHAMA === 0) {
@@ -147,29 +178,58 @@ export class Fire {
       if (!t) continue;
       if (w.mat[i] !== M.AR) { heat[i] = 0; continue; }
       const x = i % width, y = w.top + Math.floor(i / width), h = hash(w.seed, w.tick, i, 113);
-      const k = kind[i];
+      const k = kind[i], fria = k === FOGO.FATUO;
       if (this.wet(w, x, y)) { heat[i] = 0; continue; }
-      // Acende o que encosta: gás inflamável (o sob pressão detona), palha seca.
+      const g = air ? air.cell(w, x, y) : -1;
+      // CO₂ no ar desta célula: a chama apaga.
+      if (g >= 0 && this.abafado(g)) { heat[i] = 0; continue; }
+      // Acende o que encosta: gás inflamável (o sob pressão detona), palha seca. O CO₂ do bolsão
+      // que encosta apaga. O fogo-fátuo não detona: queima o gás da boca devagar, uma célula por vez.
+      let apaga = false;
       for (let n = 0; n < 8; n++) {
         const [dx, dy] = N8[n];
         if (!w.inside(x + dx, y + dy)) continue;
         const j = w.index(x + dx, y + dy);
+        if (co2(w, j)) { apaga = true; break; }
+        if (fria) {
+          if (flammable(w, j) && hash(w.seed, w.tick, j, 117) % P.FATUO_BOCA === 0) {
+            R.consume(w, j, x + dx, y + dy); R.counts.fatuo++;
+            this.put(w, j, P.FATUO_CALOR, FOGO.FATUO);
+          } else if (w.mat[j] === M.ORGANICA && hash(w.seed, w.tick, j, 114) % P.FATUO_PALHA === 0) this.kindle(w, j);
+          continue;
+        }
         // Bolsão sob pressão ainda não aceso: detona (cadeia); o resto queima para longe da chama.
         if (flammable(w, j)) { if (!R.lit[j]) R.detonate(w, j); else this.burnGas(w, j, 255, dx, dy); }
         else if (w.mat[j] === M.ORGANICA && t > P.FOGO_PEGA_MIN && hash(w.seed, w.tick, j, 114) % P.FOGO_PEGA === 0) this.kindle(w, j);
       }
-      // Ar: o gás solto na célula de ar queima; a chama empurra o ar para cima e o agita.
-      const g = air ? air.cell(w, x, y) : -1;
-      let vx = 0, vy = 0;
+      if (apaga) { heat[i] = 0; continue; }
+      // Ar: o gás solto na célula de ar queima; a chama empurra o ar para cima e o agita. O fátuo
+      // queima o metano dali aos poucos (sem estouro) e se mantém aceso enquanto houver.
+      let vx = 0, vy = 0, n2o = false;
       if (g >= 0 && !air.solid[g]) {
-        if (air.f[g] >= P.AIR_FOGO_MIN) R.igniteAir(w, g);
-        if (air.v[g] > -P.FOGO_VENTO_MAX) air.v[g] -= (t * P.FOGO_EMPUXO) >> 8;
+        if (fria) {
+          const b = Math.min(air.f[g], P.FATUO_AR);
+          if (b > 0) {
+            air.f[g] -= b; air.d[g] = Math.max(0, air.d[g] - b);
+            w.gasLedger.queimadoAr = (w.gasLedger.queimadoAr || 0) + b;
+            t = Math.max(t, P.FATUO_CALOR);
+          }
+        } else if (air.f[g] >= P.AIR_FOGO_MIN) R.igniteAir(w, g);
+        // N₂O: oxidante; a chama dura mais e solta faíscas, gastando o N₂O.
+        if (air.n[g] >= P.AIR_N2O_MIN) {
+          n2o = true;
+          const b = Math.min(air.n[g], P.N2O_GASTO);
+          air.n[g] -= b; w.gasLedger.n2o = (w.gasLedger.n2o || 0) + b;
+          if ((h >>> 4) % P.N2O_FAISCA === 0) R.flame(w, x, y, 1, h, k === FOGO.PALHA);
+        }
+        if (air.v[g] > -P.FOGO_VENTO_MAX) air.v[g] -= (t * P.FOGO_EMPUXO) >> (fria ? 10 : 8);
         air.u[g] += ((((h >>> 8) & 255) - 128) * t * P.FOGO_AGITA) >> 16;
         air.active = true;
         vx = air.u[g] * air.c; vy = air.v[g] * air.c;
       }
-      // Esfria (o gás, depressa: é um clarão).
-      const cool = (k === FOGO.GAS ? P.FOGO_ESFRIA_GAS : P.FOGO_ESFRIA) + (h >>> 24) % P.FOGO_ESFRIA_VAR;
+      // Esfria (o gás, depressa: é um clarão; o fátuo, devagar; com N₂O, mais devagar).
+      let cool = fria ? P.FATUO_ESFRIA : (k === FOGO.GAS ? P.FOGO_ESFRIA_GAS : P.FOGO_ESFRIA) + (h >>> 24) % P.FOGO_ESFRIA_VAR;
+      if (n2o) cool = (cool * P.N2O_ESFRIA) >> 8;
       t -= cool;
       if (t <= 0) { heat[i] = 0; continue; }
       // Anda: sobe sozinha e vai com o vento da célula de ar, com um tremor.
@@ -178,7 +238,8 @@ export class Fire {
       vx += mx; vy += my;
       vx += ((h & 255) - 128) * P.FOGO_TREME >> 7;
       vy += (((h >>> 16) & 255) - 128) * P.FOGO_TREME >> 7;
-      vy -= P.FOGO_SOBE;
+      // O fátuo não sobe sozinho: paira, levado só pelo ar.
+      if (!fria) vy -= P.FOGO_SOBE;
       const r = hash(w.seed, w.tick, i, 115);
       let dx = Math.floor((vx + (r & 4095)) / Q), dy = Math.floor((vy + ((r >>> 12) & 4095)) / Q);
       dx = Math.max(-3, Math.min(3, dx)); dy = Math.max(-3, Math.min(3, dy));
@@ -209,7 +270,7 @@ export class Fire {
       this.mvx[i] = this.mvy[i] = 0;
       if (trail) this.keep(i);
       this.mvx[to] = mx; this.mvy[to] = my;
-      if (heat[to]) { heat[to] = Math.min(255, Math.max(heat[to], t) + (Math.min(heat[to], t) >> 3)); if (kind[to] !== FOGO.GAS) kind[to] = k; }
+      if (heat[to]) { heat[to] = Math.min(255, Math.max(heat[to], t) + (Math.min(heat[to], t) >> 3)); if (kind[to] === FOGO.PALHA) kind[to] = k; }
       else { heat[to] = t; kind[to] = k; }
       if (!mark[to]) this.keep(to);
     }

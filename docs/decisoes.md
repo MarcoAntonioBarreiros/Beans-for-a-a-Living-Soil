@@ -1581,6 +1581,122 @@ Ajustes do J1 (o que o Marco apontou ao aprovar):
     (subindo). Soltar a parede para o lado de fora continua virando o corpo de uma vez (ele dá as
     costas para a parede).
 
+### Parte A: os elementos que faltam no mundo (aguardando o teste do Marco)
+
+Os números estão em `params.js` (`P`, bloco J2; `INSUMOS`; `LUZ`). Escolhas de design marcadas com
+**(confirmar)** são propostas minhas, à espera do Marco.
+
+Insumos e manejo (A1), postos pelo gerador depois da raiz viva e do recife (canais de sorteio novos;
+o que já estava aprovado na fase não muda):
+- **Calcário:** lentes na camada de superfície (zonas SUP e A), de 5 a 19 células de profundidade.
+- **Superfosfato:** grânulos no sulco, dois de cada lado do colo de cada planta, a 7–17 células para o
+  lado e 6–12 abaixo da superfície; cada célula com `P_STOCK` de P.
+- **Rizóbio:** uma faixa de colônia mucosa sobre o chão, junto ao colo de cada planta (até
+  `RIZOBIO_FAIXA` células para o lado): é o sulco fechado depois do plantio **(confirmar)**.
+- **Manejo** (`?manejo=direto|convencional`, padrão direto; seletor "Manejo" no painel da fase):
+  - direto: palhada inteira e 80% dos agregados com EPS 200;
+  - convencional: 1 em cada 16 pedaços de palha (cobre de 17 a 32% da largura da fase, contra 65 a
+    74% no direto) e nenhum agregado com EPS.
+- **EPS maduro:** acima de `EPS_REACH`, o EPS sem colônia (intensidade 0) não seca mais. Antes, todo
+  EPS sem colônia secava, e o agregado do plantio direto perderia a proteção em pouco tempo.
+
+Ciclo do P (A2):
+- **Fixação** (reação `fixacao`): água com P encostada no óxido passa até `P_FIXA` por reação ao
+  óxido, que guarda até `P_FIXA_MAX`. No óxido, `sol` continua sendo o estoque de Fe e `solk` passa a
+  ser o P preso. O óxido com P clareia para um bege pálido (`LUZ.OXIDO_P`).
+- **Liberação:** o ácido no óxido com P solta P (`P_LIBERA`) ou Fe (`FE_STEP`), um dos dois sorteado
+  a cada reação. O óxido só some quando acaba os dois.
+- As concreções do gerador nascem com P preso (`P_LEGADO`, "adubações antigas"): o ácido já solta P
+  delas, e cabe mais P até `P_FIXA_MAX` **(confirmar)**.
+
+Bolsões anóxicos e gases (A3):
+- **Anoxia** (`anoxia.js`): matéria orgânica encharcada (umidade ≥ 230/256 da capacidade), sem ar
+  encostado e sem brasa.
+  - Uma linha em `ANOX_FAIXA` por tique. Depois de `ANOX_VISITAS` visitas seguidas (uns 16 s), cada
+    visita tem chance `1/ANOX_GAS` de a célula virar `GAS`: a matéria é consumida e a água dela entra
+    no livro-caixa (`ledger.decomposta`).
+  - O gás é CO₂ em 3 de 8. Do resto, um terço é fosfina se houver P a até `ANOX_P_RAIO` células
+    (água com P, superfosfato, óxido com P); o que sobra é metano.
+  - O gás novo faz pressão (`pressao.js`), como o CO₂ do calcário.
+- **Gerador:** `ANOX_N` bolsões abaixo do pé da raiz, só onde cabem inteiros na matriz do solo.
+  - Cada um tem miolo de gás, anel de matéria orgânica encharcada (já nasce anóxica) e selo de
+    argila encharcada.
+  - Metade tem concreções com P na borda do miolo: são os que soltam fosfina.
+  - O registro da fase diz onde está cada um.
+- **Tipos de gás** (`solk` do `GAS`): 0 metano, `INERTE` ar preso, `CO2`, `FOSFINA`, `N2O`. Queimam
+  só o metano e a fosfina (`QUEIMA`). A efervescência do calcário passa a soltar CO₂; antes, era
+  "inerte".
+- **Fosfina:** quando sai para o ar (escape do líquido ou bolha que pousa), acende sozinha e vira uma
+  chama de fogo-fátuo ali mesmo; não entra no ar simulado.
+- **Fogo-fátuo** (`FOGO.FATUO`) **(confirmar a cor)**: chama fria azul-esverdeada pálida. A chama de
+  metano real é azulada, e assim a chama de gás fica separada da brasa da matéria orgânica, que
+  continua laranja.
+  - Não sobe sozinha e não detona: só o ar a leva.
+  - Queima o gás inflamável que encosta, uma célula por vez (`1/FATUO_BOCA` por tique), e o metano
+    do ar ali (até `FATUO_AR` por tique, sem estouro).
+  - Acende a palha seca (`1/FATUO_PALHA`).
+- **CO₂:** canal próprio no ar (`k`), pesado (`AIR_PESO`): desce, escorre e enche os poros.
+  - Acima de `AIR_APAGA` na célula de ar, apaga a chama, não deixa o metano dali acender e abafa a
+    brasa. A brasa é abafada pelo CO₂ na célula de ar dela ou numa vizinha: o CO₂ que cobre a pilha
+    entra nos poros e apaga também a brasa de dentro, que sem isso reacendia a de cima.
+  - O bolsão de CO₂ encostado também apaga.
+- **N₂O:** canal próprio (`n`). Também é pesado, como na física real: 44 g/mol, o mesmo peso do CO₂.
+  - Acima de `AIR_N2O_MIN`, a chama esfria mais devagar (`N2O_ESFRIA/256`) e solta faíscas
+    (`1/N2O_FAISCA`), gastando `N2O_GASTO` (livro-caixa `gasLedger.n2o`).
+  - Quem solta o N₂O é a desnitrificante, na Parte B. Por ora, só o pincel.
+- **Cores dos gases** **(confirmar)**: fosfina amarelo-pálido no bolsão; CO₂ cinza-azulado (no bolsão
+  e na névoa do ar); N₂O rosado.
+
+Pioverdina (A4):
+- Soluto `PIOVERDINA`: verde vivo e luminoso (`LUZ.EMISSAO_PIOVERDINA`), com pulsação lenta.
+- Na difusão, ao encontrar água com Fe, as duas perdem a mesma quantidade. O complexo sai da água e
+  fica no livro-caixa (`w.solutos.feCapturado`), para a Parte B usar.
+
+Arsenal do recife (A5):
+- Cinco espécies novas (30 a 34) e cinco famílias de cor (16 a 20) **(confirmar as cores)**:
+  - solubilizadora: pêssego-âmbar;
+  - Pseudomonas: verde vivo, e a única que brilha;
+  - Bacillus: ocre-creme, de borda rugosa;
+  - desnitrificante: azul-anil fosco;
+  - rizóbio: creme-rosado mucoso, sem chegar ao branco do micélio (o rosa vivo é da levedura).
+- **Mínimos por fase** (`ARSENAL_MIN`): solubilizadora 8, Pseudomonas 10, Bacillus 10,
+  desnitrificante 6, e uma faixa de rizóbio por colo.
+- **Onde cada uma fica:**
+  - solubilizadora: a até `SOLUB_OXIDO` células de um óxido;
+  - desnitrificante: só em superfície úmida;
+  - Pseudomonas: na superfície e no horizonte A;
+  - Bacillus: em qualquer zona do solo.
+- **Forma:** crosta (lisa, com lobos ou rugosa) ou película, com a mancha mínima e o contorno do G3.
+- **Fora da conta de famílias por tela do jardim** (ver acima). Com elas, uma tela chega a ter até 4
+  famílias do arsenal, além das 7 do jardim.
+  - O jardim aprovado não muda: o arsenal é sorteado depois, em canal próprio.
+  - A paleta das manchas (`comunidade`) conta só as famílias do jardim. Contando as novas, ela
+    mudava o jardim inteiro.
+- São `VIDA`: o colêmbolo passa por elas (J1: vegetação não é chão).
+
+Depuração:
+- **Lista "J2"** ao lado dos pincéis, com:
+  - solutos: água ácida, com P, com Fe e pioverdina;
+  - gases: metano, fosfina, CO₂ e N₂O (onde já há gás, bombeia);
+  - orgânica encharcada, calcário, superfosfato, óxido e óxido com P;
+  - as cinco colônias.
+  - Os sólidos e as colônias desses pincéis ficam presos onde foram postos; o pincel comum soltava
+    o que estava em volta, e a colônia no ar virava detrito.
+- **Painel "J2"** no mapa da fase:
+  - botões "ir" para cada bolsão e para as colônias de cada tipo (cada toque vai para a próxima);
+  - contadores de gás produzido, fogo-fátuo, fixações de P e Fe capturado.
+
+Testes: `tests/j2.test.js`.
+- Fosfina acende ao tocar o ar e metano sozinho não; a fosfina misturada acende o metano.
+- CO₂ escorre e apaga a brasa; o bolsão de CO₂ apaga a chama.
+- Pioverdina captura Fe, e Fe e pioverdina se conservam.
+- O óxido prende a pluma e o ácido solta P e Fe.
+- Bolsão anóxico encharcado produz gás, e o seco não; com P por perto, sai fosfina.
+- Determinismo.
+- Insumos, bolsões, mínimos do arsenal, palha e EPS por manejo.
+
+O teste de famílias por tela do recife deixa o arsenal de fora.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

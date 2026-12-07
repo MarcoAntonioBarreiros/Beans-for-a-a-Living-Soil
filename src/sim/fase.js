@@ -1,4 +1,4 @@
-import { M, P, CAP, FASE as F } from './params.js';
+import { M, P, CAP, SOL, FASE as F, INSUMOS as I } from './params.js';
 import { hash } from './rng.js';
 import { Octave } from './gen.js';
 import { Root } from './root.js';
@@ -69,8 +69,10 @@ class Grossa {
 class RaizMorta extends Root { thicken() {} }
 
 export class Gerador {
-  constructor(semente) {
+  // `manejo`: 'direto' (padrão) ou 'convencional' (J2: pouca palha; os agregados sem EPS, em faseOptions).
+  constructor(semente, manejo = 'direto') {
     this.seed = semente | 0;
+    this.manejo = manejo === 'convencional' ? 'convencional' : 'direto';
     const W = this.W = F.W, H = this.H = F.H, N = W * H;
     this.rede = new Uint8Array(N);
     this.bolsao = new Uint8Array(N);
@@ -548,6 +550,9 @@ export class Gerador {
       const L = F.PALHA_MIN + this.rnd(250) % F.PALHA_VAR, e = F.PALHA_ESP + this.rnd(250) % F.PALHA_ESP_VAR;
       const x0 = 2 + this.rnd(250) % (W - L - 4), s = (this.rnd(250) % (2 * F.PALHA_INCLINA + 1)) - F.PALHA_INCLINA;
       if (bocas.some(([bx, br]) => x0 < bx + br && x0 + L > bx - br)) continue;
+      // Plantio convencional (J2): o revolvimento deixa pouca palha (1 em PALHA_CONVENCIONAL pedaços;
+      // pelo hash, para o resto da fase sortear igual).
+      if (this.manejo === 'convencional' && hash(this.seed, k, 0, 249) % I.PALHA_CONVENCIONAL) continue;
       let base = Infinity;
       for (let x = x0; x < x0 + L; x++) base = Math.min(base, topo[x] - 1 - Math.trunc(s * (x - x0) / 100));
       if (base - e < this.sup[x0] - F.PALHA_ALTURA) continue;
@@ -728,6 +733,118 @@ export class Gerador {
       if (c && x > 0 && y > 0 && x < W - 1 && y < H - 1) this.pinta(y * W + x, z, m, 0, c);
     }
   }
+  // --- J2, Parte A: insumos e bolsões anóxicos (depois da raiz viva; só trocam a matriz do solo) ---
+  // Matriz do solo que um insumo pode ocupar: agregado, areia, argila, compactado e matéria orgânica
+  // que não é palha, fora da rede aberta.
+  matriz(i) {
+    const m = this.mat[i];
+    if (this.aberto(i) || this.rede[i] === PALHA) return false;
+    return m === M.AGREGADO || m === M.AREIA || m === M.ARGILA || m === M.COMPACTADO || m === M.ORGANICA;
+  }
+  // Põe na célula i o material m, com a cor c, estoque sol/solk e água; ancorado.
+  insumo(i, m, c, sol = 0, solk = 0, agua = 0) {
+    this.mat[i] = m; this.anchor[i] = 1; this.wat[i] = agua; this.sol[i] = sol; this.solk[i] = solk; this.tex[i] = 0;
+    this.cor(i, c);
+  }
+  insumos(colos) {
+    const { W, H, seed } = this, reg = {};
+    const cal = [[214, 208, 192], [198, 192, 178], [226, 222, 208], [188, 184, 170]];
+    const sfo = [[150, 140, 132], [196, 184, 176], [182, 170, 164], [222, 212, 200]];
+    // Calagem: lentes de calcário na camada de superfície.
+    let lentes = 0;
+    const nCal = Math.round(I.CALCARIO_N * W / 1000);
+    for (let k = 0; k < nCal; k++) for (let t = 0; t < 30; t++) {
+      const x = 20 + this.rnd(480) % (W - 40), L = I.CALCARIO_L + this.rnd(480) % (I.CALCARIO_L_VAR + 1);
+      const y = this.sup[x] + I.CALCARIO_PROF[0] + this.rnd(480) % (I.CALCARIO_PROF[1] + 1), A = Math.max(2, L >> 2);
+      if (!this.matriz(y * W + x)) continue;
+      for (let dy = -A; dy <= A; dy++) for (let dx = -L; dx <= L; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1 || dx * dx * A * A + dy * dy * L * L > L * L * A * A) continue;
+        const i = yy * W + xx;
+        if (!this.matriz(i) || this.zona(xx, yy) > ZONA.A) continue;
+        const h = hash(seed, xx, yy, 481);
+        this.insumo(i, M.CALCARIO, dy < 0 && dy * dy * L * L + dx * dx * A * A > (A - 1) * (A - 1) * L * L ? cal[2] : cal[h % 2 ? 0 : h % 3 ? 1 : 3]);
+      }
+      lentes++;
+      break;
+    }
+    reg.calcario = lentes;
+    // Sulco de plantio: grânulos de superfosfato dos dois lados do colo de cada planta.
+    let granulos = 0;
+    for (const cx of colos) for (const lado of [-1, 1]) for (let k = 0; k < I.SUPERFOSFATO_N; k++) {
+      const x = cx + lado * (I.SUPERFOSFATO_DX + this.rnd(482) % (I.SUPERFOSFATO_DX_VAR + 1));
+      const y = this.sup[Math.max(0, Math.min(W - 1, x))] + I.SUPERFOSFATO_DY + this.rnd(482) % (I.SUPERFOSFATO_DY_VAR + 1);
+      const r = I.SUPERFOSFATO_R + (this.rnd(482) & 1);
+      let n = 0;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const d = dx * dx + dy * dy, xx = x + dx, yy = y + dy;
+        if (d > r * r + 1 || xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1) continue;
+        const i = yy * W + xx;
+        if (!this.matriz(i)) continue;
+        this.insumo(i, M.SUPERFOSFATO, d > (r - 1) * (r - 1) + 1 ? sfo[0] : dx + dy < 0 ? sfo[3] : sfo[1 + (hash(seed, xx, yy, 483) & 1)], P.P_STOCK);
+        n++;
+      }
+      if (n) granulos++;
+    }
+    reg.superfosfato = granulos;
+    // Bolsões anóxicos nas partes baixas: miolo de gás, anel de matéria orgânica encharcada (que
+    // continua soltando gás) e selo de argila encharcada; só onde tudo isso cabe na matriz do solo.
+    const anoxicas = [], bolsoes = [];
+    const humus = ladrilho(TEX.HUMUS).rgb, umida = ladrilho(TEX.UMIDA).rgb, T = F.LADRILHO;
+    const amostra = (lad, x, y) => { const p = ((y % T) * T + (x % T)) * 3; return [lad[p], lad[p + 1], lad[p + 2]]; };
+    for (let t = 0; t < 400 && bolsoes.length < I.ANOX_N; t++) {
+      const cx = 40 + this.rnd(484) % (W - 80), cy = this.peBase[cx] + 20 + this.rnd(484) % Math.max(1, H - 40 - this.peBase[cx] - 20);
+      const rx = I.ANOX_RX + this.rnd(484) % (I.ANOX_RX_VAR + 1), ry = I.ANOX_RY + this.rnd(484) % (I.ANOX_RY_VAR + 1);
+      if (cy + ry + 2 >= H - 2 || bolsoes.some(b => Math.abs(b.x - cx) < 120 && Math.abs(b.y - cy) < 80)) continue;
+      // Tudo dentro da elipse (mais uma célula de folga) tem de ser matriz do solo.
+      let cabe = true;
+      for (let dy = -ry - 1; dy <= ry + 1 && cabe; dy++) for (let dx = -rx - 1; dx <= rx + 1; dx++) {
+        if (dx * dx * (ry + 1) * (ry + 1) + dy * dy * (rx + 1) * (rx + 1) > (rx + 1) * (rx + 1) * (ry + 1) * (ry + 1)) continue;
+        if (!this.matriz((cy + dy) * W + cx + dx)) { cabe = false; break; }
+      }
+      if (!cabe) continue;
+      const comP = bolsoes.length % I.ANOX_COM_P === 0, camada = (dx, dy, e) => {
+        const a = rx - e, b = ry - e;
+        return a > 0 && b > 0 && dx * dx * b * b + dy * dy * a * a <= a * a * b * b;
+      };
+      let gas = 0, fosfina = 0;
+      for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+        if (!camada(dx, dy, 0)) continue;
+        const x = cx + dx, y = cy + dy, i = y * W + x, h = hash(seed, x, y, 485);
+        if (camada(dx, dy, I.ANOX_SELO + I.ANOX_ANEL)) {
+          let k = (h & 7) < I.ANOX_CO2_GER ? SOL.CO2 : 0;
+          if (!k && comP && ((h >>> 3) & 7) < I.ANOX_FOSFINA_GER) { k = SOL.FOSFINA; fosfina++; }
+          this.insumo(i, M.GAS, [176, 206, 210], 0, k);
+          this.anchor[i] = 0; gas++;
+        } else if (camada(dx, dy, I.ANOX_SELO)) {
+          this.insumo(i, M.ORGANICA, amostra(humus, x, y).map(v => (v * 200) >> 8), 0, 0, CAP[M.ORGANICA]);
+          this.tex[i] = 0; anoxicas.push(i);
+        } else {
+          this.insumo(i, M.ARGILA, amostra(umida, x, y), 0, 0, P.MUD_WATER - 1);
+        }
+      }
+      // Concreções com P preso na borda do miolo (o P que faz a fosfina).
+      if (comP) for (let k = 0; k < I.ANOX_OXIDO; k++) {
+        const a = (k * 64 / I.ANOX_OXIDO + this.rnd(486) % 8) & 63, e = I.ANOX_SELO + I.ANOX_ANEL - 1;
+        const ox = cx + Math.round(cosT(a) * (rx - e) / 1024), oy = cy + Math.round(sinT(a) * (ry - e) / 1024);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const c = corNodulo(dx, dy, 1), i = (oy + dy) * W + ox + dx;
+          if (c && this.mat[i] === M.ORGANICA) this.insumo(i, M.OXIDO, c, P.FE_STOCK, P.P_FIXA_MAX >> 1);
+        }
+      }
+      bolsoes.push({ x: cx, y: cy, rx, ry, gas, fosfina, comP });
+    }
+    // As concreções nascem com ferro e com o P de adubações antigas preso (Fe e P do ciclo do P).
+    let oxidos = 0;
+    for (let i = 0; i < W * H; i++) if (this.mat[i] === M.OXIDO) {
+      if (!this.sol[i]) this.sol[i] = P.FE_STOCK;
+      if (!this.solk[i]) this.solk[i] = P.P_LEGADO;
+      oxidos++;
+    }
+    reg.anoxicos = bolsoes; reg.oxidos = oxidos;
+    reg.anoxicas = anoxicas.filter(i => this.mat[i] === M.ORGANICA);
+    return reg;
+  }
   // Paleta de cada material (até 64 cores, da própria fase) para as células criadas depois.
   paleta() {
     const seen = new Map(), { mat, rgb } = this;
@@ -744,12 +861,12 @@ export class Gerador {
 
 // Gera a fase da semente. Se a validação não passar depois das correções, sorteia de novo (com uma
 // semente derivada) e registra; devolve tudo o que o mundo, a sobreposição e os testes usam.
-export function gerarFase(semente) {
+export function gerarFase(semente, opcoes = {}) {
   const registro = [];
   let tentativa = 0, g, v;
   for (;;) {
     const s = tentativa ? hash(semente, tentativa, 0, 299) | 0 : semente | 0;
-    g = new Gerador(s);
+    g = new Gerador(s, opcoes.manejo);
     g.colunas();
     g.anecicas();
     g.endogicas();
@@ -776,8 +893,19 @@ export function gerarFase(semente) {
   registro.push(g.galeriaDaMinhoca(recife));
   const vivas = plantarRaizes(g, REDE, v);
   registro.push(vivas.registro);
+  // J2, Parte A: o arsenal do recife (colônias de munição, com a faixa de rizóbio no sulco de cada
+  // planta) e os insumos (calagem, superfosfato no sulco, estoques do óxido, bolsões anóxicos).
+  const arsenal = recife.arsenal(vivas.colos, x => g.sup[x]);
+  delete recife.arsenal;
+  recife.arsenalFeito = arsenal;
+  const ins = g.insumos(vivas.colos);
+  registro.push(`Manejo: plantio ${g.manejo}${g.manejo === 'convencional' ? ' (pouca palha, agregados sem EPS)' : ' (palhada inteira, agregados com EPS)'}. `
+    + `Arsenal do recife: ${Object.entries(arsenal).map(([k, n]) => `${n} ${k}`).join(', ')}. `
+    + `Insumos: ${ins.calcario} lentes de calcário, ${ins.superfosfato} grânulos de superfosfato no sulco; ${ins.oxidos} células de óxido com Fe e P. `
+    + `Bolsões anóxicos: ${ins.anoxicos.length} (${ins.anoxicos.map(b => `em (${b.x}, ${b.y}), ${b.gas} de gás${b.fosfina ? `, ${b.fosfina} de fosfina` : ''}`).join('; ')}).`);
   return {
-    semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H,
+    semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H, manejo: g.manejo,
+    anoxicos: ins.anoxicos, anoxicas: ins.anoxicas, colos: vivas.colos,
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
     sol: g.sol, solk: g.solk, recife,
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
@@ -792,11 +920,15 @@ export function gerarFase(semente) {
 // O recife (sol: colônia; solk: espécie) entra no mundo junto com o resto, e as colônias que crescem
 // vão para a simulação (recifeDados; a Simulation faz a sua cópia).
 export function faseOptions(fase) {
+  // J2: no plantio direto, a maior parte dos agregados tem EPS maduro (não desmancha com a chuva).
+  const eps = new Uint8Array(fase.width * fase.height);
+  if (fase.manejo !== 'convencional') for (let i = 0; i < eps.length; i++)
+    if (fase.mat[i] === M.AGREGADO && hash(fase.semente, i, 0, 487) % 100 < I.EPS_DIRETO) eps[i] = I.EPS_VALOR;
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
-    sol: fase.sol, solk: fase.solk, eps: new Uint8Array(fase.width * fase.height) };
+    sol: fase.sol, solk: fase.solk, eps };
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
   const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,
-    rede: fase.rede, raizesVivas: fase.raizesVivas,
+    rede: fase.rede, raizesVivas: fase.raizesVivas, anoxicas: fase.anoxicas,
     // J1: onde o colêmbolo começa (ao lado da boca de um bioporo: as galerias anécicas, que abrem na
     // superfície) e onde renasce (os abrigos que a validação garante alcançáveis).
     bocas: fase.galerias.filter(g => g.tipo === REDE.ANECICA).map(g => ({ x: g.boca[0], y: g.boca[1], r: g.raio, viva: g.ateOFundo })),

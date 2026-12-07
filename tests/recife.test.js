@@ -42,12 +42,13 @@ test('G3 — mosaico: no máximo RECIFE.FAMILIAS famílias por tela, mancha mín
   for (const s of [1, 2, 3]) {
     const f = fase(s), { width: W, height: H } = f, r = f.recife;
     assert.ok(r.colonias.length > 150, `semente ${s}: ${r.colonias.length} colônias`);
-    // Famílias por tela, em qualquer posição da câmera (passo de 16 células).
+    // Famílias por tela, em qualquer posição da câmera (passo de 16 células). As colônias do arsenal
+    // (J2) ficam por fora da conta do jardim (docs/decisoes.md, J2).
     for (let y0 = 0; y0 + P.TELA_ALTURA <= H + 15; y0 += 16) for (let x0 = 0; x0 + P.CAMERA_LARGURA <= W + 15; x0 += 16) {
       const fams = new Set();
       for (const c of r.colonias) {
         const [a, b, cx, cy] = c.caixa;
-        if (CONTA[c.especie] && cx >= x0 && a < x0 + P.CAMERA_LARGURA && cy >= y0 && b < y0 + P.TELA_ALTURA) fams.add(CONTA[c.especie]);
+        if (CONTA[c.especie] && c.estrato !== 'arsenal' && cx >= x0 && a < x0 + P.CAMERA_LARGURA && cy >= y0 && b < y0 + P.TELA_ALTURA) fams.add(CONTA[c.especie]);
       }
       assert.ok(fams.size <= RECIFE.FAMILIAS, `semente ${s}: ${fams.size} famílias na tela (${x0}, ${y0})`);
     }

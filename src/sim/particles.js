@@ -103,8 +103,9 @@ export class Particles {
     const gas = this.mat[k] === M.GAS;
     const [tx, ty] = this.nearest(w, cx, cy, gas ? P.PART_GAS_REACH : Math.min(this.age[k] > P.PART_AGE_MAX * 2 ? 48 : 16, 3 + (this.age[k] >> 3)));
     if (tx < 0 && gas && this.reactions?.air) {
-      this.reactions.air.deposit(w, cx, cy, this.solk[k] !== SOL.INERTE);
-      w.gasLedger.escapou++;
+      // A bolha de fosfina acende sozinha no ar (fogo-fátuo); as outras se juntam ao ar.
+      if (this.solk[k] === SOL.FOSFINA && w.fire && this.free(w, cx, cy)) w.fire.fatuo(w, w.index(cx, cy));
+      else { this.reactions.air.deposit(w, cx, cy, this.solk[k]); w.gasLedger.escapou++; }
       this.remove(k);
       return true;
     }

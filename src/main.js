@@ -69,7 +69,8 @@ async function start() {
   const painted=testScene || faseScene;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
-  const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0) : null;
+  // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
+  const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
   let faseFundo=null;
   if(fase){
     faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
@@ -130,7 +131,11 @@ async function start() {
     const start=performance.now();sim.step();panel.step(performance.now()-start);
   });
   const charge={value:1};
-  const input=painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},follow:false,charge:()=>charge.value})
+  // J2 (Parte A): pincéis de depuração para pôr cada coisa nova.
+  const j2={ACIDO:'Água ácida',FOSFATO:'Água com P',FERRO:'Água com Fe',PIOVERDINA:'Pioverdina',METANO:'Metano',FOSFINA:'Fosfina',CO2:'CO₂',N2O:'N₂O',
+    ANOXICO:'Orgânica encharcada',CALCARIO:'Calcário',SUPERFOSFATO:'Superfosfato',OXIDO:'Óxido de ferro',OXIDO_P:'Óxido com P',
+    SOLUBILIZADORA:'Solubilizadora',PSEUDOMONAS:'Pseudomonas',BACILLUS:'Bacillus',DESNITRIFICANTE:'Desnitrificante',RIZOBIO:'Rizóbio'};
+  const input=painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},extra:j2,extraRotulo:'J2',follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));

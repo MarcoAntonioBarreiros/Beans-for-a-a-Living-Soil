@@ -20,6 +20,16 @@ export function controls(view,sim,clock,params,options={}) {
   }
   const camera=button('Câmera',()=>select('CAMERA'),brushes);
   camera.dataset.tool='CAMERA'; select(tool);
+  // options.extra: mais pincéis numa lista (J2: insumos, solutos, gases e colônias do arsenal).
+  if(options.extra){
+    const label=document.createElement('label'), list=document.createElement('select');
+    label.textContent=(options.extraRotulo??'Mais')+' ';
+    const none=document.createElement('option');none.value='';none.textContent='—';list.append(none);
+    for(const [id,text] of Object.entries(options.extra)){const o=document.createElement('option');o.value=id;o.textContent=text;list.append(o);}
+    list.onchange=()=>{if(list.value) select(list.value);};
+    for(const b of brushes.children) b.addEventListener('click',()=>{list.value='';});
+    label.append(list);bar.append(label);
+  }
   if(options.follow!==false) button('Seguir raiz',()=>{view.follow=true;view.position();select('CAVAR');});
   const size=document.createElement('label');
   size.textContent='Raio ';

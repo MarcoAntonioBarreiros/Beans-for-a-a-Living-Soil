@@ -1,5 +1,6 @@
 import { mapa, marcas, redeNaJanela, CORES_REDE, LEGENDA_REDE } from '../render/mapa.js';
 import { painelG4 } from './g4.js';
+import { painelJ2 } from './j2.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
 // inteira (clique para levar a câmera), registro da validação, troca de semente e, com a simulação,
@@ -45,6 +46,7 @@ export function painelFase(fase, view, bar, sim = null) {
     ir((e.clientX - r.left) / r.width * fase.width, (e.clientY - r.top) / r.height * fase.height);
   };
   const g4 = sim ? painelG4(fase, sim, aside, ir) : null;
+  const j2 = sim ? painelJ2(fase, sim, aside, ir) : null;
   tela.addEventListener('pointerdown', e => { irPara(e); tela.setPointerCapture(e.pointerId); });
   tela.addEventListener('pointermove', e => { if (e.buttons) irPara(e); });
 
@@ -63,14 +65,27 @@ export function painelFase(fase, view, bar, sim = null) {
   const label = document.createElement('label'), input = document.createElement('input');
   label.textContent = 'Semente '; input.type = 'number'; input.value = fase.semente; input.style.width = '6em';
   label.append(input); bar.append(label);
+  // Manejo (J2): plantio direto ou convencional (recarrega com ?manejo=).
+  const rotulo = document.createElement('label'), manejo = document.createElement('select');
+  rotulo.textContent = 'Manejo ';
+  for (const [v, t] of [['direto', 'Plantio direto'], ['convencional', 'Convencional']]) {
+    const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = fase.manejo === v; manejo.append(o);
+  }
+  rotulo.append(manejo); bar.append(rotulo);
   const gerar = document.createElement('button');
   gerar.type = 'button'; gerar.textContent = 'Gerar';
-  gerar.onclick = () => { const p = new URLSearchParams(location.search); p.set('semente', String(Number(input.value) | 0)); location.search = p.toString(); };
+  gerar.onclick = () => {
+    const p = new URLSearchParams(location.search);
+    p.set('semente', String(Number(input.value) | 0)); p.set('manejo', manejo.value);
+    location.search = p.toString();
+  };
+  manejo.onchange = gerar.onclick;
   bar.append(gerar);
 
   // A cada quadro: a camada (se ligada) e o retângulo da câmera e da região ativa no mapa.
   return function desenhar(w) {
     g4?.(w);
+    j2?.(w);
     camada.hidden = !estado.rede;
     aside.hidden = !estado.mapa;
     if (estado.rede) {

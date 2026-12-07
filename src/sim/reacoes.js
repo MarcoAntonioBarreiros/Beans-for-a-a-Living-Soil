@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL } from './params.js';
+import { M, P, CAP, SOL, QUEIMA } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { Fire, FOGO } from './fogo.js';
@@ -14,6 +14,8 @@ import { Pressure } from './pressao.js';
 // quanto; no óxido de ferro e no superfosfato, `sol` é o estoque que ainda falta dissolver; no gás,
 // a pressão (bolsão comprimido). Os solutos só são trocados de célula, nunca criados: ferro e
 // fósforo se conservam. O ácido é consumido pelas reações (é reagente).
+// J2: o óxido guarda também o P que prendeu (camada solk do óxido); a pioverdina captura o ferro
+// dissolvido e o complexo sai da água (w.solutos.feCapturado).
 
 const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 const at = (w, x, y) => w.inside(x, y) ? w.index(x, y) : -1;
@@ -29,8 +31,10 @@ const dryClod = (w, j) => w.mat[j] === M.AGREGADO && !w.bio.eps(j) && w.wat[j] *
 const bare = (w, j) => (w.mat[j] === M.AREIA || w.mat[j] === M.AGREGADO || (w.mat[j] === M.ARGILA && w.wat[j] < P.MUD_WATER));
 const solvent = (w, j) => isWater(w, j) && (w.solk[j] === 0 || w.solk[j] === SOL.FOSFATO) && w.sol[j] < 255;
 const pressed = (w, j) => w.mat[j] === M.GAS && w.sol[j] > 0;
-// Gás que queima (o CO₂ e o ar preso são marcados como inertes) e matéria orgânica seca.
-const flammable = (w, j) => w.mat[j] === M.GAS && w.solk[j] !== SOL.INERTE;
+// Gás que queima (metano e fosfina; o CO₂, o N₂O e o ar preso não) e matéria orgânica seca.
+const flammable = (w, j) => w.mat[j] === M.GAS && QUEIMA[w.solk[j]] === 1;
+// Água com P dissolvido, e o óxido que ainda tem onde prender P.
+const plume = (w, j) => isWater(w, j) && w.solk[j] === SOL.FOSFATO && w.sol[j] > 0;
 const dryOrganic = (w, j) => w.mat[j] === M.ORGANICA && w.wat[j] * 256 < CAP[M.ORGANICA] * P.FOGO_SECO;
 const N8 = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 
@@ -44,12 +48,15 @@ export const REACOES = [
   { nome: 'selamento', rotulo: 'Gota que cai + superfície descoberta → crosta (menos infiltração)',
     mats: [], b: bare, a: null, taxa: P.REA_SEAL, impacto: 'gota-de-cima', energia: 'respingo (partículas do M3)',
     reagir: (R, w, i) => R.seal(w, i) },
-  { nome: 'efervescencia', teste: true, rotulo: 'Ácido + calcário → CO₂ (reação de teste)',
+  { nome: 'efervescencia', teste: true, rotulo: 'Ácido + calcário → CO₂ (gás pesado, que apaga o fogo)',
     mats: [M.CALCARIO], b: (w, j) => w.mat[j] === M.CALCARIO, a: (w, j) => acid(w, j) && w.sol[j] >= P.ACID_COST_CA, taxa: P.REA_ACID_CA, energia: 'bolhas; brilho no ponto de contato',
     reagir: (R, w, i, j) => R.fizz(w, i, j) },
-  { nome: 'ferro', rotulo: 'Ácido + óxido de ferro → ferro dissolvido (tinge a água)',
-    mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && w.sol[j] > 0, a: acid, taxa: P.REA_ACID_FE, energia: 'nenhuma: a água muda de cor',
+  { nome: 'ferro', rotulo: 'Ácido + óxido de ferro → ferro dissolvido (tinge a água); o óxido com P solta o P junto',
+    mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && (w.sol[j] > 0 || w.solk[j] > 0), a: acid, taxa: P.REA_ACID_FE, energia: 'nenhuma: a água muda de cor (e a pluma de P volta)',
     reagir: (R, w, i, j) => R.rust(w, i, j) },
+  { nome: 'fixacao', rotulo: 'Água com P + óxido de ferro → o P fica preso no óxido (a pluma apaga)',
+    mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && w.solk[j] < P.P_FIXA_MAX, a: plume, taxa: P.REA_FIXA, energia: 'nenhuma: a pluma perde o brilho',
+    reagir: (R, w, i, j) => R.fix(w, i, j) },
   { nome: 'fosfato', rotulo: 'Água + superfosfato → P dissolvido (pluma)',
     mats: [M.SUPERFOSFATO], b: (w, j) => w.mat[j] === M.SUPERFOSFATO && w.sol[j] > 0, a: solvent, taxa: P.REA_P, energia: 'pluma com brilho fraco',
     reagir: (R, w, i, j) => R.dissolve(w, i, j) },
@@ -86,6 +93,7 @@ export class Reactions {
     this.lit = new Uint8Array(w.mat.length);
     this.airPending = [];
     this.counts = Object.fromEntries(REACOES.map(e => [e.nome, 0]));
+    this.counts.pioverdina = 0; this.counts.fatuo = 0;
     if (parts) parts.reactions = this;
     // Fogo: calor nas células de ar e brasa na palha (fogo.js).
     this.fire = w.fire = new Fire(w, this);
@@ -142,6 +150,18 @@ export class Reactions {
     const h = hash(w.seed, w.tick, (y - w.top) * w.width + x, 91);
     const [dx, dy] = N4[h & 3], j = at(w, x + dx, y + dy);
     if (j < 0 || w.mat[j] !== M.AGUA) return;
+    // Pioverdina encosta em ferro dissolvido: captura a mesma quantidade das duas; o complexo sai da
+    // água (fica no livro-caixa, para a Pseudomonas na Parte B). O brilho verde apaga junto.
+    const a = w.solk[i], b = w.solk[j];
+    if ((a === SOL.PIOVERDINA && b === SOL.FERRO) || (a === SOL.FERRO && b === SOL.PIOVERDINA)) {
+      const t = Math.min(w.sol[i], w.sol[j]);
+      w.sol[i] -= t; w.sol[j] -= t;
+      if (!w.sol[i]) w.solk[i] = 0;
+      if (!w.sol[j]) w.solk[j] = 0;
+      w.solutos.feCapturado += t; this.counts.pioverdina++;
+      w.quiet[w.chunkAt(x, y)] = 0;
+      return;
+    }
     // Ácido e água com ferro se misturam trocando de lugar: o ácido de trás chega ao óxido e a poça
     // inteira se tinge, em vez de a primeira camada tingida isolar o resto. Só troca: conserva.
     if (w.solk[i] === SOL.FERRO && w.solk[j] === SOL.ACIDO && (h >>> 4) % P.SOL_MIX === 0) {
@@ -245,7 +265,8 @@ export class Reactions {
   airAt(w, x, y) { const air = this.air; return air ? air.cell(w, x, y) : -1; }
   scheduleAir(w, g, delay) {
     const air = this.air;
-    if (!air || g < 0 || air.f[g] < P.AIR_FOGO_MIN) return;
+    // Ralo demais não acende; com CO₂ demais na mesma célula de ar, também não (abafado).
+    if (!air || g < 0 || air.f[g] < P.AIR_FOGO_MIN || air.k[g] >= P.AIR_APAGA) return;
     if (this.airPending.some(it => it[1] === g)) return;
     this.airPending.push([w.tick + Math.max(1, delay), g]);
   }
@@ -444,7 +465,7 @@ export class Reactions {
     w.sol[j] = Math.max(0, w.sol[j] - P.ACID_COST_CA);
     if (!w.sol[j]) w.solk[j] = 0;
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
-    w.mat[i] = M.GAS; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.sol[i] = 0; w.solk[i] = SOL.INERTE; w.flags[i] = 0;
+    w.mat[i] = M.GAS; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.sol[i] = 0; w.solk[i] = SOL.CO2; w.flags[i] = 0;
     const g = w.palette?.[M.GAS], h = hash(w.seed, w.tick, i, 94);
     if (g?.length) { const c = 3 * (h % (g.length / 3)); w.cr[i] = g[c]; w.cg[i] = g[c + 1]; w.cb[i] = g[c + 2]; }
     w.gasLedger.criado++;
@@ -455,13 +476,29 @@ export class Reactions {
     // A água em volta (mesmo a pintada) se solta, para a bolha subir e o ácido descer.
     release(w, x, y, 2, true);
   }
-  // Ferro: o ácido da gota passa a carregar o ferro que tira do óxido (o ácido se gasta).
+  // Ferro: o ácido da gota passa a carregar o ferro que tira do óxido (o ácido se gasta). O óxido
+  // com P preso solta também o P: a cada reação sai um dos dois, sorteado (o que restar sai depois);
+  // o óxido só se acaba quando não tem mais nenhum.
   rust(w, i, j) {
-    const t = Math.min(w.sol[j], w.sol[i], P.FE_STEP);
-    w.solk[j] = SOL.FERRO; w.sol[j] = t; w.sol[i] -= t;
+    const daP = w.solk[i] > 0 && (!w.sol[i] || (hash(w.seed, w.tick, i, 96) & 1));
+    if (daP) {
+      const t = Math.min(w.solk[i], P.P_LIBERA);
+      w.solk[j] = SOL.FOSFATO; w.sol[j] = t; w.solk[i] -= t;
+    } else {
+      const t = Math.min(w.sol[j], w.sol[i], P.FE_STEP);
+      w.solk[j] = SOL.FERRO; w.sol[j] = t; w.sol[i] -= t;
+    }
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
-    if (!w.sol[i]) this.empty(w, i, x, y);
+    if (!w.sol[i] && !w.solk[i]) this.empty(w, i, x, y);
     w.touch(x, y); release(w, x, y, 2, true);
+  }
+  // Fixação: a água com P perde P para o óxido encostado (o óxido guarda até P_FIXA_MAX).
+  fix(w, i, j) {
+    const t = Math.min(P.P_FIXA, w.sol[j], P.P_FIXA_MAX - w.solk[i]);
+    if (t <= 0) return;
+    w.sol[j] -= t; w.solk[i] += t;
+    if (!w.sol[j]) w.solk[j] = 0;
+    w.touch(i % w.width, w.top + Math.floor(i / w.width));
   }
   // Superfosfato: o grânulo passa P para a água em volta, até se acabar, célula a célula.
   dissolve(w, i, j) {

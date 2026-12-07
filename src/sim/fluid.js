@@ -284,11 +284,13 @@ export class Fluids {
     w.quiet[w.chunkAt(x, y)] = 0;
     const period = !wet ? P.GAS_RELEASE : up ? P.GAS_ESCAPE : P.GAS_ESCAPE * 4;
     if (hash(w.seed, this.sub, (y - w.top) * width + x, 53) % period) return false;
-    const burns = w.solk[i] !== SOL.INERTE;
+    const kind = w.solk[i];
     w.mat[i] = M.AR; w.vx[i] = w.vy[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.sol[i] = 0; w.solk[i] = 0;
-    this.air.deposit(w, x, y, burns);
-    w.gasLedger.escapou++;
     w.poreVersion++; w.touch(x, y);
+    // J2: a fosfina acende sozinha ao encontrar o ar (fogo-fátuo, fogo.js); não entra no ar.
+    if (kind === SOL.FOSFINA && w.fire) { w.fire.fatuo(w, i); return true; }
+    this.air.deposit(w, x, y, kind);
+    w.gasLedger.escapou++;
     return true;
   }
   // Chuva: gotas na primeira linha da região ativa, onde houver ar. Entram no livro-caixa.

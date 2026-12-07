@@ -1,4 +1,5 @@
-import { P, M, CAP, INTAKE, CONDUCT, CAVA } from './params.js';
+import { P, M, CAP, SOL, INTAKE, CONDUCT, CAVA } from './params.js';
+import { recolorir, ESPECIE } from './recife.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 
@@ -29,12 +30,25 @@ function pumped(w,i){
   t[i]=w.tick; return true;
 }
 const PALHA=[[214,178,96],[190,150,70],[232,202,124],[168,128,58],[204,170,84]];
+// Pincéis de depuração do J2 (Parte A): o material e o que ele leva (sol, solk; água em `agua`).
+// Água com soluto, gás de cada tipo, óxido com P, matéria orgânica encharcada e as colônias do arsenal.
+export const PINCEIS_J2 = {
+  ACIDO: { m: M.AGUA, solk: SOL.ACIDO, sol: P.ACID_DOSE }, FOSFATO: { m: M.AGUA, solk: SOL.FOSFATO, sol: P.SOL_DOSE },
+  FERRO: { m: M.AGUA, solk: SOL.FERRO, sol: P.SOL_DOSE }, PIOVERDINA: { m: M.AGUA, solk: SOL.PIOVERDINA, sol: P.SOL_DOSE },
+  METANO: { m: M.GAS, solk: 0 }, FOSFINA: { m: M.GAS, solk: SOL.FOSFINA }, CO2: { m: M.GAS, solk: SOL.CO2 }, N2O: { m: M.GAS, solk: SOL.N2O },
+  CALCARIO: { m: M.CALCARIO }, SUPERFOSFATO: { m: M.SUPERFOSFATO, sol: P.P_STOCK }, OXIDO: { m: M.OXIDO, sol: P.FE_STOCK },
+  OXIDO_P: { m: M.OXIDO, sol: P.FE_STOCK, solk: P.P_FIXA_MAX }, ANOXICO: { m: M.ORGANICA, agua: CAP[M.ORGANICA] },
+  SOLUBILIZADORA: { m: M.VIDA, solk: ESPECIE.SOLUBILIZADORA }, PSEUDOMONAS: { m: M.VIDA, solk: ESPECIE.PSEUDOMONAS },
+  BACILLUS: { m: M.VIDA, solk: ESPECIE.BACILLUS }, DESNITRIFICANTE: { m: M.VIDA, solk: ESPECIE.DESNITRIFICANTE },
+  RIZOBIO: { m: M.VIDA, solk: ESPECIE.RIZOBIO },
+};
 export function paint(w,tool,x,y) {
   const i=w.index(x,y);
   // A pegada da raiz permanece ligada ao grafo; as paredes contêm o mundo.
   if (!x || x===w.width-1 || w.mat[i]===M.RAIZ) return;
+  const j2=PINCEIS_J2[tool];
   // LAMA: argila encharcada, acima do limiar em que escorre.
-  const m=tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : tool==='PALHA' ? M.ORGANICA : M[tool];
+  const m=j2 ? j2.m : tool==='CAVAR' ? M.AR : tool==='LAMA' ? M.ARGILA : tool==='PALHA' ? M.ORGANICA : M[tool];
   if (m === undefined) return;
   // Cavar material duro (G1b): a célula sai com chance 1/CAVA a cada passada do pincel.
   if (tool==='CAVAR') { const n=CAVA[w.mat[i]]; if (!n || (n>1 && hash(w.seed,w.tick,i,42)%n)) return; }
@@ -43,20 +57,30 @@ export function paint(w,tool,x,y) {
   const fresh=m===M.GAS && pumped(w,i);
   const pump=fresh && w.mat[i]===M.GAS ? w.sol[i] : -1;
   w.ledger.removida+=w.wat[i];
-  w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : 0;
+  w.wat[i]=m===M.AGUA ? P.W_AGUA : tool==='LAMA' ? CAP[M.ARGILA] : j2?.agua ?? 0;
   w.vx[i]=w.vy[i]=0;
   w.ledger.adicionada+=w.wat[i];
   w.bio.definir(i,0,0); w.bio.definirEps(i,0); w.flags[i]=0; w.sol[i]=w.solk[i]=0;
   transform(w,x,y,m);
   if (pump>=0) w.sol[i]=Math.min(255,pump+P.GAS_BOMBA);
+  if (j2) {
+    // O gás bombeado guarda a pressão; o resto recebe o estoque ou a dose do pincel.
+    if (m!==M.GAS) w.sol[i]=j2.sol ?? 0;
+    w.solk[i]=j2.solk ?? 0;
+    // As colônias ficam presas (vegetação) e com a cor da família (colônia 255: a dos pincéis).
+    if (m===M.VIDA) { w.sol[i]=255; w.anchor[i]=1; recolorir(w.mat,w.sol,w.solk,w.cr,w.cg,w.cb,w.width,w.mat.length/w.width,i); }
+    else if (m!==M.AGUA && m!==M.GAS) w.anchor[i]=1;
+  }
   // Palha: matéria orgânica seca, cor de palha (a paleta da cena para a orgânica é o húmus escuro).
   if (tool==='PALHA') { const c=PALHA[hash(w.seed,w.tick,i,41)%PALHA.length]; w.cr[i]=c[0]; w.cg[i]=c[1]; w.cb[i]=c[2]; }
-  // Mexer no solo pintado perturba o que está em volta.
-  if (w.palette) release(w,x,y,P.PINTURA_PERTURBA);
+  // Mexer no solo pintado perturba o que está em volta (menos os sólidos e as colônias dos pincéis do
+  // J2, que ficam presos onde foram postos).
+  if (w.palette && !(j2 && m!==M.AGUA && m!==M.GAS)) release(w,x,y,P.PINTURA_PERTURBA);
 }
 
 export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adicionada
-  + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida + (w.ledger.coloforo ?? 0);
+  + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida + (w.ledger.coloforo ?? 0)
+  + (w.ledger.decomposta ?? 0);
 
 function freeWater(w,x,y,i,nx,ny) {
   if (!w.inside(nx,ny) || !w.wat[i]) return;

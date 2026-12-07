@@ -1,4 +1,4 @@
-import { M, P, CAP, RECIFE as R } from './params.js';
+import { M, P, CAP, RECIFE as R, INSUMOS as I } from './params.js';
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
 
@@ -30,20 +30,25 @@ export const ESPECIE = Object.freeze({ MUSGO: 1, TRICHODERMA: 2, LIQUEN: 3, MICE
   LEVEDURA: 7, ACTINO: 8, FUSARIUM: 9, AGULHA: 10, CONCRECAO: 11, MANGANES: 12, COPROLITO: 13, ESPORODOQUIO: 14,
   SINEMIO: 15, SINEMIO_TRONCO: 16, STEMONITIS: 17, STEMONITIS_PE: 18, CLADONIA: 19, CLADONIA_PONTA: 20,
   ASPERGILLUS: 21, ASPERGILLUS_PE: 22, PILOBOLUS: 23, PILOBOLUS_CHAPEU: 24, ESPORANGIO: 25, ESPORANGIO_PE: 26,
-  CAPSULA: 27, TRICHO_EIXO: 28, LEVEDURA_PAREDE: 29 });
+  CAPSULA: 27, TRICHO_EIXO: 28, LEVEDURA_PAREDE: 29,
+  // J2 (arsenal: colônias de munição, fora do jardim e do limite de famílias por tela).
+  SOLUBILIZADORA: 30, PSEUDOMONAS: 31, BACILLUS: 32, DESNITRIFICANTE: 33, RIZOBIO: 34 });
 export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermelho', 'micélio branco',
   'mixomiceto amarelo (rede)', 'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'Fusarium (tapete roxo)',
   'agulhas de gesso', 'concreção de ferro', 'concreção de manganês', 'montinho de coprólito', 'esporodóquio de Fusarium',
   'sinêmio (feixe de conidióforos de Penicillium)', 'tronco do sinêmio', 'Stemonitis (mixomiceto marrom)', 'pé da Stemonitis',
   'Cladonia (líquen ramificado)', 'ponta vermelha da Cladonia', 'Aspergillus', 'conidióforo do Aspergillus', 'Pilobolus',
-  'chapéu do Pilobolus', 'esporângios de mixomiceto', 'pé dos esporângios', 'cápsula do musgo', 'eixo do Trichoderma', 'parede da levedura'];
+  'chapéu do Pilobolus', 'esporângios de mixomiceto', 'pé dos esporângios', 'cápsula do musgo', 'eixo do Trichoderma', 'parede da levedura',
+  'solubilizadora de fosfato', 'Pseudomonas fluorescente', 'Bacillus', 'desnitrificante', 'rizóbio (faixa do sulco)'];
 // Família de cor de cada espécie, no limite por tela (0 = não conta: as peças da cor da própria terra).
 // Os esporângios e a rede são mixomicetos amarelos: uma família só.
-export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 5, 5, 1, 2, 7];
+// As do arsenal (J2) têm família própria, mas ficam fora do limite (são munição; RECIFE.FAMILIAS vale
+// para o jardim).
+export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 5, 5, 1, 2, 7, 16, 17, 18, 19, 20];
 // Os que crescem durante a partida.
-export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Os que soltam esporos quando tocados (o pó dos conídios).
-export const ESPOROS = [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+export const ESPOROS = [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const E = ESPECIE;
 // Material das peças minerais (as outras são VIDA).
 const MINERAL = { [E.AGULHA]: M.GESSO, [E.CONCRECAO]: M.OXIDO, [E.MANGANES]: M.OXIDO, [E.COPROLITO]: M.COPROLITO };
@@ -88,6 +93,14 @@ const FAMILIA = {
   [E.ESPORANGIO_PE]: fam(['#3a2414', '#4e301c', '#664028', '#7e5236']),
   [E.CAPSULA]: fam(['#5a2a0e', '#6c3010', '#9c4c1a', '#c87232']),
   [E.TRICHO_EIXO]: fam(['#2c6a50', '#4a8a6c', '#76b296', '#a2d2ba']),
+  // Arsenal (J2). Solubilizadora: pêssego-âmbar. Pseudomonas: verde vivo (a única que brilha: o verde
+  // é o sinal da pioverdina). Bacillus: ocre-creme, borda rugosa. Desnitrificante: azul-anil fosco.
+  // Rizóbio: creme-rosado, mucoso (sem chegar ao branco, que é do micélio; o rosa vivo é da levedura).
+  [E.SOLUBILIZADORA]: fam(['#4c2410', '#a8582a', '#d88446', '#f4b276'], ['#4a2a0e', '#a66424', '#d6903c', '#f2bc6a']),
+  [E.PSEUDOMONAS]: fam(['#0c3818', '#1c7a30', '#36b84c', '#9cf08a']),
+  [E.BACILLUS]: fam(['#4a3a1a', '#9a7e46', '#c6a86a', '#e8d29a']),
+  [E.DESNITRIFICANTE]: fam(['#12183a', '#28346e', '#3c4c92', '#6272b2']),
+  [E.RIZOBIO]: fam(['#5a3a36', '#a87a70', '#c89888', '#dcb2a2']),
 };
 const CINZA = fam(['#202020', '#505050', '#707070', '#909090'])[0];
 // Minerais: concreção de manganês (preta-arroxeada) e ferro (a rampa das concreções do G1b).
@@ -125,6 +138,9 @@ export function tomVida(mat, sol, solk, W, i, out, o = 0) {
     else if (k === E.LIQUEN && t === 2 && (h & 7) === 0) t = 1;
     // Stemonitis: a rede do capilício (pontos escuros em diagonal).
     else if (k === E.STEMONITIS && t === 2 && (x + 2 * y + s) % 5 === 0) t = 1;
+    // Bacillus: superfície rugosa (pontos escuros); rizóbio: mucoso (reflexos claros).
+    else if (k === E.BACILLUS && t === 2 && (h & 3) === 0) t = 1;
+    else if (k === E.RIZOBIO && t === 2 && (h & 7) === 0) t = 3;
   }
   forte(f[t], out, o);
   return out;
@@ -943,7 +959,7 @@ export function semearRecife(g, v) {
   // num rasteiro (nada nasce solto: a copa cujo pé foi cortado é desfeita); confere a mancha mínima e
   // as famílias da tela pela caixa dela; grava material, colônia, espécie (ou parte), ancoragem, água
   // e cor.
-  const fecha = (e, forma, estrato, ct, pontas = []) => {
+  const fecha = (e, forma, estrato, ct, pontas = [], arsenal = false) => {
     const ix = new Map(cel.map((c, k) => [c, k])), grupo = new Int32Array(cel.length).fill(-1);
     let melhor = -1, tam = 0;
     for (let k0 = 0; k0 < cel.length; k0++) {
@@ -967,7 +983,7 @@ export function semearRecife(g, v) {
     if (cel.length < R.MANCHA_MIN) { solta(); recusas.pequena++; return null; }
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (const c of cel) { const cx = c % W, cy = (c - cx) / W; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
-    if (!cabe(CONTA[e], x0, y0, x1, y1)) { solta(); recusas.familias++; return null; }
+    if (!arsenal && !cabe(CONTA[e], x0, y0, x1, y1)) { solta(); recusas.familias++; return null; }
     const m = MINERAL[e] ?? M.VIDA, s = ((id - 1) % 255) + 1;
     for (let k = 0; k < cel.length; k++) {
       const c = cel[k];
@@ -979,7 +995,7 @@ export function semearRecife(g, v) {
       if (estrato === 'rasteiro') chaoVivo[c] = 1;
     }
     if (m === M.VIDA) for (const c of cel) { tomVida(mat, sol, solk, W, c, corV); rgb[c * 3] = corV[0]; rgb[c * 3 + 1] = corV[1]; rgb[c * 3 + 2] = corV[2]; }
-    if (CONTA[e]) cantos(x0, y0, x1, y1, c => { mascara[c] |= 1 << CONTA[e]; });
+    if (CONTA[e] && !arsenal) cantos(x0, y0, x1, y1, c => { mascara[c] |= 1 << CONTA[e]; });
     porEspecie[e]++;
     const x = cel[0] % W, y = (cel[0] - x) / W;
     const col = { id, sol: s, especie: e, tipo: '', forma, estrato, canteiro: ct.k, ambiente: ct.amb.a, x, y, celulas: cel.length, caixa: [x0, y0, x1, y1] };
@@ -1004,7 +1020,8 @@ export function semearRecife(g, v) {
   // ~COMUNIDADE_PASSO células); num lugar, as COMUNIDADE_K famílias mais abundantes ali formam a paleta
   // da mancha (máscara de bits). Perto, os canteiros se parecem; longe, mudam, e cada família tem os
   // seus trechos (quem é raro também chega primeiro em alguma tela).
-  const NFAM = Math.max(...CONTA);
+  // Só as famílias do jardim (as do arsenal do J2, da espécie SOLUBILIZADORA em diante, não entram).
+  const NFAM = Math.max(...CONTA.slice(0, E.SOLUBILIZADORA));
   const comunidade = (x, y) => {
     const v = [];
     for (let f = 1; f <= NFAM; f++) v.push([ruido(seed, x, y, R.COMUNIDADE_PASSO, 400 + f), f]);
@@ -1322,8 +1339,92 @@ export function semearRecife(g, v) {
   for (const c of mascara) familiasMax = Math.max(familiasMax, popcount(c));
   for (const c of arvores) arvoresMax = Math.max(arvoresMax, c);
   const cobertura = cobertas.map((c, z) => total[z] ? Math.round(1000 * c / total[z]) / 10 : 0);
+  // --- Arsenal (J2, Parte A) -----------------------------------------------------------------------
+  // As colônias de munição, semeadas à parte depois do jardim (e da raiz viva: o gerador chama isto
+  // no fim, com o colo de cada planta), com mínimo garantido de cada uma e fora do limite de famílias.
+  // O caminho com folga e os abrigos não as barram: o colêmbolo passa pela vegetação (J1).
+  const arsenal = (colos, supDe) => {
+    proibido.fill(0);
+    const lista = [];
+    for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
+      const i = y * W + x;
+      if (mat[i] === M.AR && !dono[i] && encosta(i)) lista.push(i);
+    }
+    // Perto de óxido (a até SOLUB_OXIDO células, em quadrado): soma acumulada das células de óxido.
+    const S = new Int32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) for (let x = 0, linha = 0; x < W; x++) {
+      linha += mat[y * W + x] === M.OXIDO ? 1 : 0;
+      S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + linha;
+    }
+    const pertoDeOxido = i => {
+      const x = i % W, y = (i - x) / W, r = I.SOLUB_OXIDO;
+      const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(W, x + r + 1), y1 = Math.min(H, y + r + 1);
+      return S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] > 0;
+    };
+    const molhada = i => {
+      const x = i % W, y = (i - x) / W;
+      for (const [dx, dy] of N8) {
+        const j = (y + dy) * W + x + dx;
+        if (mat[j] === M.AGUA || (CAP[mat[j]] && wat[j] * 256 >= CAP[mat[j]] * I.DESNIT_UMIDO)) return true;
+      }
+      return false;
+    };
+    const zonaDe = i => { const x = i % W, y = (i - x) / W; return rede[i] === REDE_CEU ? 0 : Math.max(1, Math.min(5, g.zona(x, y))); };
+    const desenha = (tipo, i, amb) => {
+      const { nx, ny } = amb, r = faixa(I.ARSENAL_CROSTA_R), esp = I.ARSENAL_ESP;
+      switch (tipo) {
+        case 'solubilizadora': bolhas(crosta(i, r, esp, 460), nx, ny, 3 + rnd(461) % 2, [1, 1]); return 'crosta com lobos';
+        case 'pseudomonas': crosta(i, r, esp, 462); return 'crosta lisa';
+        case 'bacillus': bolhas(crosta(i, r, esp, 463), nx, ny, 7 + rnd(464) % 4, [1, 0]); return 'crosta rugosa';
+        case 'desnitrificante': crosta(i, r, 2, 465); return 'película';
+        case 'rizobio': bolhas(crosta(i, I.RIZOBIO_FAIXA, 2, 466), nx, ny, 4, [1, 0]); return 'faixa mucosa';
+      }
+      return '';
+    };
+    const ESPECIE_DE = { solubilizadora: E.SOLUBILIZADORA, pseudomonas: E.PSEUDOMONAS, bacillus: E.BACILLUS, desnitrificante: E.DESNITRIFICANTE, rizobio: E.RIZOBIO };
+    const feitas = { solubilizadora: 0, pseudomonas: 0, bacillus: 0, desnitrificante: 0, rizobio: 0 };
+    const poe = (tipo, i) => {
+      const x = i % W, y = (i - x) / W;
+      if (!pegavel(x, y)) return false;
+      const amb = ambiente(i);
+      if (!amb) return false;
+      const ct = { k: -1, z: zonaDe(i), amb, membros: [], especies: [], tipos: [] };
+      abre();
+      const forma = desenha(tipo, i, amb);
+      const col = fecha(ESPECIE_DE[tipo], forma, 'arsenal', ct, [], true);
+      if (!col) return false;
+      col.tipo = tipo; feitas[tipo]++;
+      return true;
+    };
+    // Rizóbio: a faixa no sulco de cada planta (o chão do solo, logo acima da superfície, junto ao colo).
+    for (const cx of colos) {
+      let ok = false;
+      for (let d = 0; d <= I.RIZOBIO_FAIXA && !ok; d++) for (const s of d ? [-1, 1] : [1]) {
+        const x = cx + s * d;
+        if (x < 3 || x >= W - 3) continue;
+        let y = supDe(x) - 1;
+        while (y > 3 && mat[y * W + x] !== M.AR) y--;
+        if (poe('rizobio', y * W + x)) { ok = true; break; }
+      }
+    }
+    // As outras, até o mínimo de cada uma (candidatos sorteados entre as superfícies).
+    const filtro = {
+      solubilizadora: pertoDeOxido,
+      pseudomonas: i => zonaDe(i) <= 2,
+      bacillus: i => zonaDe(i) >= 1,
+      desnitrificante: i => molhada(i),
+    };
+    for (const tipo of ['solubilizadora', 'pseudomonas', 'bacillus', 'desnitrificante']) {
+      const min = I.ARSENAL_MIN[tipo];
+      for (let t = 0; t < 4000 && feitas[tipo] < min && lista.length; t++) {
+        const i = lista[rnd(470) % lista.length];
+        if (filtro[tipo](i)) poe(tipo, i);
+      }
+    }
+    return feitas;
+  };
   return { colonias, crescem, canteiros, porEspecie: Array.from(porEspecie), porAmbiente: Array.from(porAmbiente), cobertura,
-    superficie: total, familiasMax, arvoresMax, jardins, desertos, recusas, candidatos: cands.length };
+    superficie: total, familiasMax, arvoresMax, jardins, desertos, recusas, candidatos: cands.length, arsenal };
 }
 
 // Ruído de valor em 2D (0..255), por acesso direto.

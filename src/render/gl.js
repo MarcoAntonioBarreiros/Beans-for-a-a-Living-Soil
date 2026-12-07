@@ -134,7 +134,8 @@ export class Renderer {
         // A grade do ar muda de tamanho com a região ativa (fase gerada, zoom da câmera).
         if(this.air.gw!==this.airW || this.air.gh!==this.airH) this.setAir(this.air);
         const air=this.air, px=this.airPixels;
-        for(let i=0;i<air.d.length;i++)px[i*4]=Math.min(255,air.d[i]>>4);
+        // R: gás leve; G: CO₂; B: N₂O (J2).
+        for(let i=0;i<air.d.length;i++){px[i*4]=Math.min(255,air.d[i]>>4);px[i*4+1]=Math.min(255,air.k[i]>>4);px[i*4+2]=Math.min(255,air.n[i]>>4);}
         gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,this.airTexture);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,air.gw,air.gh,gl.RGBA,gl.UNSIGNED_BYTE,px);
       }

@@ -1,4 +1,4 @@
-import { M, P } from './params.js';
+import { M, P, SOL, QUEIMA } from './params.js';
 import { hash } from './rng.js';
 
 // Ar do espaço vazio (poros abertos): um fluido simulado numa grade grossa (AIR_CELL × AIR_CELL
@@ -12,16 +12,21 @@ import { hash } from './rng.js';
 //
 // Tudo em inteiros (ponto fixo Q12: 4096 = 1 célula de ar por tique, ou densidade cheia), com
 // divisões truncadas: determinístico. A água e os sólidos são paredes para o ar.
+//
+// J2: dois gases pesados, cada um com a sua densidade: o CO₂ (k) e o N₂O (n). Mais pesados que o ar,
+// descem (AIR_PESO), escorrem pelo fundo dos poros e se acumulam nas partes baixas; o resto é igual
+// ao gás leve (levados pelo ar, espalhados, sem perder massa).
 
 const Q = 4096;
+const CANAIS = ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'k', 'n', 'p', 'p2', 'div', 'curl'];
 
 export class Air {
   constructor(w) {
     const c = this.c = P.AIR_CELL;
     this.gw = Math.ceil(w.aw / c); this.gh = Math.ceil(w.ah / c);
     const n = this.gw * this.gh;
-    // f: a parte da densidade de gás que queima (metano); o CO₂ e o ar preso entram só em d.
-    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) this[k] = new Int32Array(n);
+    // d: gás leve (metano e ar preso); f: a parte de d que queima (metano). k: CO₂; n: N₂O (pesados).
+    for (const k of CANAIS) this[k] = new Int32Array(n);
     this.solid = new Uint8Array(n);
     this.active = false;
   }
@@ -33,14 +38,19 @@ export class Air {
   // O ar na célula (x, y) do solo já tem todo o gás que cabe (AIR_SATURA).
   full(w, x, y) {
     const i = this.cell(w, x, y);
-    return i >= 0 && this.d[i] >= P.AIR_SATURA;
+    return i >= 0 && this.d[i] + this.k[i] + this.n[i] >= P.AIR_SATURA;
   }
-  // Uma célula de gás (do solo) que entra no ar.
-  deposit(w, x, y, burns = false) {
+  // Uma célula de gás (do solo) que entra no ar; `kind`: o tipo do gás (solk: 0 = metano, SOL.INERTE,
+  // SOL.CO2, SOL.N2O). A fosfina não chega aqui: acende antes (fogo-fátuo).
+  deposit(w, x, y, kind = SOL.INERTE) {
     const i = this.cell(w, x, y);
     if (i < 0) return;
-    this.d[i] += P.AIR_PUFF;
-    if (burns) this.f[i] += P.AIR_PUFF;
+    if (kind === SOL.CO2) this.k[i] += P.AIR_PUFF;
+    else if (kind === SOL.N2O) this.n[i] += P.AIR_PUFF;
+    else {
+      this.d[i] += P.AIR_PUFF;
+      if (QUEIMA[kind]) this.f[i] += P.AIR_PUFF;
+    }
     this.active = true;
   }
   // A região ativa andou (dx, dy em células do solo, múltiplos do pedaço): a grade anda junto. O que
@@ -48,7 +58,7 @@ export class Air {
   shift(dx, dy) {
     const { c, gw, gh } = this, sx = Math.trunc(dx / c), sy = Math.trunc(dy / c);
     if (!sx && !sy) return;
-    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) {
+    for (const k of CANAIS) {
       const a = this[k], b = new Int32Array(a.length);
       for (let gy = 0; gy < gh; gy++) {
         const oy = gy + sy;
@@ -67,7 +77,7 @@ export class Air {
   relayout(w, left, top) {
     const c = this.c, ogw = this.gw, ogh = this.gh, gw = Math.ceil(w.aw / c), gh = Math.ceil(w.ah / c);
     const sx = Math.trunc((w.ax - left) / c), sy = Math.trunc((w.ay - top) / c);
-    for (const k of ['u', 'v', 'u0', 'v0', 'd', 'd0', 'f', 'p', 'p2', 'div', 'curl']) {
+    for (const k of CANAIS) {
       const a = this[k], b = new Int32Array(gw * gh);
       for (let gy = 0; gy < gh; gy++) {
         const oy = gy + sy;
@@ -96,17 +106,21 @@ export class Air {
   }
   run(w) {
     if (!this.active) return;
-    const { gw, gh, u, v, d, solid } = this, n = gw * gh;
+    const { gw, gh, u, v, d, solid } = this, n = gw * gh, co2 = this.k, n2o = this.n;
     this.mask(w);
     for (let i = 0; i < n; i++) if (solid[i]) { u[i] = v[i] = 0; }
-    // Forças: empuxo do gás (v negativo = para cima) e agitação mínima onde há gás.
+    // Forças: empuxo do gás leve (v negativo = para cima), peso do gás pesado (para baixo) e agitação
+    // mínima onde há gás.
     for (let i = 0; i < n; i++) {
-      if (solid[i] || !d[i]) continue;
-      const g = Math.min(d[i], Q);
+      if (solid[i]) continue;
+      const pesado = co2[i] + n2o[i];
+      if (!d[i] && !pesado) continue;
+      const g = Math.min(d[i], Q), q = Math.min(pesado, Q), t = Math.min(d[i] + pesado, Q);
       const h = hash(w.seed, w.tick, i, 80);
       v[i] -= Math.trunc(g * P.AIR_BUOY / Q);
-      u[i] += Math.trunc(((h & 255) - 128) * g * P.AIR_STIR / (128 * Q));
-      v[i] += Math.trunc((((h >>> 8) & 255) - 128) * g * P.AIR_STIR / (128 * Q));
+      v[i] += Math.trunc(q * P.AIR_PESO / Q);
+      u[i] += Math.trunc(((h & 255) - 128) * t * P.AIR_STIR / (128 * Q));
+      v[i] += Math.trunc((((h >>> 8) & 255) - 128) * t * P.AIR_STIR / (128 * Q));
     }
     this.vorticity();
     // Advecção da velocidade por ela mesma, depois projeção.
@@ -120,10 +134,11 @@ export class Air {
     const f = this.f;
     this.carry(f);
     for (let i = 0; i < n; i++) if (f[i] > d[i]) f[i] = d[i];
+    this.carry(co2); this.carry(n2o);
     let total = 0, moving = 0;
     for (let i = 0; i < n; i++) {
       u[i] -= u[i] >> P.AIR_DAMP; v[i] -= v[i] >> P.AIR_DAMP;
-      total += d[i];
+      total += d[i] + co2[i] + n2o[i];
       if (Math.abs(u[i]) > 16 || Math.abs(v[i]) > 16) moving++;
     }
     this.active = total > 0 || moving > 0;
@@ -228,6 +243,8 @@ export class Air {
     const { gw, solid, d0 } = this, n = d.length;
     let before = 0;
     for (let i = 0; i < n; i++) before += d[i];
+    // Sem esse gás nenhum, não há o que levar (o CO₂ e o N₂O quase sempre).
+    if (!before) return;
     d0.set(d);
     this.advect(d0, d, this.u, this.v, true);
     this.spread(d);

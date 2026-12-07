@@ -117,7 +117,7 @@ export function plantarRaizes(g, REDE, v) {
   const porOrdem = [0, 1, 2].map(o => ramos.filter(r => r.ordem === o).length);
   const acessiveis = dados.filter(r => pontaAcessivel(g.mat, W, r)).length;
   return {
-    ramos: dados,
+    ramos: dados, colos: xs.slice(),
     registro: `Raiz viva (G4): ${xs.length} plantas, ${ramos.length} ramos (${porOrdem[0]} pivotantes, ${porOrdem[1]} laterais, `
       + `${porOrdem[2]} sublaterais), ${total} células; ${acessiveis} pontas com poro encostado (o J2 chega a elas).`,
   };

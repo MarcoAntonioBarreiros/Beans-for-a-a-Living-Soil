@@ -216,12 +216,43 @@ export const P = Object.freeze({
   FOGO_MAX: 8000, FOGO_PEGA_MIN: 90, FOGO_PEGA: 6, FOGO_PALHA: 70, FOGO_PALHA_VAR: 90,
   FOGO_BRASA_CHAMA: 1, FOGO_ALASTRA: 6, FOGO_FAGULHA: 4,
   GLOW_TICKS: 18,
+  // --- J2, Parte A (docs/cargas-j2.md) ---------------------------------------------------------
+  // Ciclo do P. Fixação: a água com P encostada no óxido passa até P_FIXA por reação (chance
+  // 1/REA_FIXA por tique) ao óxido, que guarda até P_FIXA_MAX (camada solk do óxido). Liberação: o
+  // ácido que dissolve um óxido com P solta P (P_LIBERA por reação) e Fe, um de cada vez, sorteados.
+  // As concreções da fase nascem com FE_STOCK de ferro e P_LEGADO de P preso (adubações antigas).
+  REA_FIXA: 3, P_FIXA: 24, P_FIXA_MAX: 240, P_LIBERA: 40, P_LEGADO: 60,
+  // Bolsão anóxico (anoxia.js): a matéria orgânica com umidade acima de ANOX_ENCHARCADO/256 da
+  // capacidade e sem ar encostado é visitada a cada ANOX_FAIXA tiques (uma linha em ANOX_FAIXA por
+  // tique); depois de ANOX_VISITAS visitas seguidas assim, está anóxica e, a cada visita, vira gás com
+  // chance 1/ANOX_GAS (a decomposição consome a matéria). O gás é CO₂ com chance ANOX_CO2/8, senão
+  // metano; com P a até ANOX_P_RAIO células (água com P, superfosfato, óxido com P), o metano vira
+  // fosfina com chance 1/ANOX_FOSFINA. Sem saída para o ar, o gás novo soma GAS_PROD de pressão.
+  ANOX_ENCHARCADO: 230, ANOX_FAIXA: 8, ANOX_VISITAS: 60, ANOX_GAS: 60, ANOX_CO2: 3, ANOX_P_RAIO: 8, ANOX_FOSFINA: 3,
+  // Gases no ar (air.js). CO₂ e N₂O são mais pesados que o ar: descem com AIR_PESO por densidade cheia
+  // (Q12, por tique), escorrem e enchem os poros. CO₂ acima de AIR_APAGA (Q12) na célula de ar apaga a
+  // chama e a brasa que encostam e não deixa o metano dali acender. N₂O acima de AIR_N2O_MIN acelera a
+  // chama: esfria N2O_ESFRIA/256 do normal, solta faísca com chance 1/N2O_FAISCA por tique e gasta
+  // N2O_GASTO do N₂O por tique (ele é o oxidante que queima junto).
+  AIR_PESO: 160, AIR_APAGA: 700, AIR_N2O_MIN: 300, N2O_ESFRIA: 110, N2O_FAISCA: 3, N2O_GASTO: 24,
+  // Fogo-fátuo (fogo.js, FOGO.FATUO): a fosfina que encontra o ar acende sozinha, chama fria de calor
+  // FATUO_CALOR que esfria FATUO_ESFRIA por tique. Ela não detona o bolsão: queima o gás inflamável
+  // que encosta, uma célula com chance 1/FATUO_BOCA por tique, e o metano do ar dali, até FATUO_AR
+  // (Q12) por tique, sem estouro. Acende palha seca com chance 1/FATUO_PALHA por tique.
+  FATUO_CALOR: 200, FATUO_ESFRIA: 3, FATUO_BOCA: 6, FATUO_AR: 160, FATUO_PALHA: 12,
+  // Pioverdina: na água, captura o ferro dissolvido que encosta (a mesma quantidade das duas); o
+  // complexo sai da água (livro-caixa w.solutos.feCapturado). Dose dos pincéis de soluto: SOL_DOSE.
+  SOL_DOSE: 200,
 });
 
-// Solutos na água (camada solk): 0 = nenhum. No óxido e no superfosfato, `sol` é o estoque que
-// falta dissolver; no gás, a pressão.
-// INERTE: marca de gás que não queima (CO₂ da efervescência, ar preso que sai do torrão).
-export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4 });
+// Solutos na água (camada solk): 0 = nenhum. No óxido, `sol` é o ferro e `solk` o P preso (J2); no
+// superfosfato, `sol` é o estoque que falta dissolver; no gás, `sol` é a pressão e `solk` o tipo.
+// Gás: 0 = metano (queima); INERTE = ar preso que sai do torrão; CO2 (efervescência, decomposição;
+// pesado, apaga o fogo); FOSFINA (acende sozinha no ar: fogo-fátuo); N2O (pesado, acelera o fogo).
+// Água: ACIDO, FERRO, FOSFATO, PIOVERDINA (verde luminosa; captura o ferro).
+export const SOL = Object.freeze({ ACIDO: 1, FERRO: 2, FOSFATO: 3, INERTE: 4, CO2: 5, FOSFINA: 6, PIOVERDINA: 7, N2O: 8 });
+// Gás que queima, por tipo (índice = solk do gás): metano e fosfina.
+export const QUEIMA = Uint8Array.of(1, 0, 0, 0, 0, 0, 1, 0, 0);
 
 // Dureza contra a explosão, por material (índice = M): energia que o material absorve antes de se
 // soltar. 255 = resiste sempre (pedra, raiz, quartzo grande).
@@ -316,6 +347,10 @@ export const LUZ = Object.freeze({
   // Brilho da brasa (palha queimando) que encosta no ar; a de dentro, um quarto disso. A cor da
   // brasa vai do amarelo-branco (combustível cheio, BRASA_CHEIA tiques ou mais) ao vermelho (no fim).
   BRASA_BRILHO: 0.3, BRASA_CHEIA: 110,
+  // J2 (só desenho). Pioverdina: emissão verde da água (EMISSAO_PIOVERDINA, pulso lento como a pluma
+  // de P). Pseudomonas: a única colônia que brilha, verde (BRILHO_PSEUDOMONAS, 0 a 255 na camada
+  // extra). Óxido com P: clareia até OXIDO_P (0 a 1) com o estoque cheio.
+  EMISSAO_PIOVERDINA: 2.2, BRILHO_PSEUDOMONAS: 150, OXIDO_P: 0.45,
 });
 
 // Gerador de fase (fase.js, texturas.js, validacao.js). Tudo em células (~30 µm). Valem para a
@@ -385,6 +420,37 @@ export const FASE = Object.freeze({
   FOLGA: 12, ABRIGO_W: 36, ABRIGO_H: 22, ABRIGO_MIN: 6, ABRIGO_ESPACO: 220, ABRIGO_ALCANCE: 480,
   // Passagem mínima aberta pelo validador (raio) e tentativas antes de sortear de novo.
   LIGACAO_R: 9, TENTATIVAS: 6,
+});
+
+// J2, Parte A: insumos e manejo na fase gerada (fase.js, depois da raiz viva; nada do que já foi
+// aprovado muda de lugar). Tamanhos em células.
+export const INSUMOS = Object.freeze({
+  // Calagem: lentes de calcário na camada de superfície, CALCARIO_N por 1000 colunas, meia-largura
+  // CALCARIO_L (+ até CALCARIO_L_VAR) e altura 1/4 disso, de CALCARIO_PROF[0] a + CALCARIO_PROF[1]
+  // linhas abaixo da superfície. Só trocam a matriz do solo (agregado, areia, matéria orgânica).
+  CALCARIO_N: 4, CALCARIO_L: 10, CALCARIO_L_VAR: 12, CALCARIO_PROF: [5, 14],
+  // Sulco de plantio, em cada planta da raiz viva: grânulos de superfosfato (SUPERFOSFATO_N de cada
+  // lado do colo, a SUPERFOSFATO_DX (+ até _VAR) células para o lado e SUPERFOSFATO_DY (+ até _VAR)
+  // abaixo da superfície, raio SUPERFOSFATO_R (+ 0 ou 1), com P_STOCK de P cada célula).
+  SUPERFOSFATO_N: 2, SUPERFOSFATO_DX: 7, SUPERFOSFATO_DX_VAR: 10, SUPERFOSFATO_DY: 6, SUPERFOSFATO_DY_VAR: 6, SUPERFOSFATO_R: 2,
+  // Manejo (?manejo=direto|convencional). Direto: toda a palhada; EPS_DIRETO/100 dos agregados com
+  // EPS_VALOR de EPS (acima de EPS_REACH: EPS maduro, que não seca). Convencional: só 1 em
+  // PALHA_CONVENCIONAL pedaços de palha fica; nenhum agregado com EPS.
+  EPS_DIRETO: 80, EPS_VALOR: 200, PALHA_CONVENCIONAL: 16,
+  // Bolsões anóxicos do gerador: ANOX_N nas partes baixas (horizonte B e fundo), elipse de
+  // ANOX_RX × ANOX_RY (+ até _VAR): miolo de gás (metano, com ANOX_CO2_GER/8 de CO₂ e, no que tem óxido
+  // com P na borda, ANOX_FOSFINA_GER/8 de fosfina), cercado de matéria orgânica encharcada (anel de
+  // ANOX_ANEL células) e selado por argila encharcada (ANOX_SELO). ANOX_OXIDO células de concreção com
+  // P na borda de um em cada ANOX_COM_P bolsões.
+  ANOX_N: 4, ANOX_RX: 16, ANOX_RX_VAR: 10, ANOX_RY: 10, ANOX_RY_VAR: 5, ANOX_ANEL: 3, ANOX_SELO: 2,
+  ANOX_CO2_GER: 2, ANOX_FOSFINA_GER: 3, ANOX_OXIDO: 3, ANOX_COM_P: 2,
+  // Arsenal do recife (colônias de munição; recife.js, depois do jardim): mínimo garantido de cada
+  // uma na fase, alcance da crosta (CROSTA_R [mín, var]) e espessura. Solubilizadora: a até
+  // SOLUB_OXIDO células de um óxido. Desnitrificante: só em superfície úmida (umidade ≥ DESNIT_UMIDO/256
+  // da capacidade, ou água encostada). Rizóbio: faixa no sulco de cada planta, RIZOBIO_FAIXA células
+  // para cada lado do colo.
+  ARSENAL_MIN: { solubilizadora: 8, pseudomonas: 10, bacillus: 10, desnitrificante: 6 },
+  ARSENAL_CROSTA_R: [7, 8], ARSENAL_ESP: 3, SOLUB_OXIDO: 14, DESNIT_UMIDO: 200, RIZOBIO_FAIXA: 22,
 });
 
 // Recife do solo (G3, recife.js; seção 4 de docs/gerador-fase.md): crescimentos de superfície que o

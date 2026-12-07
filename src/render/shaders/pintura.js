@@ -1,4 +1,5 @@
-import { CAP, P, M, LUZ } from '../../sim/params.js';
+import { CAP, P, M, LUZ, SOL } from '../../sim/params.js';
+import { ESPECIE } from '../../sim/recife.js';
 const f = v => Number(v).toFixed(4);
 
 // Cena pintada (?cena=teste). Cada sólido mostra a cor do seu grão (a que viaja com ele); a umidade
@@ -49,21 +50,28 @@ vec3 behind(ivec2 p,ivec2 world){
 // Gás no ar simulado: véu transparente só pela densidade (textura grossa, filtrada), sem realce de
 // borda; o miolo denso continua deixando ver o fundo, sem virar pasta, e os fios dos redemoinhos
 // aparecem pela própria variação da densidade. Poucos níveis com pontilhado ordenado (pixel art).
-float airAt(vec2 w){return texture(uAir,(w-uAirRect.zw+.5)/uAirRect.xy).r*1.6;}
-float gasHaze(ivec2 world){
-  if(uAirRect.x<=0.)return 0.;
-  vec2 q=vec2(world);
-  float g=airAt(q);
-  if(g<=0.003)return 0.;
+// J2: três densidades (R: gás leve, metano e ar preso; G: CO₂; B: N₂O), cada uma com o seu tom: o
+// CO₂ cinza-azulado, mais denso (névoa baixa que escorre); o N₂O rosado e ralo.
+vec3 airAt(vec2 w){return texture(uAir,(w-uAirRect.zw+.5)/uAirRect.xy).rgb*1.6;}
+vec4 gasHaze(ivec2 world){
+  if(uAirRect.x<=0.)return vec4(0.);
+  vec3 g=airAt(vec2(world));
+  float tot=g.r+g.g*1.5+g.b;
+  if(tot<=0.003)return vec4(0.);
   // Opacidade cresce com a densidade e satura devagar (máx. ~42%): borda e miolo no mesmo véu.
-  float a=.42*(1.-exp(-g*1.1));
+  float a=.42*(1.-exp(-tot*1.1));
   int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
   float t=(float(b[(world.y&3)*4+(world.x&3)])+.5)/16.;
-  return floor(a*8.+t)/8.;
+  vec3 tint=(vec3(.74,.84,.82)*g.r+vec3(.50,.56,.68)*g.g*1.5+vec3(.88,.70,.80)*g.b)/tot;
+  return vec4(tint,floor(a*8.+t)/8.);
 }
 vec3 withGas(vec3 c,ivec2 world){
-  float h=gasHaze(world);
-  return h>0.?mix(c,vec3(.74,.84,.82),h):c;
+  vec4 h=gasHaze(world);
+  return h.a>0.?mix(c,h.rgb,h.a):c;
+}
+// Tom do gás pelo tipo (solk na camada extra): fosfina amarelo-pálida, CO₂ cinza-azulado, N₂O rosado.
+vec3 gasTom(int k,vec3 c){
+  return k==${SOL.FOSFINA}?mix(c,vec3(.96,.93,.58),.55):k==${SOL.CO2}?mix(c,vec3(.52,.58,.70),.55):k==${SOL.N2O}?mix(c,vec3(.88,.70,.80),.5):c;
 }
 vec3 grainColor(ivec2 p,ivec2 world){
   return uViaja==1?texelFetch(uTint,p,0).rgb:texelFetch(uPaint,clamp(world,ivec2(0),textureSize(uPaint,0)-1),0).rgb;
@@ -95,11 +103,14 @@ void main(){
     if(water>0){
       bool rim=material(p+ivec2(1,0))==${M.AGUA}||material(p-ivec2(1,0))==${M.AGUA}||material(p+ivec2(0,1))==${M.AGUA}||material(p-ivec2(0,1))==${M.AGUA};
       vec3 c=mix(vec3(.30,.56,.60),vec3(.80,.93,.92),.45);
+      int gk=int(texelFetch(uExtra,p,0).g*255.+.5);
+      c=gasTom(gk,c);
       if(rim)c=mix(c,vec3(.93,.99,.98),.55);
       float gl=texelFetch(uExtra,p,0).r;
       color=vec4(c,1.);emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);return;
     }
-    color=vec4(withGas(mix(behind(p,world),vec3(.62,.74,.76),.22),world),1.);return;
+    int gk=int(texelFetch(uExtra,p,0).g*255.+.5);
+    color=vec4(withGas(gasTom(gk,mix(behind(p,world),vec3(.62,.74,.76),.22)),world),1.);return;
   }
   // Mucilagem: gel translúcido com a cor da paleta, brilho na face de cima.
   if(m==${M.MUCILAGEM}){
@@ -131,17 +142,19 @@ void main(){
       // de cores do plano v2, seção 8). Mistura pela quantidade dissolvida.
       vec4 ex=texelFetch(uExtra,p,0);
       int sk=int(ex.g*255.+.5);
-      if(m!=${M.AGUA})for(int dy=-1;dy<=1&&sk==0;dy++)for(int dx=-1;dx<=1&&sk==0;dx++){vec4 e=texelFetch(uExtra,p+ivec2(dx,dy),0);if(e.g>0.){ex=e;sk=int(e.g*255.+.5);}}
+      if(m!=${M.AGUA})for(int dy=-1;dy<=1&&sk==0;dy++)for(int dx=-1;dx<=1&&sk==0;dx++){vec4 e=texelFetch(uExtra,p+ivec2(dx,dy),0);if(e.g>0.&&material(p+ivec2(dx,dy))==${M.AGUA}){ex=e;sk=int(e.g*255.+.5);}}
       if(sk>0){
         // Ácido: roxo escuro quando frio, lilás quando acabou de chegar (calor no alfa, só desenho).
         float heat=ex.a;
-        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):vec3(1.,.80,.46);
+        // Pioverdina (J2): verde-amarelado vivo, luminoso.
+        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):sk==${SOL.PIOVERDINA}?vec3(.42,.92,.40):vec3(1.,.80,.46);
         float a=clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
         // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
         // Fluorescência do ácido: lilás vivo, estável (convenção do jogo para o reagente).
         if(sk==1)emission=vec4(mix(vec3(.40,.16,.72)*${f(LUZ.ACIDO_FRIO)},vec3(.80,.52,1.)*${f(LUZ.EMISSAO_ACIDO)},heat*heat)*a/ENC,1.);
         if(sk==3)emission=vec4(sc*a*${f(LUZ.EMISSAO_PLUMA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*1.3+float(world.x)*.07+float(world.y)*.05))/ENC,1.);
+        if(sk==${SOL.PIOVERDINA})emission=vec4(sc*a*${f(LUZ.EMISSAO_PIOVERDINA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*.9+float(world.x)*.05-float(world.y)*.06))/ENC,1.);
       }
       // Linha clara só na superfície livre (ar ou gás logo acima).
       if(m==${M.AGUA}&&open(material(p-ivec2(0,1))))c=mix(c,vec3(.74,.88,.86),.4);
@@ -188,9 +201,14 @@ void main(){
       if((open(up)||up==${M.AGUA}) && !open(l) && !open(r))base+=vec3(.07,.085,.085)*clamp(wet*4.,0.,1.);
     }
   }
+  // Óxido com P preso (J2): clareia para um bege pálido, pelo P que guarda.
+  vec4 exs=texelFetch(uExtra,p,0);
+  if(m==${M.OXIDO}&&exs.b>0.)base=mix(base,vec3(.80,.74,.58),clamp(exs.b*255./${P.P_FIXA_MAX}.,0.,1.)*${f(LUZ.OXIDO_P)});
   // Brilho de reação no sólido (calcário que efervesce, por exemplo).
-  float gl=texelFetch(uExtra,p,0).r;
+  float gl=exs.r;
   if(gl>0.)emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);
+  // Pseudomonas fluorescente (J2): a única colônia que brilha, verde.
+  if(m==${M.VIDA}&&int(exs.g*255.+.5)==${ESPECIE.PSEUDOMONAS})emission=vec4(emission.rgb+vec3(.30,1.,.42)*${f(LUZ.BRILHO_PSEUDOMONAS / 255 * LUZ.EMISSAO_REACAO)}/ENC,1.);
   // Mancha de ácido: tinge o grão de roxo sem apagar a textura (como luz roxa batendo) e
   // fluoresce de leve.
   float st=texelFetch(uExtra,p,0).a;

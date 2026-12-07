@@ -10,6 +10,7 @@ import { Fungus } from './fungus.js';
 import { Fluids } from './fluid.js';
 import { Particles } from './particles.js';
 import { Reactions } from './reacoes.js';
+import { Anoxia } from './anoxia.js';
 import { Recife } from './recife.js';
 import { Minhocas } from './minhoca.js';
 import { Raizes } from './raizviva.js';
@@ -35,6 +36,8 @@ export class Simulation {
     // Reações (M4), pela tabela de reacoes.js.
     this.reactions = this.particles ? new Reactions(world, this.particles) : null;
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
+    // J2: a matéria orgânica encharcada e sem ar vira gás aos poucos (bolsões anóxicos).
+    this.anoxia = this.reactions ? new Anoxia(world, this.reactions, world.g4?.anoxicas ?? null) : null;
     // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida.
     this.recife = world.recifeDados ? new Recife(world.recifeDados) : null;
     // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
@@ -78,6 +81,7 @@ export class Simulation {
     this.fluids?.run(w);
     this.particles?.run(w);
     this.reactions?.run(w);
+    this.anoxia?.run(w);
     this.water.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);

@@ -1,5 +1,6 @@
 import { ACTIVE } from './root.js';
 import { M,P,LUZ } from './params.js';
+import { ESPECIE } from './recife.js';
 import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
 
@@ -165,11 +166,13 @@ export function gasFlame(life) {
 // vermelho, vermelho-escuro nas pontas. Gás, como o bico de Bunsen: azul onde está mais quente (a
 // chama recém-acesa), amarelo e laranja nas pontas que esfriam. Devolve [r, g, b, opacidade, brilho].
 const FIRE=[[0,[40,4,0],0,0],[.15,[110,12,2],90,20],[.35,[190,35,6],190,60],[.55,[240,85,14],230,110],[.75,[255,140,28],250,150],[.9,[255,190,64],255,185],[.96,[255,215,120],255,215],[1,[255,250,230],255,250]];
+// Fogo-fátuo (J2): chama fria da fosfina, verde-azulada pálida, quase sem brilho.
+const FATUOFIRE=[[0,[0,18,24],0,0],[.3,[30,110,130],110,14],[.6,[80,190,200],170,26],[.85,[150,232,230],215,40],[1,[215,252,250],240,60]];
 const GASFIRE=[[0,[60,24,0],0,0],[.15,[200,100,16],90,14],[.35,[255,185,55],170,26],[.55,[120,110,200],185,22],[.75,[30,70,255],215,26],[.93,[80,140,255],235,36],[1,[210,230,255],255,70]];
 // O brilho do gás é baixo de propósito: a emissão azul somada ao próprio pixel passa de 1 no azul e
 // vaza para os outros canais (tone, luz.js), e a chama sairia branca.
 export function fireColor(t,gas){
-  const R=gas?GASFIRE:FIRE;
+  const R=gas===3?FATUOFIRE:gas?GASFIRE:FIRE;
   t=Math.max(0,Math.min(1,t));
   let k=1;
   while(k<R.length-1&&R[k][0]<t)k++;
@@ -196,7 +199,7 @@ function drawFire(w,x0,y0,width,height,data,tints,extra){
   for(const i of fire.flames){
     const h=fire.heat[i];
     if(h<LUZ.FOGO_HALO||fire.kind[i]===2) continue;
-    const c=fireColor(Math.pow(h/255,LUZ.FOGO_CURVA)*LUZ.FOGO_HALO_CALOR,fire.kind[i]===2);
+    const c=fireColor(Math.pow(h/255,LUZ.FOGO_CURVA)*LUZ.FOGO_HALO_CALOR,fire.kind[i]===3?3:false);
     c[3]=Math.round(c[3]*LUZ.FOGO_HALO_OPACO);c[4]>>=1;
     for(const j of [i-1,i+1,i-W,i+W]) if(j>=0&&j<w.mat.length&&!fire.heat[j]&&w.mat[j]===M.AR&&!fire.fuel[j]) draw(j,c);
   }
@@ -204,7 +207,7 @@ function drawFire(w,x0,y0,width,height,data,tints,extra){
     const h=fire.heat[i];
     if(!h) continue;
     // Curva: só a base mais quente fica branca; o grosso é amarelo e laranja, as pontas vermelhas.
-    draw(i,fireColor(Math.pow(h/255*(0.86+0.24*flick(i,120)),LUZ.FOGO_CURVA),fire.kind[i]===2));
+    draw(i,fireColor(Math.pow(h/255*(0.86+0.24*flick(i,120)),LUZ.FOGO_CURVA),fire.kind[i]===3?3:fire.kind[i]===2));
   }
   // Brasas: a palha queimando, opaca, pulsando. A de fora (encosta no ar) é carvão em brasa; a de
   // dentro, vermelho-escuro quase sem brilho.
@@ -278,7 +281,12 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   // Camada extra das células: brilho das reações, soluto e quanto.
   if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
     let i=w.index(x0,y);
-    for(let x=x0;x<x0+width;x++,i++,p+=4){const g=w.glow[i];extra[p]=g;total+=g;extra[p+1]=w.mat[i]===M.AGUA?w.solk[i]:0;extra[p+2]=w.mat[i]===M.AGUA?w.sol[i]:0;extra[p+3]=0;}
+    // J2: no gás, G = o tipo; na Pseudomonas, G = a espécie (brilho verde); no óxido, B = o P preso.
+    for(let x=x0;x<x0+width;x++,i++,p+=4){
+      const g=w.glow[i], m=w.mat[i];extra[p]=g;total+=g;extra[p+3]=0;
+      extra[p+1]=m===M.AGUA||m===M.GAS||(m===M.VIDA&&w.solk[i]===ESPECIE.PSEUDOMONAS)?w.solk[i]:0;
+      extra[p+2]=m===M.AGUA?w.sol[i]:m===M.OXIDO?w.solk[i]:0;
+    }
   }
   if(extra && w.sol){
     const h=heatOf(w), W=w.width, cool=LUZ.ACIDO_ESFRIA;

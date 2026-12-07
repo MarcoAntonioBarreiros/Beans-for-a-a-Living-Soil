@@ -67,6 +67,8 @@ export class World {
     this.glow = new Uint8Array(size);
     // Livro-caixa do gás: criado por reações e o que passou para o ar simulado.
     this.gasLedger = { criado: 0, escapou: 0, queimado: 0 };
+    // J2: ferro que a pioverdina capturou (o complexo sai da água; a Pseudomonas o usa na Parte B).
+    this.solutos = { feCapturado: 0 };
     // Cores de cada material tiradas da pintura, para as células criadas depois (ver pintura.js).
     this.palette = options.palette ?? null;
     this.bio = new Biology(size);
@@ -75,7 +77,8 @@ export class World {
     this.cold = new Map();
     this.visited = new Set();
     // engolida (G4): água dentro das minhocas (comida com o solo) e a que saiu da fase com elas.
-    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0, coloforo: 0 };
+    // decomposta (J2): a água da matéria orgânica que virou gás no bolsão anóxico.
+    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0, coloforo: 0, decomposta: 0 };
     this.lastGenerated = -1;
     this.dormantWater = 0;
     for (let y = 0; y < this.height; y += this.pageH) this.loadPage(y / this.pageH, y * this.width);

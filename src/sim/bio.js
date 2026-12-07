@@ -117,8 +117,9 @@ export class Colony {
               w.bio.definirEps(j,Math.min(P.EPS_REACH,near+(P.EPS_GAIN>>1)));w.touch(nx,ny);
             }
           }
-        } else if(intensity<=P.BIO_DORMANT && !wet && eps && !(fungus && fungus.at.has(y*w.width+x))) {
-          // No seco o EPS some, a não ser junto de uma hifa, que o repõe.
+        } else if(intensity<=P.BIO_DORMANT && !wet && eps && !(!intensity && eps>P.EPS_REACH) && !(fungus && fungus.at.has(y*w.width+x))) {
+          // No seco o EPS some, a não ser junto de uma hifa, que o repõe. O EPS maduro (acima de
+          // EPS_REACH sem colônia: o dos agregados do plantio direto, J2) não seca.
           eps=Math.max(0,eps-P.EPS_LOSS);w.bio.definirEps(i,eps);w.touch(x,y);
         }
         // A areia com EPS suficiente é agregado; perdendo o EPS, volta a ser areia solta.
