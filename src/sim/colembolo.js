@@ -73,7 +73,9 @@ export class Colembolo {
   // Grão em queda (não é chão): solto, de material que cai, e sem apoio embaixo. Desce a coluna de
   // grãos soltos até QUEDA_SONDA células: chegou a poro, gás, mucilagem ou água (onde o grão afunda),
   // está caindo; chegou a algo firme, está apoiado. O agregado solto cai quando a falta de apoio
-  // (bits altos de `flags`) chega ao vão.
+  // (bits altos de `flags`) chega ao vão. O grão que pousou numa colônia do recife também não é chão:
+  // a vegetação o segura, mas o colêmbolo passa por ela (senão o grão vira um calombo solto no ar,
+  // que trava a entrada dos nichos com colônia).
   caindo(w, i) {
     if (w.anchor[i]) return false;
     const W = w.width, fim = w.mat.length;
@@ -81,7 +83,7 @@ export class Colembolo {
       if (i >= fim) return false;
       const m = w.mat[i];
       if (n) {
-        if (m === M.AR || m === M.GAS || m === M.MUCILAGEM) return true;
+        if (m === M.AR || m === M.GAS || m === M.MUCILAGEM || m === M.VIDA) return true;
         if (m === M.AGUA) return w.mat[i - W] !== M.ORGANICA;
         if (w.anchor[i]) return false;
       }

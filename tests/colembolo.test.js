@@ -96,6 +96,27 @@ test('J1 — anda, sobe parede áspera, dobra a quina; escorrega na lisa; salto 
   assert.equal(c3.vx | c3.vy, 0);
 });
 
+test('J1 — a vegetação não é chão, mas não trava a subida: parede com colônia, prateleira e nicho com colônia', () => {
+  const vida = (w, x0, y0, x1, y1) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = w.index(x, y); w.mat[i] = M.VIDA; w.anchor[i] = 1; w.sol[i] = 9; w.solk[i] = 1; w.touch(x, y); }
+  };
+  const casos = {
+    'parede coberta': w => vida(w, 164, 30, 169, 95),
+    prateleira: w => vida(w, 160, 60, 169, 62),
+    // Nicho na parede com colônia no fundo: os grãos que a parede solta pousam na colônia.
+    'nicho com colônia': w => { fill(w, 170, 55, 175, 70, M.AR); vida(w, 170, 66, 175, 70); },
+  };
+  for (const [nome, f] of Object.entries(casos)) {
+    const w = bancada();
+    f(w);
+    const sim = iniciar(w, 130, 91), c = sim.colembolo;
+    acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+    let emCima = false;
+    for (let t = 0; t < 400 && !emCima; t++) { sim.step(); emCima = c.modo === CHAO && c.cy < 32; }
+    assert.ok(emCima, `${nome}: não chegou em cima da parede (parou em ${c.cx}, ${c.cy})`);
+  }
+});
+
 test('J1 — o jato de água conserva a matéria (o que sai do colóforo entra na grade)', () => {
   const w = bancada(), sim = iniciar(w, 40, 60), c = sim.colembolo;
   // Boiando na poça, aspira até encher.

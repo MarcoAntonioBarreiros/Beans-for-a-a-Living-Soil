@@ -1567,6 +1567,12 @@ Ajustes do J1 (o que o Marco apontou ao aprovar):
   orgânica, argila molhada, estilhaço de gesso e agregado sem apoio) cuja coluna de grãos soltos
   chega, em até `COLEMBOLO.QUEDA_SONDA` células, a poro, gás, mucilagem ou água não bloqueia o
   colêmbolo. Quando o grão assenta, volta a ser chão.
+  - Corrigido depois do teste do Marco no celular ("não consigo fazer ele subir algumas
+    reentrâncias"): o grão que pousou numa colônia também não é chão. A colônia segura o grão, mas o
+    colêmbolo passa por ela. Os grãos soltos da parede pousavam na colônia do fundo de um nicho e
+    viravam um calombo no ar, que travava a subida.
+  - Teste novo em `tests/colembolo.test.js` com parede coberta de colônia, prateleira e nicho com
+    colônia.
 - **Orientação na parede e na quina:**
   - Na quina de cima, subindo, o corpo ficava em pé, metade acima do topo da parede, até o casco
     passar para cima, e então deitava de uma vez. Agora o desenho dobra o corpo sobre a quina aos
