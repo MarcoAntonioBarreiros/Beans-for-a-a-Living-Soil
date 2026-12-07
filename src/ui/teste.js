@@ -68,6 +68,9 @@ export function teste(renderer,seed,sim,charge,options={}) {
     check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});
     check('Escala',state.on,v=>{state.on=v;});
   }
+  // C1: na fase, a chuva tem tipo e duração (painel C1 no mapa e o Kit de teste do modo jogo); o
+  // controle de gotas fica só nas cenas pintadas.
+  if(options.fase && sim.clima) return state;
   const rain=document.createElement('label'), drops=document.createElement('input'), shown=document.createElement('output');
   rain.textContent='Chuva ';drops.type='range';drops.min=0;drops.max=12;drops.value=0;shown.value=0;
   drops.onchange=()=>{shown.value=drops.value;sim.actions.enqueue({tique:sim.world.tick+1,ferramenta:'CHUVA',x:0,y:0,raio:Number(drops.value)});};

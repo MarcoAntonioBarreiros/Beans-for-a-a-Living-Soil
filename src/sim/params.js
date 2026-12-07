@@ -343,6 +343,20 @@ export const LUZ = Object.freeze({
   // as outras fontes (bloqueada por elas). AURA_COR: o tom.
   // AURA_CORPO: teto da luz no próprio corpo dele (1 = a cor da arte), senão a fonte o estoura no branco.
   AURA_RAIO: 90, AURA_MIOLO: 0.3, AURA_AMB: 0.45, AURA_LUZ: 1.6, AURA_COR: [1.0, 0.93, 0.8], AURA_CORPO: 1.0,
+  // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
+  // nascer e no pôr, 1 ao meio-dia. DIA_DE..DIA_ATE: de onde a onde (na altura) a noite vira dia.
+  // CEU_NOITE: a luz do céu à noite (multiplica CEU; azulada e fraca). CENA_NOITE: a cena inteira à
+  // noite (multiplica a cor iluminada; a emissão e o brilho ficam fora e saltam no escuro).
+  // POENTE: largura (na altura) da faixa quente do nascer e do pôr do sol, centrada em POENTE_MEIO;
+  // CEU_POENTE e CENA_POENTE: o tom quente nessa faixa. NUBLADO: luz do céu chovendo; CENA_NUBLADO,
+  // a cena chovendo. CORPO_HORA: quanto do tom da hora vai para o corpo do colêmbolo (ele continua
+  // legível à noite).
+  HORA: Object.freeze({
+    DIA_DE: -0.3, DIA_ATE: 0.45,
+    CEU_NOITE: [0.05, 0.08, 0.2], CENA_NOITE: [0.42, 0.5, 0.82],
+    POENTE: 0.3, POENTE_MEIO: 0.1, CEU_POENTE: [1.45, 0.72, 0.36], CENA_POENTE: [1.14, 0.9, 0.66],
+    NUBLADO: 0.62, CENA_NUBLADO: [0.82, 0.84, 0.88], CORPO_HORA: 0.5,
+  }),
   // Incandescência da faísca: vida (em tiques) em que ela ainda está branca; depois esfria pela
   // rampa branco → amarelo → laranja → vermelho-escuro → apagada.
   FAISCA_BRANCA: 50,
@@ -947,3 +961,55 @@ export const FEZES = Object.freeze({
 // (mucilagem, o corpo da minhoca; a argila molhada, acima de MUD_WATER, também, no código). Grão em
 // queda não é chão (no código: COLEMBOLO.QUEDA_SONDA).
 export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2, 3, 1, 2, 0, 3);
+
+// C1 — o clima (clima.js; docs/clima-c1.md, Parte A): a água entra (chuva) e sai (fundo da fase,
+// evaporação, raiz que bebe, enxurrada). Licença: causa e direção verdadeiras; tempo, escala,
+// intensidade e brilho do jogo.
+// Dia: DIA tiques por dia de jogo (1 min a 30/s, a sugestão do handoff para testar; o B1 decide o
+// ritmo). A partida começa no tique INICIO do dia (0 = meia-noite; DIA/4 = 6 h, o sol nasce; 3·DIA/4 =
+// 18 h, o sol se põe) "(confirmar)". Chovendo, o céu nublado deixa NUBLADO/256 do sol (evaporação e luz).
+// Chuvas (índice = tipo; 0 = sem chuva): nivel = o w.rain que o resto do motor já lê (o respingo do
+// Fusarium a partir de CARGAS.RESPINGO_CHUVA; a argila que incha), taxa = gotas por tique a cada 1024
+// colunas de céu, agua = água de cada gota (a garoa é fina), v e deriva = velocidade inicial e deriva
+// lateral (/256 de célula por tique), duracao = tiques "(confirmar)".
+// Solo: CC = a capacidade de campo (/256 da capacidade); acima dela a água desce. A fase nasce abaixo
+// dela (a umidade de cada zona, FASE.UMIDO_*). A argila guarda no máximo P.MUD_WATER − 1 (acima disso
+// vira lama).
+// Fora da região ativa (a fase inteira fica na memória, mas só a região simula): as colunas são
+// varridas uma vez a cada VARREDURA tiques; a água acima da CC desce PERCOLA[m]/256 do excesso por
+// varredura (índice = M) e a que chega ao fundo sai. A chuva cai também ali (a mesma taxa por coluna);
+// a superfície deixa entrar INFILTRA·CONDUCT[m]/256 por tique e o resto escorre (enxurrada).
+// Borda de baixo da região: a água livre da última linha passa para fora PISO_LIVRE por tique e o
+// solo acima da CC, PISO_SOLO/256 do excesso por tique (a água desce para a parte da fase fora da tela).
+// Fundo da fase: as FUNDO linhas acima da pedra do fundo são o dreno (a água acima da CC sai,
+// DRENA/256 do excesso por tique; a livre sai inteira) e o nitrato vai junto (lixiviado).
+// Evaporação: na primeira célula de cada coluna, de cima (a superfície; a palha cobre o solo), sai 1
+// de água com chance EVAP·sol/256² por tique (sol: 0 à noite, 256 ao meio-dia); NOITE/256 do pico à
+// noite. Enxurrada: lâmina d'água na superfície com pelo menos ESCOA_MIN células de fundura escorre
+// morro abaixo, para fora do corte: sai ESCOA de água por célula de lâmina acima do mínimo, por tique,
+// com o que estiver dissolvido; sob a palha (há algo acima da lâmina), COBERTO/256 disso "(confirmar)".
+// A lâmina é água no chão: de LAMINA linhas acima da superfície do gerador para baixo (a que empoça no
+// alto da pilha de palha desce pelo fluido). A gota que cai sobre a pilha de palha molha o que guarda água e escorre por dentro dela.
+// Raiz que bebe: a cada BEBE_PERIODO tiques, cada célula da zona dos pelos de cada ramo vivo (as
+// últimas CARGAS.ZONA células do eixo, até 2 além do raio) com mais de MURCHA/256 da capacidade perde
+// 1 de água (de dia; à noite com chance BEBE_NOITE/256); a lista das células da zona é refeita a cada
+// ZONA_REFAZ tiques (a raiz cresce). Superfície: até SUP_FOLGA linhas abaixo da superfície do gerador
+// (o relevo muda um pouco com a chuva e o cavar); o fundo de uma galeria aberta não é superfície.
+// Umidade inicial da fase por ponto da safra (?safra=): multiplica (/256) a umidade que o gerador dá a
+// cada zona; o solo encharcado (bolsão anóxico) fica como está. Sem ?safra=, a de sempre "(confirmar)".
+export const CLIMA = Object.freeze({
+  DIA: 1800, INICIO: 540, NUBLADO: 26,
+  CHUVAS: [
+    null,
+    { nome: 'garoa', nivel: 1, taxa: 3, agua: 48, v: 420, deriva: 150, duracao: 1800 },
+    { nome: 'moderada', nivel: 4, taxa: 5, agua: 240, v: 1100, deriva: 100, duracao: 1350 },
+    { nome: 'forte', nivel: 8, taxa: 10, agua: 240, v: 1400, deriva: 90, duracao: 900 },
+    { nome: 'temporal', nivel: 12, taxa: 15, agua: 240, v: 1600, deriva: 70, duracao: 1200 },
+  ],
+  CC: 192, VARREDURA: 32, INFILTRA: 96,
+  PERCOLA: Uint8Array.of(0, 220, 60, 140, 0, 0, 24, 0, 150, 150, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+  PISO_LIVRE: 24, PISO_SOLO: 64, FUNDO: 8, DRENA: 96,
+  EVAP: 96, NOITE: 8, ESCOA_MIN: 2, ESCOA: 2, COBERTO: 64, LAMINA: 6,
+  BEBE_PERIODO: 15, MURCHA: 64, BEBE_NOITE: 40, ZONA_REFAZ: 120, SUP_FOLGA: 8,
+  SAFRA: { V0: 300, V2: 256, V4: 240, R1: 210, R3: 185, R5: 160, R7: 140, R9: 120 },
+});

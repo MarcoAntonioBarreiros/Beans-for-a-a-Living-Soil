@@ -20,7 +20,7 @@ import { BACTERIVORO, COMENDO, ENROLADO, NADANDO } from './nematoide.js';
 
 // O agregado com as cores de terra da fase (as rampas terra e terra2 de texturas.js, tons do meio): a
 // pintura da bancada do J2 não tem lista para ele.
-const TERRA = [[72, 47, 31], [92, 61, 40], [80, 44, 30], [101, 57, 39], [86, 55, 36]];
+export const TERRA = [[72, 47, 31], [92, 61, 40], [80, 44, 30], [101, 57, 39], [86, 55, 36]];
 const caixa = (s, x0, x1, y0, y1, m, o) => caixaJ2(s, x0, x1, y0, y1, m, m !== M.AGREGADO ? o
   : typeof o === 'function' ? (x, y) => ({ ...o(x, y), cores: TERRA }) : { ...o, cores: TERRA });
 // O chão da bancada do J2 (agregado sobre pedra), com o agregado nas cores de terra.

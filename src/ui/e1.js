@@ -30,7 +30,7 @@ export function painelE1(fase, sim, aside, ir) {
   const linhas = document.createElement('div');
   const nota = document.createElement('p');
   nota.className = 'nota';
-  nota.textContent = 'Fora da chuva quase todos os protozoários ficam em cisto: chova (Chuva) ou pinte água perto deles para vê-los ativos.';
+  nota.textContent = 'Fora da chuva quase todos os protozoários ficam em cisto: chova (C1: Chuva) ou pinte água perto deles para vê-los ativos.';
   caixa.append(linhas, nota);
   aside.append(caixa);
   const itens = {};

@@ -2423,6 +2423,76 @@ chuva longa na fase), depois a Parte A com a bancada `?cena=c1&exp=<id>` e tudo 
 parada para o Marco testar. A Parte B só depois da aprovação dele. Durante o teste o GitHub Pages serve
 a `clima-c1`; na aprovação, merge na `main` e o Pages volta para a `main`.
 
+## 2026-12-07 — C1, seção 0 (o que pesa na chuva longa) e Parte A
+
+**Seção 0.** Medição em Node, semente 3, região de 832 × 576 (a do computador do Marco: janela de
+692 × 432 mais a margem), chuva antiga de 12 gotas por tique durante 8 min de jogo. Sem chuva o tique
+custa ~13 ms; com a chuva antiga ele sobe sem parar até ~66 ms aos 8 min. O que cresce é a água solta
+acumulada na região (0 → 95 mil células): fluidos 3,5 → 40 ms (a pressão, dentro deles, 1,3 → 14),
+água 2,5 → 9, reações 2,4 → 8, ar 0 → 6 (liga quando o gás escapa e não desliga mais), física 1,4 → 3,5;
+o resto é pequeno (minhocas 0,2 a 4 ms, sem relação com a chuva). A luz é na GPU e não depende da água.
+A causa: na fase a água não tinha saída. Não havia evaporação, a região ativa era uma caixa fechada (a
+água não cruzava as bordas), a chuva nascia no alto da região mesmo com ela debaixo da terra e não havia
+dreno. Com o C1 (temporal sem fim, mesma medição), na primeira versão: o tique ficou entre 24 e 30 ms;
+a água total da fase subiu uns 20% e parou (em ~6 min); a água solta na região ficou em 5 a 6 mil
+células. Medido de novo depois dos últimos ajustes da Parte A (a gota escorre por dentro da palha; a
+lâmina coberta escoa menos): o tique fica em ~27 a 38 ms (um pico de 50 ms no fim subiu tudo por igual,
+até o que não depende da água: é a máquina); a água total sobe ~26% em 8 min e ainda sobe devagar no
+fim (~2,5% por minuto); a água solta na região chega a ~24 mil células e não parou. O clima custa ~1 ms.
+O que pesa sob chuva são os fluidos (~15 a 18 ms) e o ar (~5 a 8 ms, que não desliga depois de ligado):
+é otimização geral, fora do C1; fica anotado para o M6/desempenho. A água que ainda se acumula na
+região sob temporal sem fim fica em aberto para a Parte B (ver se para mais adiante ou ajustar a
+saída).
+
+**Parte A, escolhas.** As marcadas "(confirmar)" são números de jogo, em `CLIMA` (params.js):
+- Chuvas: garoa (gota com 1/5 da água, lenta, 60 s), moderada (45 s), forte (30 s) e temporal (40 s)
+  "(confirmar)"; "sem fim" pelo painel. O nível de cada tipo é o `w.rain` que o motor já lê (argila,
+  respingo do Fusarium, protozoários).
+- A chuva cai em gotas (M3) só na região ativa e só onde a linha de cima dela é céu. Fora da região, e
+  onde a região começa abaixo da superfície, a mesma água entra por coluna, pelo topo (modelo de coluna,
+  abaixo). A gota que bate na pilha de palha molha o que guarda água e escorre por dentro dela até o
+  primeiro vão.
+- Fora da região (a fase inteira está na memória, só a região simula): as colunas são varridas a cada
+  32 tiques; a água acima da capacidade de campo (75% da capacidade) desce e a que chega ao fundo sai. A
+  borda de baixo da região deixa a água passar para baixo (não é mais um piso fechado) "(confirmar)": é
+  o jeito barato de a fase inteira ter saída e de quem volta a um lugar depois da chuva achar o solo
+  molhado.
+- Dreno: as 8 linhas acima da pedra do fundo da fase. A água acima da capacidade de campo sai, com o
+  nitrato (conta como lixiviado); o amônio do solo fica.
+- Evaporação na primeira célula de cada coluna, de cima, seguindo o sol: sob a palha seca a palha e não
+  o solo; à noite quase nada; chovendo, o céu nublado deixa 10% do sol.
+- Enxurrada: a lâmina d'água contínua no chão (2 células de fundura ou mais) escorre para fora do corte
+  (morro abaixo, o que o 2D não desenha) "(confirmar)"; sob a palha, 1/4 disso. A água empoçada no alto
+  da pilha de palha não é enxurrada: desce pelo fluido.
+- A raiz bebe: a zona dos pelos (as últimas 70 células do eixo de cada ramo vivo) tira 1 de água por
+  célula a cada 15 tiques de dia (à noite, 1/6 disso), até o ponto de murcha (25% da capacidade); conta
+  como água absorvida (`ledger.bebida`).
+- Dia de 1 min de jogo (1800 tiques) "(confirmar)"; a partida começa às 7h12. A garoa aparece mais
+  fraca que a gota cheia.
+- A luz segue a hora, como na prévia da planta que anoitece (pedido do Marco: só a cor do céu mudava, e
+  no subsolo não se via diferença). Duas partes, só desenho (`luzDaHora`, valores em `LUZ.HORA`): a luz
+  que desce do céu (à noite ~10%, azulada; no nascer e no pôr do sol, laranja) e um tom sobre a cena
+  inteira iluminada (à noite × 0,42/0,50/0,82, escura e azulada; no nascer e no pôr, quente; ao
+  meio-dia, neutro; chovendo, um pouco mais cinza). O tom vale também no subsolo e na aura do colêmbolo;
+  no corpo dele, só a metade (continua legível). A emissão (bioluminescência, fogo, ácido) fica fora do
+  tom e salta no escuro. A passagem é contínua (sem salto no pôr do sol); a faixa quente dura ~10 s de
+  cada lado do dia de 1 min. Os botões de hora do painel C1 ficaram 3h, 6h30 (nascer), 12h, 17h30 (pôr)
+  e 21h "(confirmar o quanto escurece)".
+- Umidade inicial pelo ponto da safra (`?safra=V0`…`R9`, seletor "Safra" na barra da fase): multiplica
+  a umidade do gerador (V0 × 1,17 … R9 × 0,47); o solo encharcado fica como está; sem `?safra=`, a de
+  sempre "(confirmar)".
+- Os livros fecham: água (a chuva entra em `adicionada`; saem `drenada`, `evaporada`, `bebida` e
+  `escoada`; a água em trânsito fora da região conta) e N (lixiviado, escoado, em trânsito). A água que
+  some (evaporada ou bebida) deixa o que estava dissolvido na célula; a alça leva o N para a vizinha.
+- Na fase: painel "C1" no mapa (botões de chuva por tipo, "sem fim" e hora; as contas; "ir" ao dreno do
+  fundo, à superfície com palha e à de solo nu, à boca da galeria da anécica e às pontas de raiz que
+  bebem; o custo em ms por tique) e, no modo jogo, a linha "Chuva" no Kit de teste. O controle de gotas
+  antigo saiu da fase (continua nas cenas pintadas, sem clima).
+- Bancada `?cena=c1&exp=`: `chuvas` (as quatro lado a lado, mesmo solo, com dois bioporos por trecho),
+  `manejo` (direto × convencional sob chuva forte, com ralo, sol e enxurrada), `nitrato` (o fundo leva o
+  nitrato, o amônio fica), `raiz` (a raiz bebe; controle ao lado; dia e noite) e `longa` (temporal sem
+  fim num pedaço de 320 × 192 da fase: a água total e o custo param de subir em ~5 min).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

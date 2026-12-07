@@ -1,6 +1,7 @@
 import { EXPERIMENTOS } from '../sim/bancada-j2.js';
 
-// Painel das bancadas (?cena=j2&exp=<id>; ?cena=e1&exp=<id> com op.lista e op.cena do E1), pensado para o celular deitado: no alto, a escolha do
+// Painel das bancadas (?cena=j2&exp=<id>; ?cena=e1 e ?cena=c1 com op.lista e op.cena delas; op.custo: o
+// tempo do tique, para a medição do C1), pensado para o celular deitado: no alto, a escolha do
 // experimento (cada um recarrega a página com a sua cena), os botões grandes das ações, o texto do que
 // observar (dobrável) e a medição ao vivo. Os botões só enfileiram as ações do experimento na
 // simulação (sim/bancada-j2.js); a medição só lê.
@@ -94,7 +95,7 @@ export function painelBancada(exp, banc, sim, op = {}) {
     if (++quadro % 15) return;
     encaixar();
     const t = (w.tick / 30).toFixed(0);
-    const m = banc.medir(sim, w);
+    const m = banc.medir(sim, w, op.custo);
     medida.textContent = `${t} s${m ? ' — ' + m : ''}`;
   };
 }

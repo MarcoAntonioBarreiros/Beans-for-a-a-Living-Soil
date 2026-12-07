@@ -161,7 +161,8 @@ uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
 uniform ivec2 uView,uShake;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
 uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
-uniform vec3 uTint;
+uniform vec3 uTint,uHora;
+uniform float uCorpoHora;
 uniform vec4 uBloomW,uFlash[8],uAura;
 uniform vec3 uAuraCor;
 out vec4 color;
@@ -237,6 +238,9 @@ void main(){
   // O corpo do colêmbolo: a luz que ele recebe tem teto (a própria aura não o estoura no branco).
   else if(m==${DRAW.CORPO})col=albedo*min(uAmb+aura+uTint+L+S,vec3(${LUZ.AURA_CORPO.toFixed(3)}));
   else col=albedo*(uAmb+aura+uTint+L+S);
+  // Hora do dia (C1): a cor iluminada da cena escurece e esfria à noite e esquenta no nascer e no pôr
+  // do sol; no corpo do colêmbolo, só parte (ele continua legível). A emissão fica fora.
+  col*=m==${DRAW.CORPO}?mix(vec3(1.),uHora,uCorpoHora):uHora;
   col+=em+bloom;
   // Clarão da explosão (fria: ar comprimido, bolsão de gás): branco, curto, some no cinza (só desenho).
   for(int k=0;k<uFlashN;k++){

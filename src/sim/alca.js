@@ -59,8 +59,10 @@ export class Alca {
     const g = this.naGrade(w), n = w.nitro;
     const pastadores = this.pastadores.reduce((t, p) => t + p.nitrogenio(), 0);
     const faiscas = this.faiscas.length;
-    const total = g.total + faiscas + pastadores + n.absorvido + n.lixiviado + n.n2o;
-    return { ...g, faiscas, pastadores, absorvido: n.absorvido, lixiviado: n.lixiviado, n2o: n.n2o, entrou: n.entrou, saldo: total - n.entrou };
+    // C1: o nitrato que a enxurrada levou e o que está em trânsito fora da região (clima.js).
+    const escoado = n.escoado ?? 0, transito = w.clima ? w.clima.nEmTransito() : 0;
+    const total = g.total + faiscas + pastadores + n.absorvido + n.lixiviado + n.n2o + escoado + transito;
+    return { ...g, faiscas, pastadores, absorvido: n.absorvido, lixiviado: n.lixiviado, n2o: n.n2o, escoado, transito, entrou: n.entrou, saldo: total - n.entrou };
   }
 
   // A colônia da célula i cresceu até `nova` (bio.js): come exsudato e, se o N dela está abaixo do

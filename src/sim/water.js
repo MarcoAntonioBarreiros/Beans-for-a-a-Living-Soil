@@ -80,7 +80,7 @@ export function paint(w,tool,x,y) {
 
 export const balance = w => w.totalWater() - w.ledger.gerada - w.ledger.adicionada
   + w.ledger.removida + w.ledger.evaporada + w.ledger.absorvida + w.ledger.engolida + (w.ledger.coloforo ?? 0)
-  + (w.ledger.decomposta ?? 0);
+  + (w.ledger.decomposta ?? 0) + (w.ledger.drenada ?? 0) + (w.ledger.escoada ?? 0) + (w.ledger.bebida ?? 0);
 
 // E1: o que está dissolvido nas camadas da alça (nitrato, exsudato e, na água, o amônio) vai junto
 // com a água, na proporção da água que passou (parte de total). O resto do arredondamento sai por

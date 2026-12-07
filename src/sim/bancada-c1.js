@@ -1,0 +1,242 @@
+import { M, P, CAP, CLIMA } from './params.js';
+import { hash } from './rng.js';
+import { gerarFase, epsDaFase } from './fase.js';
+import { cena, pinta, caixa, moldura, copo, fechar, raiz, conta, colar, separar, deFase, PISO } from './bancada-j2.js';
+import { NOME_CHUVA } from './clima.js';
+import { TERRA } from './bancada-e1.js';
+
+// Bancada do C1 (?cena=c1&exp=<id>): o clima, Parte A (docs/clima-c1.md). Um experimento por tela, no
+// formato das bancadas do J2 e do E1: a cena pintada (ou recortada da fase), os botões que enfileiram
+// ações (CLIMA começa ou para uma chuva; HORA põe a hora do dia) e a medição, que só lê o mundo e as
+// contas do clima. b.clima: as opções do clima da bancada (sup = a superfície por coluna; ralos = os
+// drenos do fundo; porColuna = as contas por coluna, para comparar os trechos lado a lado).
+//
+// A água sai por onde sai na fase: pelo ralo do fundo (a água acima da capacidade de campo, com o
+// nitrato), pela evaporação na superfície (segue o sol), pela raiz que bebe e pela enxurrada (a lâmina
+// funda na superfície escorre para fora do corte). As quantidades aparecem em gotas cheias (W_AGUA).
+
+const W = 160, H = 96;
+const gotas = v => Math.round(v / P.W_AGUA);
+const s = t => Math.round(t / P.TICK_HZ);
+// Ações dos botões (t = primeiro tique livre).
+const chover = (t, tipo, x0, x1, duracao) => ({ tique: t, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo, x0, x1, duracao });
+const hora = (t, h) => ({ tique: t, ferramenta: 'HORA', x: Math.round(h * CLIMA.DIA / 24), y: 0, raio: 0 });
+const solo = m => CAP[m] > 0 && m !== M.RAIZ;
+
+// Perfil de solo pintado: 2 linhas de matéria orgânica por cima e agregado (nas cores de terra da fase,
+// como na bancada do E1) com manchas de orgânica, com `umido`/256 da capacidade de água.
+function perfil(c, x0, x1, y0, y1, umido) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const m = y < y0 + 2 || hash(5, x, y, 31) % 9 === 0 ? M.ORGANICA : M.AGREGADO;
+    pinta(c, x, y, m, m === M.AGREGADO ? { agua: (CAP[m] * umido) >> 8, eps: 200, cores: TERRA } : { agua: (CAP[m] * umido) >> 8 });
+  }
+}
+// Medição (só lê): água guardada no solo, poça (água solta), fundura molhada.
+const noSolo = (w, x0, x1, y0, y1) => conta(w, x0, x1, y0, y1, i => solo(w.mat[i]) ? w.wat[i] : 0);
+const naCena = (c, x0, x1, y0, y1) => { let t = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * c.width + x; if (solo(c.mat[i])) t += c.wat[i]; } return t; };
+const poca = (w, x0, x1, y0, y1) => conta(w, x0, x1, y0, y1, i => w.mat[i] === M.AGUA && !w.anchor[i] ? w.wat[i] : 0);
+// A última linha (contada da superfície y0) cuja umidade média passou `base`/256 da capacidade em mais
+// de 20/256: até onde a frente de molhamento chegou.
+function frente(w, x0, x1, y0, y1, base) {
+  let f = 0;
+  for (let y = y0; y <= y1; y++) {
+    let a = 0, n = 0;
+    for (let x = x0; x <= x1; x++) { const i = w.index(x, y), m = w.mat[i]; if (solo(m)) { a += w.wat[i] * 256 / CAP[m]; n++; } }
+    if (n && a / n > base + 20) f = y - y0 + 1;
+  }
+  return f;
+}
+const contas = (cl, x0, x1) => ({ chuva: cl.somaX('chuva', x0, x1), fundo: cl.somaX('drenada', x0, x1), evap: cl.somaX('evaporada', x0, x1),
+  escoada: cl.somaX('escoada', x0, x1), bebida: cl.somaX('bebida', x0, x1), n: cl.somaX('nDrenado', x0, x1) });
+const chuvaAgora = (sim, w) => {
+  const c = sim.clima?.chuvas ?? [];
+  if (!c.length) return 'sem chuva';
+  const fim = Math.max(...c.map(z => z.fim));
+  return `chovendo${c.some(z => z.fim < 0) ? ' sem fim' : `, faltam ${s(fim - w.tick)} s`}`;
+};
+
+// 1. Quatro chuvas, o mesmo solo: garoa, moderada, forte e temporal, cada uma no seu trecho, lado a lado,
+// com a duração de cada tipo. Solo meio seco (como no fim de uma semana sem chuva), ralo no fundo e, em
+// cada trecho, os mesmos dois canais abertos (bioporos, de minhoca ou de raiz morta) da superfície ao
+// fundo: a lâmina que se forma na chuva forte desce por eles direto ao ralo.
+const CH = { topo: 30, ralo: 3, umido: 120, canais: [9, 26], trechos: [[3, 39], [42, 78], [81, 117], [120, 156]] };
+function chuvas() {
+  const c = cena(), F = CH;
+  moldura(c);
+  caixa(c, 0, 2, 0, PISO - 1, M.PEDRA); caixa(c, W - 3, W - 1, 0, PISO - 1, M.PEDRA);
+  for (let k = 1; k < F.trechos.length; k++) caixa(c, F.trechos[k - 1][1] + 1, F.trechos[k][0] - 1, 0, PISO - 1, M.PEDRA);
+  for (const [x0, x1] of F.trechos) {
+    perfil(c, x0, x1, F.topo, PISO - 1, F.umido);
+    for (const d of F.canais) caixa(c, x0 + d, x0 + d, F.topo, PISO - 1, M.AR);
+  }
+  const ini = F.trechos.map(([x0, x1]) => naCena(c, x0, x1, F.topo, PISO - 1));
+  return {
+    scene: fechar(c),
+    clima: { sup: new Int16Array(W).fill(F.topo), ralos: F.trechos.map(([x0, x1]) => ({ x0, x1, y0: PISO - F.ralo, y1: PISO - 1 })), porColuna: true },
+    acoes: [
+      { rotulo: 'Chover nas quatro', gerar: t => F.trechos.map(([x0, x1], k) => chover(t, k + 1, x0, x1)) },
+      { rotulo: 'Parar', gerar: t => [chover(t, 0)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima;
+      return chuvaAgora(sim, w) + ' — ' + F.trechos.map(([x0, x1], k) => {
+        const a = contas(cl, x0, x1), d = noSolo(w, x0, x1, F.topo, PISO - 1) - ini[k];
+        return `${NOME_CHUVA[k + 1]}: choveu ${gotas(a.chuva)}, o solo guardou ${d >= 0 ? '+' : ''}${gotas(d)}, molhou ${frente(w, x0, x1, F.topo, PISO - 1, F.umido)} linhas, poça ${gotas(poca(w, x0, x1, 0, PISO - 1))}, `
+          + `fundo ${gotas(a.fundo)}, enxurrada ${gotas(a.escoada)}, evaporou ${gotas(a.evap)}`;
+      }).join(' · ');
+    },
+  };
+}
+
+// 2. Plantio direto × convencional sob chuva forte: o mesmo trecho da fase (semente 1) com os dois
+// manejos (como na bancada do J2), agora com o ralo no fundo, a evaporação e a enxurrada. A superfície
+// fica a `acima` linhas do alto: a pilha de palha do direto chega a umas 30 linhas acima dela, e a
+// chuva tem de cair do céu sobre ela. O ralo fica nas linhas de baixo da cena (abaixo da tela no
+// celular deitado: os números contam).
+const MAN = { semente: 1, jw: 77, acima: 46, ralo: 3 };
+function manejo() {
+  const F = MAN;
+  const direto = gerarFase(F.semente), conv = gerarFase(F.semente, { manejo: 'convencional' });
+  const sup = direto.faixas.superficie, colos = [...direto.colos].sort((a, b) => a - b);
+  const meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : direto.width >> 1;
+  const x0 = meio - (F.jw >> 1), y0 = Math.max(0, sup[meio] - F.acima);
+  const c = cena(); caixa(c, 0, W - 1, 0, H - 1, M.PEDRA);
+  const lados = [[2, 1 + F.jw], [4 + F.jw, 3 + 2 * F.jw]], fases = [direto, conv];
+  const supCena = new Int16Array(W);
+  lados.forEach(([a], k) => {
+    const f = fases[k];
+    colar(c, f, epsDaFase(f), x0, y0, a, F.jw, H);
+    for (let x = 0; x < F.jw; x++) supCena[a + x] = f.faixas.superficie[x0 + x] - y0;
+  });
+  separar(c, 0); separar(c, 2 + F.jw); separar(c, W - 2);
+  const ini = lados.map(([a, b]) => naCena(c, a, b, 0, H - 1));
+  const agr0 = lados.map(([a, b]) => { let n = 0; for (let y = 0; y < H; y++) for (let x = a; x <= b; x++) if (c.mat[y * W + x] === M.AGREGADO) n++; return n; });
+  return {
+    scene: deFase(c, direto),
+    clima: { sup: supCena, ralos: lados.map(([a, b]) => ({ x0: a, x1: b, y0: H - F.ralo, y1: H - 1 })), porColuna: true },
+    acoes: [
+      { rotulo: `Chuva forte (${s(CLIMA.CHUVAS[3].duracao)} s)`, gerar: t => [chover(t, 3)] },
+      { rotulo: 'Sol a pino', gerar: t => [hora(t, 12)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima;
+      return chuvaAgora(sim, w) + ' — ' + lados.map(([a, b], k) => {
+        const q = contas(cl, a, b), d = noSolo(w, a, b, 0, H - 1) - ini[k];
+        const agr = conta(w, a, b, 0, H - 1, i => w.mat[i] === M.AGREGADO);
+        return `${k ? 'convencional' : 'direto'}: choveu ${gotas(q.chuva)}, entrou no solo e na palha ${d >= 0 ? '+' : ''}${gotas(d)}, poça ${gotas(poca(w, a, b, 0, H - 1))}, `
+          + `enxurrada ${gotas(q.escoada)}, fundo ${gotas(q.fundo)}, evaporou ${gotas(q.evap)}; ${agr0[k] - agr} agregados desmancharam`;
+      }).join(' · ');
+    },
+  };
+}
+
+// 3. O fundo leva o nitrato: agregado poroso com nitrato (esquerda) e com amônio (direita), os
+// macroporos (canais verticais) por onde a chuva desce, e o ralo no fundo de cada copo. O nitrato vai
+// com a água e sai pelo ralo (lixiviado); o amônio fica preso no agregado.
+const NIT = { copos: [[8, 74], [86, 152]], topo: 30, solo: [38, 58], dose: 20, eps: 200, canal: 3, ralo: 2 };
+function nitrato() {
+  const c = cena(), F = NIT;
+  moldura(c);
+  F.copos.forEach(([x0, x1], k) => {
+    copo(c, x0, x1, F.topo, F.solo[1]);
+    caixa(c, x0, x1, F.solo[0], F.solo[1], M.AGREGADO, k ? { nh4: F.dose, eps: F.eps, cores: TERRA } : { no3: F.dose, eps: F.eps, cores: TERRA });
+    for (let x = x0 + 1; x <= x1; x += F.canal) caixa(c, x, x, F.solo[0], F.solo[1], M.AR);
+  });
+  const sup = new Int16Array(W).fill(F.solo[0]);
+  return {
+    scene: fechar(c),
+    clima: { sup, ralos: F.copos.map(([x0, x1]) => ({ x0, x1, y0: F.solo[1] - F.ralo + 1, y1: F.solo[1] })), porColuna: true },
+    acoes: [
+      { rotulo: `Chuva moderada (${s(CLIMA.CHUVAS[2].duracao)} s)`, gerar: t => [chover(t, 2)] },
+      { rotulo: 'Temporal', gerar: t => [chover(t, 4)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, [[a0, a1], [b0, b1]] = F.copos, [y0, y1] = [F.topo, F.solo[1]];
+      const no3 = (a, b) => conta(w, a, b, y0, y1, i => w.bio.no3[i]), nh4 = (a, b) => conta(w, a, b, y0, y1, i => w.bio.nh4[i]);
+      const e = contas(cl, a0, a1), d = contas(cl, b0, b1);
+      return `${chuvaAgora(sim, w)} — nitrato: ${no3(a0, a1)} no copo, ${e.n} saíram pelo fundo com ${gotas(e.fundo)} de água`
+        + ` · amônio: ${nh4(b0, b1)} no copo (virou nitrato: ${no3(b0, b1)}), ${d.n} saíram pelo fundo com ${gotas(d.fundo)} de água`
+        + ` — N lixiviado no total: ${w.nitro?.lixiviado ?? 0}`;
+    },
+  };
+}
+
+// 4. A raiz bebe: dois copos de solo úmido; na esquerda, uma raiz viva deitada (ponta à direita); a
+// direita é o controle. De dia a raiz tira água da zona dos pelos: o solo em volta dela clareia (seca)
+// e a secura se espalha devagar; à noite ela quase para; no solo seco (abaixo do ponto de murcha) ela
+// não consegue mais tirar.
+const RZ = { copos: [[8, 74], [86, 152]], topo: 28, solo: [34, 58], umido: 200, eixo: 46, raio: 2, h0: 8 };
+function raizBebe() {
+  const c = cena(), F = RZ;
+  moldura(c);
+  F.copos.forEach(([x0, x1]) => { copo(c, x0, x1, F.topo, F.solo[1]); perfil(c, x0, x1, F.solo[0], F.solo[1], F.umido); });
+  const [x0, x1] = F.copos[0], r = raiz(c, 0, x0 + 3, x1 - 6, F.eixo, F.raio);
+  const perto = (w, a, b) => {
+    let t = 0, n = 0;
+    for (let y = F.eixo - F.raio - 3; y <= F.eixo + F.raio + 3; y++) for (let x = a; x <= b; x++) {
+      const i = w.index(x, y), m = w.mat[i];
+      if (solo(m)) { t += w.wat[i] * 256 / CAP[m]; n++; }
+    }
+    return n ? Math.round(t * 100 / n / 256) : 0;
+  };
+  return {
+    scene: fechar(c), raizes: [r],
+    clima: { sup: new Int16Array(W).fill(F.solo[0]), hora: Math.round(F.h0 * CLIMA.DIA / 24), porColuna: true },
+    acoes: [
+      { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
+      { rotulo: 'Dia', gerar: t => [hora(t, 9)] },
+      { rotulo: 'Garoa', gerar: t => [chover(t, 1)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, [[a0, a1], [b0, b1]] = F.copos, sol = cl.sol(w);
+      return `${sol ? `dia (sol ${Math.round(sol * 100 / 256)}%)` : 'noite'}, ${chuvaAgora(sim, w)} — com raiz: umidade em volta da raiz ${perto(w, a0, a1)}%, a raiz bebeu ${gotas(contas(cl, a0, a1).bebida)}`
+        + ` · controle: umidade na mesma faixa ${perto(w, b0, b1)}% — o solo começou com ${Math.round(F.umido * 100 / 256)}%; a raiz para abaixo de ${Math.round(CLIMA.MURCHA * 100 / 256)}%`;
+    },
+  };
+}
+
+// 5. Chuva longa: um pedaço grande da fase (semente 1, 320 × 192, da superfície para baixo) sob temporal
+// sem fim. A água total sobe e depois para de crescer (o que entra = o que sai pelo fundo, pela
+// enxurrada e pelo sol), e o custo do tique também.
+const LONGA = { semente: 1, w: 320, h: 192, acima: 30, ralo: 4 };
+function longa() {
+  const F = LONGA, f = gerarFase(F.semente), sup = f.faixas.superficie;
+  const colos = [...f.colos].sort((a, b) => a - b), meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : f.width >> 1;
+  const x0 = Math.max(0, Math.min(f.width - F.w, meio - (F.w >> 1))), y0 = Math.max(0, sup[meio] - F.acima);
+  const c = cena(F.w, F.h); caixa(c, 0, F.w - 1, 0, F.h - 1, M.PEDRA);
+  colar(c, f, epsDaFase(f), x0 + 2, y0, 2, F.w - 4, F.h - 2);
+  const supCena = new Int16Array(F.w);
+  for (let x = 2; x < F.w - 2; x++) supCena[x] = sup[x0 + x] - y0;
+  let serie = [], ultimo = -1;
+  return {
+    scene: deFase(c, f),
+    clima: { sup: supCena, ralos: [{ x0: 2, x1: F.w - 3, y0: F.h - 2 - F.ralo, y1: F.h - 3 }] },
+    acoes: [
+      { rotulo: 'Temporal sem fim', gerar: t => [chover(t, 4, undefined, undefined, 0)] },
+      { rotulo: 'Parar', gerar: t => [chover(t, 0)] },
+    ],
+    medir(sim, w, custo) {
+      const k = sim.clima.contas, total = w.totalWater();
+      // A água total a cada 5 s, para ver se ainda cresce (a diferença nos últimos 20 s).
+      if (ultimo < 0 || w.tick - ultimo >= 5 * P.TICK_HZ) { ultimo = w.tick; serie.push(total); if (serie.length > 5) serie = serie.slice(-5); }
+      const dif = serie.length > 1 ? total - serie[0] : 0, livre = conta(w, 0, F.w - 1, 0, F.h - 1, i => w.mat[i] === M.AGUA && !w.anchor[i]);
+      return `${chuvaAgora(sim, w)} — água total ${gotas(total)} (${dif >= 0 ? '+' : ''}${gotas(dif)} em ${5 * (serie.length - 1)} s); ${livre} células de água solta; `
+        + `choveu ${gotas(k.chuva)}, saiu pelo fundo ${gotas(k.drenada)}, enxurrada ${gotas(k.escoada)}, evaporou ${gotas(k.evaporada)}`
+        + (custo ? `; ${custo.ms.toFixed(1)} ms por tique` : '');
+    },
+  };
+}
+
+export const EXPERIMENTOS = [
+  { id: 'chuvas', nome: 'Quatro chuvas, o mesmo solo', montar: chuvas,
+    observar: 'Toque em "Chover nas quatro". Da esquerda: garoa (gotas finas e fracas, 60 s), moderada (45 s), forte (30 s) e temporal (40 s), no mesmo solo meio seco. O solo escurece onde molha: a garoa molha só a casca de cima; a moderada desce mais; na forte e no temporal a água chega ao ralo do fundo (veja "fundo") e, no temporal, a lâmina na superfície escorre (enxurrada). Os números são em gotas cheias.' },
+  { id: 'manejo', nome: 'Direto × convencional', montar: manejo,
+    observar: 'O mesmo trecho da fase com os dois manejos. Toque em "Chuva forte". Esquerda (direto): a palha segura a gota e os agregados com EPS deixam a água entrar ("entrou no solo" maior). Direita (convencional): os agregados desmancham, a superfície sela, a água empoça e escorre (enxurrada maior). Depois toque em "Sol a pino": no convencional o solo nu seca por cima; no direto o sol seca a palha e o solo embaixo dela fica úmido.' },
+  { id: 'nitrato', nome: 'O fundo leva o nitrato', montar: nitrato,
+    observar: 'Agregado poroso com nitrato (esquerda, véu verde-limão) e com amônio (direita, pontinhos), com ralo no fundo de cada copo. Toque em "Chuva moderada": a água desce pelos canais, o nitrato vai com ela e sai pelo fundo (os números de "saíram pelo fundo" sobem na esquerda); o amônio fica preso. Parado no ar, o amônio vira nitrato devagar, e aí a próxima chuva o leva.' },
+  { id: 'raiz', nome: 'A raiz bebe', montar: raizBebe,
+    observar: 'Dois copos de solo úmido; na esquerda, uma raiz viva. Começa de manhã. De dia a raiz bebe: o solo em volta dela clareia (seca) e a umidade em volta cai, enquanto o controle (direita) só perde um pouco pela superfície. Toque em "Noite": ela quase para. Quando o solo perto dela chega ao ponto de murcha, ela não tira mais. "Garoa" molha de novo.' },
+  { id: 'longa', nome: 'Chuva longa', montar: longa,
+    observar: 'Um pedaço grande da fase (320 × 192). Toque em "Temporal sem fim" e espere uns 5 minutos. A água total sobe nos primeiros 3 ou 4 minutos (os poros e as galerias enchem) e depois para: a diferença dos últimos 20 s fica perto de zero, porque o que entra sai pelo fundo, pela enxurrada e pelo sol. As células de água solta param de crescer e o tempo do tique (ms) para de subir. "Parar" e a água baixa.' },
+];
+export const experimento = id => EXPERIMENTOS.find(e => e.id === id) ?? EXPERIMENTOS[0];

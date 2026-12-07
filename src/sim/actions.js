@@ -1,4 +1,4 @@
-const UM_SO = new Set(['AMEBA', 'CILIADO', 'TESTACEA', 'RABDITIDEO']);
+const UM_SO = new Set(['AMEBA', 'CILIADO', 'TESTACEA', 'RABDITIDEO', 'CLIMA', 'HORA']);
 export class Actions {
   constructor() { this.byTick = new Map(); }
   enqueue(action) {

@@ -1,4 +1,5 @@
 import { LUZ, M } from '../sim/params.js';
+import { luzDaHora } from '../sim/clima.js';
 import { vertex } from './shaders/cells.js';
 import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.js';
 
@@ -6,6 +7,7 @@ import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.
 // escalas → composição em alta faixa com mapeamento de tons. Só desenho: lê o retrato e a lista de
 // explosões recentes (para o clarão); não escreve na simulação. Técnica em shaders/luz.js.
 
+const SEM_HORA = { ceu: [1, 1, 1], cena: [1, 1, 1] };
 function program(gl, fragment) {
   const id = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
@@ -180,6 +182,8 @@ export class Lighting {
   draw(tex, v, parts, emissionTotal, now, aura = null) {
     const gl = this.gl, D = this.res, lw = Math.ceil(v.width / D), lh = Math.ceil(v.height / D);
     const ax = aura ? aura.x - v.x : 0, ay = aura ? aura.y - v.y : 0;
+    // C1: a luz da hora (cena sem clima: dia neutro).
+    const cl = v.world.clima, hora = cl ? luzDaHora(cl.hora(v.world), cl.dia, v.world.rain > 0) : SEM_HORA;
     this.collect();
     this.updateFlashes(parts, v, now);
     let q = this.query('luz');
@@ -204,7 +208,9 @@ export class Lighting {
       gl.uniform1f(p.u.uSolid, this.solo ** D); gl.uniform1f(p.u.uSolidHard, LUZ.PEDRA ** D); gl.uniform1f(p.u.uFace, LUZ.FACE); gl.uniform1f(p.u.uSpread, LUZ.CEU_ABERTURA);
       gl.uniform1f(p.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(p.u.uScatter, LUZ.CEU_ESPALHA);
       gl.uniform3f(p.u.uWater, ...LUZ.AGUA.map(a => (a * LUZ.QUEDA) ** D));
-      gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map(c => c / 8));
+      // C1: a cor do céu segue a hora do dia (noite azulada e fraca, nascer e pôr do sol alaranjados;
+      // chovendo, nublado). Só lê o clima.
+      gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map((c, k) => c * hora.ceu[k] / 8));
       gl.uniform1i(p.u.uTop, Number(v.y <= 0));
       const col = !!(v.world.finite && v.y > 0);
       gl.uniform1i(p.u.uCol, Number(col));
@@ -259,6 +265,7 @@ export class Lighting {
     // Tinta da cena inteira: a emissão total da janela e os clarões em andamento, em tom quente.
     const tint = LUZ.TINTA_MAX * (1 - Math.exp(-emissionTotal / LUZ.TINTA)) + LUZ.TINTA_CLARAO * (this.burst || 0);
     gl.uniform3f(c.u.uTint, tint, tint * 0.55, tint * 0.28);
+    gl.uniform3f(c.u.uHora, ...hora.cena); gl.uniform1f(c.u.uCorpoHora, LUZ.HORA.CORPO_HORA);
     gl.uniform4f(c.u.uBloomW, ...LUZ.BLOOM);
     gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash);
     gl.uniform4f(c.u.uAura, ax, ay, aura && this.on ? LUZ.AURA_RAIO : 0, LUZ.AURA_MIOLO);

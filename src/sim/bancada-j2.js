@@ -286,7 +286,7 @@ function anoxico() {
 
 // Recortes da fase gerada: janelas de largura jw coladas lado a lado na cena, separadas por pedra.
 // Cada janela vem com material, água, cor, âncora, solutos e o EPS do manejo da fase.
-function colar(s, f, eps, x0, y0, sx, jw, jh) {
+export function colar(s, f, eps, x0, y0, sx, jw, jh) {
   for (let y = 0; y < jh; y++) for (let x = 0; x < jw; x++) {
     const fx = x0 + x, fy = y0 + y;
     if (fx < 0 || fy < 0 || fx >= f.width || fy >= f.height) continue;
@@ -296,8 +296,8 @@ function colar(s, f, eps, x0, y0, sx, jw, jh) {
     s.rgb[i * 3] = f.rgb[j * 3]; s.rgb[i * 3 + 1] = f.rgb[j * 3 + 1]; s.rgb[i * 3 + 2] = f.rgb[j * 3 + 2];
   }
 }
-function separar(s, x) { caixa(s, x, x + 1, 0, s.height - 1, M.PEDRA); }
-function deFase(s, f) {
+export function separar(s, x) { caixa(s, x, x + 1, 0, s.height - 1, M.PEDRA); }
+export function deFase(s, f) {
   const { seen, ...scene } = s;
   // A paleta da fase (as cores que a fase usa para o que nasce depois) mais as da moldura.
   scene.palette = { ...f.palette, ...Object.fromEntries(Object.entries(paletaDe(seen)).filter(([m]) => !f.palette[m])) };

@@ -23,6 +23,7 @@ import { painelFase } from './ui/fase.js';
 import { controleZoom } from './ui/zoom.js';
 import { experimento,EXPERIMENTOS } from './sim/bancada-j2.js';
 import { experimento as experimentoE1,EXPERIMENTOS as EXPERIMENTOS_E1 } from './sim/bancada-e1.js';
+import { experimento as experimentoC1,EXPERIMENTOS as EXPERIMENTOS_C1 } from './sim/bancada-c1.js';
 import { painelBancada } from './ui/bancada-j2.js';
 import { pintarAlca,carregarProtozoarios } from './render/alca.js';
 import { pintarAcaros,carregarAcaro } from './render/acaro.js';
@@ -86,16 +87,19 @@ async function start() {
   const bancadaJ2=query.get('cena')==='j2';
   // ?cena=e1&exp=<id>: a bancada do E1 (alça microbiana, Parte A; sim/bancada-e1.js), no mesmo formato.
   const bancadaE1=query.get('cena')==='e1';
-  const bancadaCena=bancadaJ2 || bancadaE1;
+  // ?cena=c1&exp=<id>: a bancada do C1 (clima, Parte A; sim/bancada-c1.js).
+  const bancadaC1=query.get('cena')==='c1';
+  const bancadaCena=bancadaJ2 || bancadaE1 || bancadaC1;
   const painted=testScene || faseScene || bancadaCena;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
   const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
+  // ?safra=V0…R9 (C1): a umidade inicial da fase pelo ponto da safra (CLIMA.SAFRA).
   let banc=null, exp=null;
   if(bancadaCena){
     // Os recortes da fase levam um ou dois segundos para gerar: o aviso aparece antes.
-    exp=(bancadaE1?experimentoE1:experimento)(query.get('exp'));
+    exp=(bancadaE1?experimentoE1:bancadaC1?experimentoC1:experimento)(query.get('exp'));
     const aviso=document.querySelector('#diagnostico');
     aviso.textContent='Montando a bancada…';
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -107,7 +111,7 @@ async function start() {
     faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
     if(!faseFundo){faseFundo=new Uint8ClampedArray(fase.width*fase.height*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
   }
-  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase)) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
+  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase,{safra:query.get('safra')})) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
   const sceneOptions=testScene ? {scene:{cor:painting.cor,fundo:painting.fundo}}
     : banc ? {scene:bancadaImagens(banc.scene)}
     : fase ? {scene:{cor:new Uint8Array(w.maxAw*w.maxAh*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
@@ -167,9 +171,12 @@ async function start() {
     view.follow=false;view.center={x:w.width>>1,y:0};
   }
   let panel;
+  // C1: o tempo de cada tique (média que anda), para os painéis mostrarem o custo. Só medida.
+  const custo={ms:0};
   const clock=new Clock(()=>{
-    if(!panel){sim.step();return;}
-    const start=performance.now();sim.step();panel.step(performance.now()-start);
+    const start=performance.now();sim.step();
+    const d=performance.now()-start;custo.ms+=(d-custo.ms)*0.05;
+    if(panel)panel.step(d);
   });
   const charge={value:1};
   // J2 (Parte A): pincéis de depuração para pôr cada coisa nova.
@@ -179,15 +186,17 @@ async function start() {
   // E1 (Parte A): solutos, bactérias e os pastadores.
   const e1={AMONIO:'Água com amônio',NITRATO:'Água com nitrato',EXSUDATO:'Água com exsudato',BACTERIAS:'Bactérias',AMEBA:'Ameba',CILIADO:'Ciliado',TESTACEA:'Testácea',RABDITIDEO:'Rabditídeo',ACARO:'Ácaro'};
   // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
-  const input=bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
+  const input=bancadaC1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',PALHA:'Palha'},extra:{NITRATO:'Água com nitrato',AMONIO:'Água com amônio'},extraRotulo:'E1',follow:false,inicial:'CAMERA'})
+    : bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
     : bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
     // Cena de teste e fase: os pincéis do J2 e os do E1 (regra de 07/12/2026: cada etapa também na fase).
     : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},grupos:{J2:j2,E1:e1},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim)
-    : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
+  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
+    : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}
+      : bancadaC1?{lista:EXPERIMENTOS_C1,cena:'c1',rotulo:'Bancada do C1',custo}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
   // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração). No
   // modo jogo, o kit de teste e os mesmos pincéis da depuração, num painel que abre e fecha.
   const jogo=fase || sim.colembolo ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas'),pinceis:input}) : null;

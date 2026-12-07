@@ -1,4 +1,5 @@
-import { P, COLEMBOLO as K } from '../sim/params.js';
+import { P, COLEMBOLO as K, CLIMA } from '../sim/params.js';
+import { NOME_CHUVA } from '../sim/clima.js';
 import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
 import { ESPECIE } from '../sim/recife.js';
 
@@ -120,6 +121,19 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     };
     linha('Colóforo', KIT_COLOFORO, COLOFORO);
     linha('Plastrão', KIT_PLASTRAO, PLASTRAO);
+    // C1: a chuva sem sair do jogo (a duração do tipo; a mesma ação CLIMA do painel da fase).
+    if (sim.clima) {
+      const d = document.createElement('div'); d.className = 'linha';
+      const r = document.createElement('span'); r.textContent = 'Chuva'; d.append(r);
+      const chuva = (tipo, texto) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = texto;
+        b.onclick = () => sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo, duracao: CLIMA.CHUVAS[tipo]?.duracao ?? 0 });
+        d.append(b);
+      };
+      for (let t = 1; t < CLIMA.CHUVAS.length; t++) chuva(t, NOME_CHUVA[t]);
+      chuva(0, 'parar');
+      kit.append(d);
+    }
   }
   let bPinceis = null, escolha = null, raio = null;
   function escolherPincel(id) {

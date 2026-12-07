@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, FASE as F, INSUMOS as I } from './params.js';
+import { M, P, CAP, SOL, FASE as F, INSUMOS as I, CLIMA } from './params.js';
 import { hash } from './rng.js';
 import { Octave } from './gen.js';
 import { Root } from './root.js';
@@ -927,9 +927,21 @@ export function epsDaFase(fase) {
   return eps;
 }
 
-export function faseOptions(fase) {
+// C1: op.safra (V0 a R9) muda a umidade inicial pelo ponto da safra (CLIMA.SAFRA).
+export function umidadeDaSafra(fase, safra) {
+  const f = CLIMA.SAFRA[safra];
+  if (!f || f === 256) return fase.wat;
+  const wat = fase.wat.slice();
+  for (let i = 0; i < wat.length; i++) {
+    const m = fase.mat[i];
+    if (!CAP[m] || m === M.RAIZ || wat[i] >= CAP[m]) continue;
+    wat[i] = Math.min((wat[i] * f) >> 8, m === M.ARGILA ? P.MUD_WATER - 1 : CAP[m]);
+  }
+  return wat;
+}
+export function faseOptions(fase, op = {}) {
   const eps = epsDaFase(fase);
-  const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
+  const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: umidadeDaSafra(fase, op.safra), rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
     sol: fase.sol, solk: fase.solk, eps };
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
   const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,

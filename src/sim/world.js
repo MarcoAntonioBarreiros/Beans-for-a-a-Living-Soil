@@ -78,7 +78,10 @@ export class World {
     this.visited = new Set();
     // engolida (G4): água dentro das minhocas (comida com o solo) e a que saiu da fase com elas.
     // decomposta (J2): a água da matéria orgânica que virou gás no bolsão anóxico.
-    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0, coloforo: 0, decomposta: 0 };
+    // C1: drenada (saiu pelo fundo), escoada (enxurrada) e bebida (pela raiz viva).
+    this.ledger = { gerada: 0, adicionada: 0, removida: 0, evaporada: 0, absorvida: 0, engolida: 0, coloforo: 0, decomposta: 0, drenada: 0, escoada: 0, bebida: 0 };
+    // C1: o clima (clima.js), quando a simulação o cria.
+    this.clima = null;
     this.lastGenerated = -1;
     this.dormantWater = 0;
     for (let y = 0; y < this.height; y += this.pageH) this.loadPage(y / this.pageH, y * this.width);
@@ -195,7 +198,7 @@ export class World {
     }
   }
   totalWater() {
-    let total = this.dormantWater + sum(this.wat) + (this.parts ? this.parts.water() : 0);
+    let total = this.dormantWater + sum(this.wat) + (this.parts ? this.parts.water() : 0) + (this.clima ? this.clima.emTransito() : 0);
     for (const page of this.cold.values()) total += page.agua;
     return total;
   }

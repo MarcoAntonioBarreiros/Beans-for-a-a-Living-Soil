@@ -308,7 +308,8 @@ export class Fluids {
     }
   }
   run(w) {
-    if (w.rain) this.rain(w);
+    // C1: com o clima, a chuva cai pelo clima.js (tipo, duração, só do céu).
+    if (w.rain && !w.clima) this.rain(w);
     const size = w.chunk;
     for (let s = 0; s < P.FLUID_SUBSTEPS; s++) {
       this.counter++;

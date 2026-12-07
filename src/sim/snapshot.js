@@ -356,6 +356,8 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     }
     // Gota de ácido em voo: fluorescente, lilás.
     else if(parts.solk[k]===1&&parts.sol[k]){c=ACID;glow=LUZ.GOTA_ACIDO;total+=glow;}
+    // C1: a gota fina (garoa) aparece mais fraca que a gota cheia.
+    else if(parts.kind[k]===0&&parts.mat[k]===M.AGUA&&parts.wat[k]<P.W_AGUA) fade=96+((parts.wat[k]*160/P.W_AGUA)|0);
     const vx=parts.vx[k], vy=parts.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
     // Rastro: o que voa rápido; a poeira e o fio de ácido pingando, mesmo devagar.
     const slow=parts.kind[k]===3||(parts.solk[k]===1&&parts.sol[k]);

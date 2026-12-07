@@ -626,11 +626,12 @@ export class Particles {
     if (carga === CARGA.FAISCA) this.glow[k] = 160;
     return k;
   }
-  // Gota de chuva: entra pelo topo como partícula, já caindo.
-  drop(w, x, y, h) {
-    const k = this.spawn(x * ONE + HALF, y * ONE + HALF, ((h >>> 4) % (2 * P.RAIN_DRIFT + 1)) - P.RAIN_DRIFT, P.RAIN_V);
+  // Gota de chuva: entra pelo topo como partícula, já caindo. C1: a água, a velocidade e a deriva
+  // da gota vêm do tipo de chuva (a garoa é fina e lenta).
+  drop(w, x, y, h, agua = P.W_AGUA, v = P.RAIN_V, deriva = P.RAIN_DRIFT) {
+    const k = this.spawn(x * ONE + HALF, y * ONE + HALF, ((h >>> 4) % (2 * deriva + 1)) - deriva, v);
     if (k < 0) return false;
-    this.mat[k] = M.AGUA; this.wat[k] = P.W_AGUA;
+    this.mat[k] = M.AGUA; this.wat[k] = agua;
     const water = w.palette?.[M.AGUA];
     if (water?.length) { const c = 3 * ((h >>> 16) % (water.length / 3)); this.cr[k] = water[c]; this.cg[k] = water[c + 1]; this.cb[k] = water[c + 2]; }
     return true;

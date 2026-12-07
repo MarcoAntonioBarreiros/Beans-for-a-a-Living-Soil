@@ -22,6 +22,8 @@ import { Alca } from './alca.js';
 import { Protozoarios } from './protozoarios.js';
 import { Acaros } from './acaro.js';
 import { Fezes } from './fezes.js';
+import { Clima } from './clima.js';
+import { CLIMA } from './params.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -67,6 +69,11 @@ export class Simulation {
     this.fezes = this.particles ? new Fezes() : null;
     const c = this.colembolo;
     this.acaros = world.g4 && this.particles ? new Acaros(world, { fase: true, longe: c ? { x: c.cx, y: c.cy } : null }) : null;
+    // C1: o clima (chuva com tipo e duração, a água que sai, dia e noite). Na fase: chove do céu, o
+    // dreno são as CLIMA.FUNDO linhas acima da pedra do fundo, e a parte de fora da região é varrida
+    // devagar (clima.js). Nas bancadas do C1, pela Simulation.bancada.
+    const fim = world.top + world.height - 1;
+    this.clima = world.g4 ? new Clima(world, { fase: true, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1] }) : null;
     this.ligarAlca();
     // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
     // nematoides (arremessados) e as minhocas (recuam).
@@ -82,8 +89,12 @@ export class Simulation {
     // FOCO (fase gerada): a região ativa vai para onde a câmera está; entra como ação, reproduzível.
     // REGIAO (fase gerada): a região ativa passa a ter x × y células (cresce com o zoom da câmera).
     // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
+    // C1: CLIMA (tipo, duração e colunas na ação) começa ou para uma chuva; HORA põe a hora do dia em
+    // x; com o clima, a CHUVA antiga (o controle de gotas) vira chuva sem fim do tipo mais perto.
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action,w)
+      : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
+      : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))
@@ -101,6 +112,8 @@ export class Simulation {
   }
   // E1: quem guarda N e a quem a alça avisa. Parte B: quem solta fezes e quem o ácaro caça.
   ligarAlca() {
+    // C1: a raiz viva bebe.
+    if (this.clima) this.clima.raizes = this.clima.semRaiz ? null : this.raizes;
     // B2: o pontinho de colônia que cai do colêmbolo começa colônia no recife.
     if (this.colembolo) this.colembolo.recife = this.recife;
     if (this.fezes) {
@@ -162,6 +175,8 @@ export class Simulation {
     if (b.protozoarios) this.protozoarios = new Protozoarios(w, { lista: b.protozoarios });
     if (b.acaros) this.acaros = new Acaros(w, { lista: b.acaros });
     if (b.drenos && this.alca) this.alca.drenos = b.drenos.map(d => ({ ...d, n: 0, agua: 0 }));
+    // C1: b.clima = opções do clima da bancada (ralos, hora, sup; semRaiz: a raiz não bebe).
+    if (b.clima) { this.clima = new Clima(w, b.clima); this.clima.semRaiz = !!b.clima.semRaiz; }
     if (b.depositadas && this.cargas) for (const d of b.depositadas) {
       const c = this.cargas.nova(w, d.especie, d.sol ?? 255, 'descarga');
       c.lado = d.lado;
@@ -175,11 +190,13 @@ export class Simulation {
     this.actions.apply(w, this.paint);
     w.place(w.fx, w.fy);
     this.physics.run(w);
+    this.clima?.chover(w);
     this.fluids?.run(w);
     this.particles?.run(w);
     this.reactions?.run(w);
     this.anoxia?.run(w);
     this.water.run(w);
+    this.clima?.run(w);
     this.root?.run(w);
     this.swarm.run(w,this.root);
     this.fungus.run(w);

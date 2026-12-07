@@ -2,13 +2,16 @@ import { mapa, marcas, redeNaJanela, CORES_REDE, LEGENDA_REDE } from '../render/
 import { painelG4 } from './g4.js';
 import { painelJ2 } from './j2.js';
 import { painelE1 } from './e1.js';
+import { painelC1 } from './c1.js';
+import { CLIMA } from '../sim/params.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
 // inteira (clique para levar a câmera), registro da validação, troca de semente e, com a simulação,
 // o estado do G4 (minhocas, raízes, nematoides, argila), do J2 e do E1 e a conectividade da fase no
 // tempo. O "ir" das caixas leva a câmera e o colêmbolo (ação COL tipo IR, que entra na simulação no
 // tique seguinte: ele aparece no lugar livre mais perto do alvo); o clique no mapa leva só a câmera.
-export function painelFase(fase, view, bar, sim = null) {
+// C1: a chuva, a hora e as contas da água (ui/c1.js); `custo` é a medida do tempo do tique (main.js).
+export function painelFase(fase, view, bar, sim = null, custo = null) {
   const host = view.canvas.parentElement;
   // Camada da rede: um canvas por cima do solo, uma célula por pixel, ampliado como o solo.
   const camada = document.createElement('canvas');
@@ -58,6 +61,7 @@ export function painelFase(fase, view, bar, sim = null) {
   const g4 = sim ? painelG4(fase, sim, aside, levar) : null;
   const j2 = sim ? painelJ2(fase, sim, aside, levar) : null;
   const e1 = sim ? painelE1(fase, sim, aside, levar) : null;
+  const c1 = sim ? painelC1(fase, sim, aside, levar, custo) : null;
   let irVisto = null;
   tela.addEventListener('pointerdown', e => { irPara(e); tela.setPointerCapture(e.pointerId); });
   tela.addEventListener('pointermove', e => { if (e.buttons) irPara(e); });
@@ -84,14 +88,23 @@ export function painelFase(fase, view, bar, sim = null) {
     const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = fase.manejo === v; manejo.append(o);
   }
   rotulo.append(manejo); bar.append(rotulo);
+  // Safra (C1): a umidade inicial pelo ponto da safra (recarrega com ?safra=).
+  const rotSafra = document.createElement('label'), safra = document.createElement('select');
+  rotSafra.textContent = 'Safra ';
+  for (const [v, t] of [['', 'do gerador'], ...Object.keys(CLIMA.SAFRA).map(k => [k, k])]) {
+    const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = (q.get('safra') ?? '') === v; safra.append(o);
+  }
+  safra.title = 'Umidade inicial da fase pelo ponto da safra (V0 = plantio, solo úmido; R9 = colheita, seco)';
+  rotSafra.append(safra); bar.append(rotSafra);
   const gerar = document.createElement('button');
   gerar.type = 'button'; gerar.textContent = 'Gerar';
   gerar.onclick = () => {
     const p = new URLSearchParams(location.search);
     p.set('semente', String(Number(input.value) | 0)); p.set('manejo', manejo.value);
+    if (safra.value) p.set('safra', safra.value); else p.delete('safra');
     location.search = p.toString();
   };
-  manejo.onchange = gerar.onclick;
+  manejo.onchange = safra.onchange = gerar.onclick;
   bar.append(gerar);
 
   // A cada quadro: a camada (se ligada) e o retângulo da câmera e da região ativa no mapa.
@@ -99,6 +112,7 @@ export function painelFase(fase, view, bar, sim = null) {
     g4?.(w);
     j2?.(w);
     e1?.(w);
+    c1?.(w);
     const r = sim?.colembolo?.irResultado;
     if (r && r !== irVisto) {
       irVisto = r;
