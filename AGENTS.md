@@ -9,12 +9,14 @@ Este arquivo vale para qualquer agente (Codex, Claude Code e outros). `CLAUDE.md
 
 ## Leitura obrigatória, nesta ordem
 
-1. `docs/cargas-j2.md` — o que fazer agora nesta branch (`cargas-j2`): as cargas do colêmbolo e os
-   elementos que faltam no mundo. A base de design é `docs/cargas-e-reacoes.md`; o colêmbolo jogável
-   é o do `docs/colembolo-j1.md` (J1 aprovado). O gerador de fase (`docs/gerador-fase.md` e os
+1. `docs/alca-microbiana-e1.md` — o que fazer agora nesta branch (`ecossistema-e1`): a alça
+   microbiana e a predação (primeira etapa do ecossistema). O mapa da etapa E (o que já existe e o
+   que falta, e a ordem nova) é `docs/ecossistema.md`. O J2 (`docs/cargas-j2.md`, cargas e elementos,
+   aprovado) é a base: as cargas do colêmbolo, os gases e o ciclo do P continuam valendo. O colêmbolo
+   jogável é o do `docs/colembolo-j1.md`. O gerador de fase (`docs/gerador-fase.md` e os
    `gerador-fase-*.md`, G1 a G4 aprovados) e a cena de teste (`docs/cena-teste.md` e os
-   `cena-teste-m*.md`) são a base do motor e continuam valendo onde o J2 não diz outra coisa. O
-   `docs/handoff-codex.md` é do E1a e fica como histórico.
+   `cena-teste-m*.md`) são a base do motor e continuam valendo onde o E1 não diz outra coisa. O
+   `docs/handoff-codex.md` é do E1a (protótipo antigo, outro "E1") e fica como histórico.
 2. `docs/arquitetura.md` — como o motor é estruturado.
 3. `docs/e1-prototipo.md` — escopo e regras de conteúdo da etapa.
 4. `docs/testes-e-benchmarks.md` — como o trabalho é verificado.

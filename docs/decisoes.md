@@ -1860,6 +1860,33 @@ o experimento precisa; o resto é o colêmbolo que faz.
 - Testes: `tests/cargas.test.js` (as mecânicas) e `tests/bancada-j2.test.js` (as cenas da Parte B,
   com o colêmbolo aspirando e disparando pelas mesmas ações do controle).
 
+## 2026-12-07 — Etapa E (ecossistema) e ordem nova; E1: alça microbiana (branch `ecossistema-e1`)
+
+Decisão do Marco nesta data: **criar a etapa E (ecossistema) e fazê-la antes do clima e da planta.**
+O mapa da etapa (o que já existe, o que vai em cada passo) está em `docs/ecossistema.md`; o handoff da
+primeira parte, em `docs/alca-microbiana-e1.md` (cópias dos documentos do Marco, de
+`deep-roots-arte\`). Este "E1" não tem relação com o E1a/E1c do protótipo antigo.
+
+**Ordem nova:** J2 → **E1** (alça microbiana e predação) → **E2** (aliados e patógenos da raiz) →
+**E3** (química e comportamentos restantes) → **C1** (clima) → **planta e safra**, juntas → **slice
+vertical**. Depois: M6 e desempenho. Até o C1, a chuva vem do botão de depuração.
+
+Regra da etapa E (do `ecossistema.md`): tudo o que prende na raiz liga-se à **lógica** da raiz
+(segmentos e estados), não ao desenho, porque a planta (P1) vai trocar o desenho depois.
+
+Branch `ecossistema-e1`, a partir da `cargas-j2` (J2 aprovado). Parte A primeiro, com parada para o
+Marco testar na bancada `?cena=e1&exp=<id>`; a Parte B (ácaro, colêmbolo que come, fezes) só depois
+da aprovação dele. Sem merge na `main`.
+
+Decisões do Marco para o E1:
+- **Escala dos protozoários: licença**, como o nematoide (que tem 7 de espessura em vez de 1): ameba
+  de 6 a 10 células, ciliado de 5 a 8, testácea de 6 a 8. A arte é a do lote 23
+  (`A2\oficiais\lote23-pequenos-e-galha\`), já registrada.
+- **Ameba: baseada na simulação de sol-gel dele** (artefato "Ameba Sol-Gel",
+  https://claude.ai/artifact/Vwr5WnPPDN1sfE46wEpjvB), numa versão simplificada: anel de membrana
+  com área constante, pseudópodes que crescem, seguram e recolhem, gel atrás das pontas que adere ao
+  substrato. Com isso, os sprites da ameba nua do lote 23 ficam só como referência de cor.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
