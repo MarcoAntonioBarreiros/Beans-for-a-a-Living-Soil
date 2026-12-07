@@ -76,7 +76,7 @@ export class Simulation {
     // REGIAO (fase gerada): a região ativa passa a ter x × y células (cresce com o zoom da câmera).
     // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
-      : tool==='COL' ? this.colembolo?.comando(action)
+      : tool==='COL' ? this.colembolo?.comando(action,w)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
       : tool==='CHUVA' ? (w.rain=Math.max(0,Math.min(P.RAIN_MAX,raio|0)))

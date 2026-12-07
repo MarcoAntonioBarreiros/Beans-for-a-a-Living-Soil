@@ -60,6 +60,7 @@ const ALCANCE = [];
 }
 // Passo embaixo do beiral (sobTeto): segue o teto, chega à ponta ou volta à parede.
 const SEGUE = 0, PONTA = 1, NA_PAREDE = 2;
+const VIZ4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 const sign = v => (v > 0) - (v < 0);
 const isqrt = n => Math.floor(Math.sqrt(n));
 // Velocidade (vx, vy) limitada à norma v.
@@ -213,21 +214,121 @@ export class Colembolo {
       if (p) break;
     }
     p ??= this.inicio(w);
+    this.reviver(w);
+    this.colocar(w, p[0], p[1]);
+  }
+  // Volta inteiro, com o colóforo vazio e o plastrão cheio de ar (renascer e o "ir" com ele morto).
+  reviver(w) {
     this.hid = this.integ = K.VIDA_MAX;
     this.coloforo.carga = VAZIO; this.coloforo.celulas = 0;
     if (this.coloforo.agua) { w.ledger.coloforo -= this.coloforo.agua; w.ledger.absorvida += this.coloforo.agua; this.coloforo.agua = 0; }
     this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES; this.plastrao.gas = 0;
     this.jato = null; this.esfrego = null; this.descarga = false; this.morto = 0; this.causa = '';
     this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
+  }
+
+  // ---------- Depuração: "ir" do painel do mapa e kit de teste ----------
+  // Cabe ali e fica de pé: o casco livre, chão firme logo embaixo (grão em queda não conta) e nenhuma
+  // célula d'água na metade de cima do casco (água rasa nos pés pode; água funda, não).
+  dePe(w, x, y) {
+    if (this.bloq(w, x, y) || this.ocupa(w, x, y) || !this.ocupa(w, x, y + 1)) return false;
+    for (let k = 0; k < DISCO.length; k += 2) if (DISCO[k + 1] < 0 && this.aguaEm(w, x + DISCO[k], y + DISCO[k + 1])) return false;
+    return true;
+  }
+  // A posição a até `raio` de (tx, ty) (em cada eixo) mais perto dele em linha reta que passa em
+  // `pode(x, y)`; na mesma distância, a de baixo e depois a da esquerda. Anel por anel; null se não há.
+  maisPerto(tx, ty, raio, pode) {
+    let best = null, bd = Infinity;
+    for (let d = 0; d <= raio && d * d <= bd; d++) {
+      for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx += Math.abs(dy) === d ? 1 : 2 * d || 1) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > bd || (d2 === bd && (dy < best[1] - ty || (dy === best[1] - ty && dx >= best[0] - tx)))) continue;
+        if (pode(tx + dx, ty + dy)) { best = [tx + dx, ty + dy]; bd = d2; }
+      }
+    }
+    return best;
+  }
+  // Lugar para o "ir" até (tx, ty): o mais perto do alvo pelos poros. Parte da posição livre (o casco
+  // cabe) mais perto do alvo e procura em largura, pelas posições livres, até K.IR_R do alvo em cada
+  // eixo, a primeira em que ele fica de pé. Se o poro do alvo não tem onde pisar (ou é pequeno demais
+  // para ele, como o das pontas de raiz no solo compacto), a posição de pé mais perto em linha reta,
+  // até K.IR_LONGE. null se não há nenhuma.
+  lugar(w, tx, ty) {
+    const A = K.IR_R, L = 2 * A + 1;
+    tx = Math.max(0, Math.min(w.width - 1, tx | 0)); ty = Math.max(w.top, Math.min(w.top + w.height - 1, ty | 0));
+    const s = this.maisPerto(tx, ty, A, (x, y) => !this.bloq(w, x, y) && !this.ocupa(w, x, y));
+    const visto = new Uint8Array(L * L), fila = new Int32Array(L * L);
+    let a = 0, b = 0;
+    if (s) { const j = (s[1] - ty + A) * L + s[0] - tx + A; visto[j] = 1; fila[b++] = j; }
+    while (a < b) {
+      const j = fila[a++], qx = j % L, qy = (j - qx) / L, x = tx + qx - A, y = ty + qy - A;
+      if (this.dePe(w, x, y)) return [x, y];
+      for (const [dx, dy] of VIZ4) {
+        const nx = qx + dx, ny = qy + dy;
+        if (nx < 0 || ny < 0 || nx >= L || ny >= L) continue;
+        const n = ny * L + nx;
+        if (visto[n]) continue;
+        visto[n] = 1;
+        if (!this.ocupa(w, tx + nx - A, ty + ny - A)) fila[b++] = n;
+      }
+    }
+    return this.maisPerto(tx, ty, K.IR_LONGE, (x, y) => this.dePe(w, x, y));
+  }
+  // "ir" (ação COL tipo IR): leva o colêmbolo ao lugar livre mais perto de (x, y), parado no chão e
+  // virado para o alvo; morto, ele volta inteiro lá. Sem lugar, fica onde está. irResultado: para o painel.
+  irPara(w, tx, ty) {
+    const p = this.lugar(w, tx, ty);
+    this.irResultado = { tique: w.tick, x: tx, y: ty, ok: !!p, px: p?.[0] ?? this.cx, py: p?.[1] ?? this.cy };
+    if (!p) return false;
+    if (this.modo === MORTO) this.reviver(w);
+    this.jato = null; this.esfrego = null; this.descarga = false; this.contorno = null;
+    this.fila.length = 0; this.explosoes.length = 0; this.deriva = 0;
     this.colocar(w, p[0], p[1]);
+    if (tx !== p[0]) this.face = tx > p[0] ? 1 : -1;
+    this.orientar();
+    return true;
+  }
+  // Kit de teste (ação COL tipo KIT): enche o órgão na hora. Colóforo: água (carga C_AGUA) ou uma
+  // colônia que ele carrega (C_VIDA e a espécie); plastrão: ar (C_AR) ou um gás (C_METANO, C_FOSFINA,
+  // C_CO2). O que o órgão tinha de outro tipo some. Água e gás que entram do nada (e os que somem)
+  // vão para os livros, como nos pincéis: água em adicionada (removida, o que some); gás em criado
+  // (descontado o que some). As células de colônia não têm livro. Morto, nada.
+  kit(w, orgao, carga, especie) {
+    if (this.modo === MORTO) return false;
+    if (orgao === COLOFORO) {
+      const c = this.coloforo;
+      if (carga === C_VIDA ? !especie || especieCarga(especie) !== especie : carga !== C_AGUA) return false;
+      this.jato = null; this.esfrego = null;
+      if (carga === C_AGUA) {
+        const a = K.DOSE * K.DOSES * P.W_AGUA - c.agua;
+        c.celulas = 0; c.agua += a; c.carga = C_AGUA;
+        w.ledger.coloforo += a; w.ledger.adicionada += a;
+        return true;
+      }
+      if (c.agua) { w.ledger.coloforo -= c.agua; w.ledger.removida += c.agua; c.agua = 0; }
+      if (c.carga !== C_VIDA || c.especie !== especie) { c.especie = especie; c.sol = K.KIT_SOL; }
+      c.carga = C_VIDA; c.celulas = K.DOSE_CEL * K.DOSES;
+      return true;
+    }
+    if (orgao !== PLASTRAO || (carga !== C_AR && carga !== C_METANO && carga !== C_FOSFINA && carga !== C_CO2)) return false;
+    const p = this.plastrao, g = w.gasLedger;
+    if (p.carga !== carga && p.gas) { g.plastrao = (g.plastrao || 0) - p.gas; g.criado -= p.gas; p.gas = 0; }
+    p.carga = carga;
+    if (carga === C_AR) { p.ar = K.AR_DOSE * K.AR_DOSES; p.gas = 0; return true; }
+    const n = K.GAS_DOSE * K.GAS_DOSES - p.gas;
+    p.ar = 0; p.gas += n; g.plastrao = (g.plastrao || 0) + n; g.criado += n;
+    return true;
   }
 
   // ---------- Entradas (ações 'COL') ----------
   // ENTRADA: o que está apertado (mx, my: -1, 0 ou 1; aspira; esfrega). SALTO: vx, vy (1/256 por
   // tique) e descarga. DISPARO: orgao (1 colóforo, 2 plastrão), vx, vy. ESVAZIA: orgao. MINA: deixa
-  // uma dose da carga biológica parada aos pés.
-  comando(a) {
+  // uma dose da carga biológica parada aos pés. Depuração, na hora (mesmo fora da região ativa ou
+  // morto): IR, x e y do alvo; KIT, orgao, carga e especie.
+  comando(a, w) {
     if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira, esfrega: !!a.esfrega };
+    else if (a.tipo === 'IR') { if (w) this.irPara(w, a.x | 0, a.y | 0); }
+    else if (a.tipo === 'KIT') { if (w) this.kit(w, a.orgao | 0, a.carga | 0, a.especie | 0); }
     else this.fila.push({ ...a });
   }
   executar(w, a) {

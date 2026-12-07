@@ -1,10 +1,13 @@
 import { mapa, marcas, redeNaJanela, CORES_REDE, LEGENDA_REDE } from '../render/mapa.js';
 import { painelG4 } from './g4.js';
 import { painelJ2 } from './j2.js';
+import { painelE1 } from './e1.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
 // inteira (clique para levar a câmera), registro da validação, troca de semente e, com a simulação,
-// o estado do G4 (minhocas, raízes, nematoides, argila) e a conectividade da fase no tempo.
+// o estado do G4 (minhocas, raízes, nematoides, argila), do J2 e do E1 e a conectividade da fase no
+// tempo. O "ir" das caixas leva a câmera e o colêmbolo (ação COL tipo IR, que entra na simulação no
+// tique seguinte: ele aparece no lugar livre mais perto do alvo); o clique no mapa leva só a câmera.
 export function painelFase(fase, view, bar, sim = null) {
   const host = view.canvas.parentElement;
   // Camada da rede: um canvas por cima do solo, uma célula por pixel, ampliado como o solo.
@@ -35,7 +38,10 @@ export function painelFase(fase, view, bar, sim = null) {
   const pre = document.createElement('pre');
   pre.textContent = fase.registro.join('\n');
   registro.append(pre);
-  aside.append(titulo, tela, legenda, registro);
+  // Onde o último "ir" deixou o colêmbolo (ou que não havia lugar livre perto do alvo).
+  const nota = document.createElement('p');
+  nota.className = 'nota-ir';
+  aside.append(titulo, tela, legenda, registro, nota);
   document.body.append(aside);
   const ir = (x, y) => {
     view.follow = false; view.center = null;
@@ -45,8 +51,14 @@ export function painelFase(fase, view, bar, sim = null) {
     const r = tela.getBoundingClientRect();
     ir((e.clientX - r.left) / r.width * fase.width, (e.clientY - r.top) / r.height * fase.height);
   };
-  const g4 = sim ? painelG4(fase, sim, aside, ir) : null;
-  const j2 = sim ? painelJ2(fase, sim, aside, ir) : null;
+  const levar = (x, y) => {
+    ir(x, y);
+    if (sim?.colembolo) sim.actions.enqueue({ tique: sim.world.tick + 1, ferramenta: 'COL', x: Math.round(x), y: Math.round(y), raio: 0, tipo: 'IR' });
+  };
+  const g4 = sim ? painelG4(fase, sim, aside, levar) : null;
+  const j2 = sim ? painelJ2(fase, sim, aside, levar) : null;
+  const e1 = sim ? painelE1(fase, sim, aside, levar) : null;
+  let irVisto = null;
   tela.addEventListener('pointerdown', e => { irPara(e); tela.setPointerCapture(e.pointerId); });
   tela.addEventListener('pointermove', e => { if (e.buttons) irPara(e); });
 
@@ -86,6 +98,13 @@ export function painelFase(fase, view, bar, sim = null) {
   return function desenhar(w) {
     g4?.(w);
     j2?.(w);
+    e1?.(w);
+    const r = sim?.colembolo?.irResultado;
+    if (r && r !== irVisto) {
+      irVisto = r;
+      nota.textContent = r.ok ? `Colêmbolo levado para (${r.px}, ${r.py}), a ${Math.round(Math.hypot(r.px - r.x, r.py - r.y))} células do alvo. "Voltar ao jogo" para agir.`
+        : `Não há lugar livre para o colêmbolo perto de (${r.x}, ${r.y}): ele ficou onde estava.`;
+    }
     camada.hidden = !estado.rede;
     aside.hidden = !estado.mapa;
     if (estado.rede) {

@@ -2,6 +2,9 @@ const tools = {CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',ORGANICA:'Orgânica',INO
 
 // options.tools: os pincéis mostrados (padrão: todos); options.follow: false esconde "Seguir raiz";
 // options.inicial: o pincel escolhido ao abrir (padrão: Cavar).
+// Devolve {pause, select, raio, pinceis}: select(id) escolhe o pincel (como os botões), raio(r) muda
+// o raio (como o controle "Raio") e pinceis = {basicos, grupos} (o modo jogo do colêmbolo mostra os
+// mesmos pincéis num painel próprio; ui/colembolo.js).
 export function controls(view,sim,clock,params,options={}) {
   const bar=document.querySelector('#ferramentas'), canvas=view.canvas;
   let tool=options.inicial??'CAVAR', radius=params.BRUSH_RADIUS;
@@ -11,26 +14,38 @@ export function controls(view,sim,clock,params,options={}) {
     parent.append(b); return b;
   }
   const brushes=document.createElement('div'); brushes.className='grupo'; bar.append(brushes);
+  let list=null;
   const select=id=>{
     tool=id;
     for(const b of brushes.children) b.setAttribute('aria-pressed',String(b.dataset.tool===id));
+    if(list) list.value=[...list.options].some(o=>o.value===id)?id:'';
   };
-  for(const [id,label] of Object.entries(options.tools ?? tools)) {
+  const basicos=options.tools ?? tools;
+  for(const [id,label] of Object.entries(basicos)) {
     const b=button(label,()=>select(id),brushes);
     b.dataset.tool=id;
   }
   const camera=button('Câmera',()=>select('CAMERA'),brushes);
-  camera.dataset.tool='CAMERA'; select(tool);
-  // options.extra: mais pincéis numa lista (J2: insumos, solutos, gases e colônias do arsenal).
-  if(options.extra){
-    const label=document.createElement('label'), list=document.createElement('select');
-    label.textContent=(options.extraRotulo??'Mais')+' ';
+  camera.dataset.tool='CAMERA';
+  // options.extra: mais pincéis numa lista (J2: insumos, solutos, gases e colônias do arsenal), com o
+  // rótulo options.extraRotulo; options.grupos: {rótulo: {id: nome}}, a mesma lista em grupos (a fase
+  // tem os do J2 e os do E1).
+  const grupos=options.grupos ?? (options.extra ? {[options.extraRotulo??'Mais']:options.extra} : {});
+  const nomes=Object.keys(grupos);
+  if(nomes.length){
+    const label=document.createElement('label');
+    list=document.createElement('select');
+    label.textContent=nomes.join(' e ')+' ';
     const none=document.createElement('option');none.value='';none.textContent='—';list.append(none);
-    for(const [id,text] of Object.entries(options.extra)){const o=document.createElement('option');o.value=id;o.textContent=text;list.append(o);}
+    for(const g of nomes){
+      const pai=nomes.length>1?document.createElement('optgroup'):list;
+      if(pai!==list){pai.label=g;list.append(pai);}
+      for(const [id,text] of Object.entries(grupos[g])){const o=document.createElement('option');o.value=id;o.textContent=text;pai.append(o);}
+    }
     list.onchange=()=>{if(list.value) select(list.value);};
-    for(const b of brushes.children) b.addEventListener('click',()=>{list.value='';});
     label.append(list);bar.append(label);
   }
+  select(tool);
   if(options.follow!==false) button('Seguir raiz',()=>{view.follow=true;view.position();select('CAVAR');});
   const size=document.createElement('label');
   size.textContent='Raio ';
@@ -38,6 +53,7 @@ export function controls(view,sim,clock,params,options={}) {
   slider.type='range'; slider.min=1; slider.max=params.BRUSH_MAX; slider.value=radius;
   output.value=radius;
   slider.oninput=()=>{radius=Number(slider.value);output.value=radius;};
+  const raio=r=>{if(r!==undefined){radius=Math.max(1,Math.min(params.BRUSH_MAX,r|0));slider.value=radius;output.value=radius;}return radius;};
   size.append(slider,output); bar.append(size);
   const toggle=button('Pausar',()=>pause(!clock.paused));
   const single=button('Passo',()=>clock.single());
@@ -118,5 +134,5 @@ export function controls(view,sim,clock,params,options={}) {
     aimFrom=null;view.aim=null;
   };
   canvas.onlostpointercapture=canvas.onpointercancel=()=>{pointer=null;aimFrom=null;view.aim=null;};
-  return {pause};
+  return {pause,select,raio,pinceis:{basicos,grupos}};
 }

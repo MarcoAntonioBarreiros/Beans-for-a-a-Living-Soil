@@ -1,5 +1,6 @@
 import { P, COLEMBOLO as K } from '../sim/params.js';
-import { COLOFORO, PLASTRAO, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
+import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
+import { ESPECIE } from '../sim/recife.js';
 
 // J1 — controles do colêmbolo, câmera que o segue, painel dos órgãos e os tubos de hidratação e
 // integridade. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
@@ -17,9 +18,20 @@ import { COLOFORO, PLASTRAO, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, 
 // para saltar, ou para disparar o órgão escolhido nos botões.
 // O salto sempre sai do apoio: no chão, pelo menos SAIDA graus acima da horizontal; na parede, pelo
 // menos SAIDA graus para fora dela; embaixo do beiral, pelo menos SAIDA graus abaixo da horizontal. Um toque curto no espaço já dá um pulinho visível (MINIMO).
+//
+// Depuração sem sair do jogo (07/12/2026): "Kit de teste" enche um órgão na hora com a carga escolhida
+// (ação COL tipo KIT) e "Pincéis" abre os mesmos pincéis da depuração (pinceis: o que controls()
+// devolve). Com um pincel escolhido, tocar ou clicar na tela pinta, como na depuração; o teclado
+// continua andando com o colêmbolo; "—" (ou fechar) devolve o joystick e o estilingue. O painel fica
+// na metade esquerda, embaixo dos tubos (e dos botões dos órgãos, se eles descem até ali): não cobre
+// os órgãos nem a metade direita, que é do estilingue.
 const CARGA_MS = 700, MINIMO = 0.45, MORTA = 14, PUXAO = 0.22, SAIDA = 25 * Math.PI / 180;
+const KIT_COLOFORO = [['Água', C_AGUA, 0], ['Rizóbio', C_VIDA, ESPECIE.RIZOBIO], ['Solubilizadora', C_VIDA, ESPECIE.SOLUBILIZADORA],
+  ['Pseudomonas', C_VIDA, ESPECIE.PSEUDOMONAS], ['Bacillus', C_VIDA, ESPECIE.BACILLUS], ['Desnitrificante', C_VIDA, ESPECIE.DESNITRIFICANTE],
+  ['Trichoderma', C_VIDA, ESPECIE.TRICHODERMA]];
+const KIT_PLASTRAO = [['Ar', C_AR], ['Metano', C_METANO], ['Fosfina', C_FOSFINA], ['CO₂', C_CO2]];
 
-export function jogoColembolo({ canvas, view, sim, bar }) {
+export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   const w = sim.world, col = sim.colembolo;
   if (!col) return null;
   const debug = { down: canvas.onpointerdown, move: canvas.onpointermove, up: canvas.onpointerup, lost: canvas.onlostpointercapture, cancel: canvas.onpointercancel };
@@ -61,16 +73,105 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
   bModo.onclick = () => modo(!jogo);
   bar.append(bModo);
   for (const b of bar.querySelectorAll(':scope > button')) if (/^(Pausar|Retomar|Passo)$/.test(b.textContent)) b.classList.add('sempre');
+
+  // ---------- Kit de teste e pincéis (só no modo jogo) ----------
+  const caixa = document.createElement('div'); caixa.className = 'jogo-painel'; caixa.hidden = true;
+  const kit = document.createElement('div'), pinc = document.createElement('div');
+  caixa.append(kit, pinc);
+  document.body.append(caixa);
+  let aberto = null, pincel = null, pintando = null;
+  const abrir = qual => {
+    aberto = aberto === qual ? null : qual;
+    caixa.hidden = !aberto; kit.hidden = aberto !== 'kit'; pinc.hidden = aberto !== 'pinceis';
+    bKit.setAttribute('aria-pressed', String(aberto === 'kit'));
+    bPinceis?.setAttribute('aria-pressed', String(aberto === 'pinceis'));
+    if (aberto !== 'pinceis') escolherPincel('');
+    encaixar();
+  };
+  const bKit = document.createElement('button'); bKit.type = 'button'; bKit.className = 'sempre so-jogo';
+  bKit.textContent = 'Kit de teste'; bKit.title = 'Enche o colóforo ou o plastrão na hora com a carga escolhida';
+  bKit.onclick = () => abrir('kit');
+  bar.append(bKit);
+  {
+    const titulo = document.createElement('p'); titulo.className = 'titulo';
+    titulo.textContent = 'Kit de teste: enche o órgão na hora (o que ele tinha de outro tipo sai)';
+    kit.append(titulo);
+    const linha = (nome, lista, orgao) => {
+      const d = document.createElement('div'); d.className = 'linha';
+      const r = document.createElement('span'); r.textContent = nome; d.append(r);
+      for (const [texto, carga, especie] of lista) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = texto;
+        b.onclick = () => enviar('KIT', { orgao, carga, especie: especie ?? 0 });
+        d.append(b);
+      }
+      kit.append(d);
+    };
+    linha('Colóforo', KIT_COLOFORO, COLOFORO);
+    linha('Plastrão', KIT_PLASTRAO, PLASTRAO);
+  }
+  let bPinceis = null, escolha = null, raio = null;
+  function escolherPincel(id) {
+    pincel = id || null;
+    if (escolha) escolha.value = id || '';
+    if (pincel) pinceis.select(pincel);
+    if (pintando !== null) { debug.cancel?.({ pointerId: pintando }); pintando = null; }
+  }
+  if (pinceis?.pinceis) {
+    bPinceis = document.createElement('button'); bPinceis.type = 'button'; bPinceis.className = 'sempre so-jogo';
+    bPinceis.textContent = 'Pincéis'; bPinceis.title = 'Os pincéis da depuração sem sair do colêmbolo';
+    bPinceis.onclick = () => abrir('pinceis');
+    bar.append(bPinceis);
+    const titulo = document.createElement('p'); titulo.className = 'titulo';
+    titulo.textContent = 'Pincéis: com um escolhido, tocar na tela pinta; "—" devolve o joystick e o estilingue';
+    const d = document.createElement('div'); d.className = 'linha';
+    const l1 = document.createElement('label'); l1.textContent = 'Pincel ';
+    escolha = document.createElement('select');
+    const opcao = (pai, id, texto) => { const o = document.createElement('option'); o.value = id; o.textContent = texto; pai.append(o); };
+    opcao(escolha, '', '—');
+    const grupos = { 'Básicos': Object.fromEntries(Object.entries(pinceis.pinceis.basicos).filter(([id]) => id !== 'LANCAR')), ...pinceis.pinceis.grupos };
+    for (const [g, lista] of Object.entries(grupos)) {
+      const og = document.createElement('optgroup'); og.label = g; escolha.append(og);
+      for (const [id, texto] of Object.entries(lista)) opcao(og, id, texto);
+    }
+    escolha.onchange = () => { escolherPincel(escolha.value); escolha.blur(); };
+    l1.append(escolha);
+    const l2 = document.createElement('label'); l2.textContent = 'Raio ';
+    raio = document.createElement('input'); raio.type = 'range'; raio.min = 1; raio.max = P.BRUSH_MAX; raio.value = pinceis.raio();
+    const out = document.createElement('output'); out.value = raio.value;
+    raio.oninput = () => { out.value = pinceis.raio(Number(raio.value)); };
+    raio.onchange = () => raio.blur();
+    l2.append(raio, out);
+    d.append(l1, l2);
+    pinc.append(titulo, d);
+  }
+  // Na metade esquerda, embaixo dos tubos (e dos botões dos órgãos e do painel da bancada, se descem
+  // até a coluna dele), acima da barra de baixo.
+  function encaixar() {
+    if (caixa.hidden) return;
+    const st = caixa.style, t = tubos.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    const esq = Math.round(t.left), larg = Math.max(150, Math.min(440, Math.floor(innerWidth / 2 - esq - 6)));
+    let topo = t.bottom + 6;
+    for (const el of [orgaos, document.querySelector('.bancada')]) {
+      const r = el?.getBoundingClientRect();
+      if (r?.width && r.left < esq + larg && r.right > esq) topo = Math.max(topo, r.bottom + 6);
+    }
+    st.left = `${esq}px`; st.top = `${Math.round(topo)}px`; st.maxWidth = `${larg}px`;
+    st.maxHeight = `${Math.max(60, Math.floor(b.top - 6 - topo))}px`;
+  }
+  addEventListener('resize', encaixar);
+
   function modo(j) {
     jogo = j;
     document.body.classList.toggle('jogo', jogo);
     bModo.textContent = jogo ? 'Depuração' : 'Voltar ao jogo';
     bModo.setAttribute('aria-pressed', String(!jogo));
     soltar();
+    if (aberto) abrir(aberto);
     if (jogo) {
       canvas.onpointerdown = baixo; canvas.onpointermove = move; canvas.onpointerup = cima;
       canvas.onlostpointercapture = canvas.onpointercancel = cancela;
-      view.follow = false; view.center = null; seguir.ativa = true;
+      // A câmera volta direto ao colêmbolo (o "ir" da depuração pode tê-lo levado para longe).
+      view.follow = false; view.center = null; seguir.ativa = true; seguir.x = seguir.y = null;
     } else {
       canvas.onpointerdown = debug.down; canvas.onpointermove = debug.move; canvas.onpointerup = debug.up;
       canvas.onlostpointercapture = debug.lost; canvas.onpointercancel = debug.cancel;
@@ -108,6 +209,8 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
   const capturar = e => { try { canvas.setPointerCapture(e.pointerId); } catch { /* sem captura */ } };
   function baixo(e) {
     mouse = { clientX: e.clientX, clientY: e.clientY };
+    // Pincel escolhido no painel: o toque (ou o clique) pinta, pelo mesmo caminho da depuração.
+    if (pincel) { if (pintando === null) { pintando = e.pointerId; debug.down?.(e); } return; }
     const r = canvas.getBoundingClientRect();
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       if (e.clientX - r.left < r.width / 2) {
@@ -128,6 +231,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
   }
   function move(e) {
     mouse = { clientX: e.clientX, clientY: e.clientY };
+    if (pintando === e.pointerId) { debug.move?.(e); return; }
     if (toque.joy?.id === e.pointerId) {
       const dx = e.clientX - toque.joy.x, dy = e.clientY - toque.joy.y, d = Math.hypot(dx, dy), m = 48;
       toque.joy.dx = dx; toque.joy.dy = dy;
@@ -137,6 +241,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     if (toque.estilingue?.id === e.pointerId && mira) mira.puxao = [toque.estilingue.x - e.clientX, toque.estilingue.y - e.clientY];
   }
   function cima(e) {
+    if (pintando === e.pointerId) { pintando = null; debug.up?.(e); return; }
     if (toque.joy?.id === e.pointerId) { toque.joy = null; joy.hidden = true; return; }
     if (toque.estilingue?.id === e.pointerId) {
       const [px, py] = mira?.puxao ?? [0, 0];
@@ -148,6 +253,7 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     if (mira?.ponteiro === e.pointerId) disparar();
   }
   function cancela(e) {
+    if (pintando === e.pointerId) { pintando = null; debug.cancel?.(e); }
     if (toque.joy?.id === e.pointerId) { toque.joy = null; joy.hidden = true; }
     if (toque.estilingue?.id === e.pointerId) { toque.estilingue = null; mira = null; view.aim = null; }
     if (mira?.ponteiro === e.pointerId && mira.mouse) { mira = null; view.aim = null; }
@@ -274,11 +380,13 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
 
   modo(new URLSearchParams(location.search).get('depurar') !== '1');
   // A cada quadro (main.js): entradas, mira, câmera e painel.
+  let quadro = 0;
   return () => {
     entradas();
     if (mira) previa();
     camera();
     painel();
+    if (aberto && ++quadro % 15 === 0) encaixar();
   };
 }
 

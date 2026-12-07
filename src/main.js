@@ -178,14 +178,16 @@ async function start() {
   // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
   const input=bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
     : bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
-    : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},extra:j2,extraRotulo:'J2',follow:false,charge:()=>charge.value})
+    // Cena de teste e fase: os pincéis do J2 e os do E1 (regra de 07/12/2026: cada etapa também na fase).
+    : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},grupos:{J2:j2,E1:e1},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim)
     : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
-  // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração).
-  const jogo=fase || sim.colembolo ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas')}) : null;
+  // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração). No
+  // modo jogo, o kit de teste e os mesmos pincéis da depuração, num painel que abre e fecha.
+  const jogo=fase || sim.colembolo ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas'),pinceis:input}) : null;
   // A região ativa segue a câmera e tem o tamanho de que a janela precisa (ações REGIAO e FOCO, que
   // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
   let focoPendente=-1;

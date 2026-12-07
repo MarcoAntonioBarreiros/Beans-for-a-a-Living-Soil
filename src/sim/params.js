@@ -858,6 +858,12 @@ export const COLEMBOLO = Object.freeze({
   // tique (do bolsão encostado, ou do ar com pelo menos GAS_AR_MIN de densidade). Tiro da bolha:
   // GAS_V; a fosfina estoura na boca em FOSFINA_FAISCAS faíscas por célula de gás.
   GAS_DOSE: 6, GAS_DOSES: 3, ASPIRA_GAS: 2, GAS_AR_MIN: 2048, GAS_V: 2304, FOSFINA_FAISCAS: 3,
+  // Depuração (07/12/2026). "ir" do painel do mapa: o colêmbolo vai para o lugar livre mais perto do
+  // alvo pelos poros, procurado a até IR_R células dele (em cada eixo); se o poro do alvo não tem onde
+  // ele caiba, o lugar mais perto em linha reta, a até IR_LONGE (na semente 3, uma ponta de raiz no
+  // solo compacto chega a ter o poro mais perto a 190 células). Kit de teste: a colônia posta no
+  // colóforo tem a cor KIT_SOL (a mesma 255 das colônias dos pincéis).
+  IR_R: 48, IR_LONGE: 240, KIT_SOL: 255,
 });
 // Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás e as
 // colônias do recife, que são vegetação e munição: ele passa por elas); 1 = áspera (anda e escala:

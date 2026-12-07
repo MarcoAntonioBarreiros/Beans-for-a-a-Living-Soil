@@ -1981,6 +1981,52 @@ colêmbolo junto com a câmera, até o poro livre mais perto do alvo; um botão 
 botão que abre e fecha sem sair do colêmbolo (no celular, sem cobrir os botões dos órgãos nem o
 estilingue). Ele autorizou o merge da `ecossistema-e1` (com o J2) na `main`, para ver no site.
 
+### Depuração na fase: "ir" com o colêmbolo, kit de teste e pincéis no modo jogo (feito em 07/12/2026)
+
+- **"ir" leva o colêmbolo.** Cada "ir" dos painéis G4, J2 e E1 move a câmera (como antes) e põe na
+  fila uma ação `COL` do tipo `IR` com o alvo; a simulação aplica no tique seguinte, sempre igual (a
+  mesma fila, o mesmo lugar). O lugar (confirmar): parte da posição livre mais perto do alvo e procura
+  em largura, pelos poros, até `COLEMBOLO.IR_R` (48) células do alvo em cada eixo, a primeira posição
+  em que ele **fica de pé**: casco livre, chão firme logo embaixo e nenhuma água na metade de cima do
+  casco (água rasa nos pés pode, água funda não). Se o poro do alvo não tem onde ele caiba, a posição
+  de pé mais perto em linha reta, até `IR_LONGE` (240). Sem lugar, ele fica onde está e o painel diz.
+  Chega parado, virado para o alvo, sem jato nem descarga pendente; morto, volta inteiro (colóforo
+  vazio, plastrão com ar). O toque no minimapa continua movendo só a câmera (confirmar). Ele fica no
+  modo depuração; o painel mostra "Colêmbolo levado para (x, y), a N células do alvo"; ao voltar ao
+  jogo, a câmera vai direto para ele.
+- Achado na semente 3: das 151 pontas de raiz viva, 35 estão no solo compacto, sem poro onde o
+  colêmbolo caiba por perto; nelas ele chega a pousar a até ~190 células da ponta (por isso o
+  `IR_LONGE`). As pontas que estão soltando exsudato vêm primeiro na lista do "ir".
+- **Entradas do E1 no painel do mapa** (`src/ui/e1.js`): protozoários ativos (e desencistando),
+  protozoários em cisto (e encistando), rabditídeos (comendo, depois nadando, depois enrolados), pontas
+  de raiz viva (as que soltam exsudato primeiro) e os lugares com mais amônio e com mais nitrato
+  (blocos de 32 × 32 células, os 8 maiores). Tocar de novo no mesmo "ir" vai ao seguinte. A Parte B do
+  E1 (ácaro, colêmbolo que come, fezes) não foi feita, então não há entrada para ela.
+- **Kit de teste** (botão no modo jogo, na fase e nas bancadas com colêmbolo): enche o órgão na hora,
+  pela fila (ação `COL` tipo `KIT`). Colóforo: água ou uma das colônias do arsenal (rizóbio,
+  solubilizadora, Pseudomonas, Bacillus, desnitrificante e Trichoderma, confirmar a Trichoderma); o
+  Fusarium não entra. Plastrão: ar, metano, fosfina ou CO₂. O que o órgão tinha de outro tipo some.
+  Livros (confirmar): a água que entra do nada vai para `adicionada` (e para o colóforo); a que some,
+  para `removida`; o gás que entra vai para `criado` (e para o plastrão), descontado o que some; as
+  células de colônia não têm livro (como nos pincéis). A colônia do kit tem a cor `KIT_SOL` (255, a
+  mesma das colônias dos pincéis). Morto, o kit não faz nada.
+- **Pincéis no modo jogo** (botão "Pincéis"): uma lista com os básicos (menos o Lançador) e os do J2 e
+  do E1, mais o raio. Com um pincel escolhido, tocar ou arrastar em qualquer parte da tela pinta (as
+  teclas ainda movem o colêmbolo); "—" ou fechar o painel devolve o joystick e o estilingue
+  (confirmar). Kit e Pincéis abrem num painel à esquerda, abaixo dos tubos (e abaixo da bancada e dos
+  botões dos órgãos, se eles estiverem na mesma coluna), com no máximo metade da largura da tela: no
+  celular deitado não cobre os botões dos órgãos nem a metade direita (o estilingue), na mesma ideia
+  do commit `662aabe`.
+- A barra do modo depuração da fase passa a ter os pincéis do E1 junto com os do J2 (uma lista só,
+  separada por grupo).
+- Testes: `tests/depuracao-fase.test.js` (o kit com cada carga, pela fila, com os livros da água e do
+  gás fechando; na fase da semente 3, o "ir" até cisto, rabditídeo, pontas de raiz, bolsão e colônia,
+  sempre de pé, dentro da região ativa e nunca no sólido; morto e "ir"; kit e pincéis do J2 e do E1
+  pela fila; balanço da água e livro do N fechando; determinismo).
+- Para ver protozoário ativo na fase: fora da chuva quase todos estão em cisto. Chuva, ou o pincel de
+  água segurado em cima do cisto por cerca de 1 segundo (45 tiques com água a até 2 células), e ele
+  desencista e sai andando.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
