@@ -2,8 +2,10 @@ import { P, COLEMBOLO as K } from '../sim/params.js';
 import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
 import { ESPECIE } from '../sim/recife.js';
 
-// J1 — controles do colêmbolo, câmera que o segue, painel dos órgãos e os tubos de hidratação e
-// integridade. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
+// J1 — controles do colêmbolo, câmera que o segue e painel dos órgãos. E1, B2 (07/12/2026): os tubos
+// de hidratação e integridade saíram da tela; as três medidas (energia, hidratação, integridade)
+// aparecem no próprio colêmbolo (render/colembolo.js). A arte dos tubos e o desenho deles
+// (carregarTubos, desenharTubos) ficam no repositório. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
 // próximo tique (reproduzível); a mira e a câmera não mudam nada na simulação.
 //
 // Modo jogo (padrão) e modo depuração (botão "Depuração" ou tecla Tab): no jogo, a tela é do
@@ -23,7 +25,7 @@ import { ESPECIE } from '../sim/recife.js';
 // (ação COL tipo KIT) e "Pincéis" abre os mesmos pincéis da depuração (pinceis: o que controls()
 // devolve). Com um pincel escolhido, tocar ou clicar na tela pinta, como na depuração; o teclado
 // continua andando com o colêmbolo; "—" (ou fechar) devolve o joystick e o estilingue. O painel fica
-// na metade esquerda, embaixo dos tubos (e dos botões dos órgãos, se eles descem até ali): não cobre
+// na metade esquerda, no alto (embaixo dos botões dos órgãos, se eles descem até ali): não cobre
 // os órgãos nem a metade direita, que é do estilingue.
 const CARGA_MS = 700, MINIMO = 0.45, MORTA = 14, PUXAO = 0.22, SAIDA = 25 * Math.PI / 180;
 const KIT_COLOFORO = [['Água', C_AGUA, 0], ['Rizóbio', C_VIDA, ESPECIE.RIZOBIO], ['Solubilizadora', C_VIDA, ESPECIE.SOLUBILIZADORA],
@@ -40,9 +42,6 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
 
   // ---------- Interface ----------
   const hud = document.createElement('div'); hud.className = 'col-hud';
-  const tubos = document.createElement('canvas'); tubos.className = 'col-tubos'; tubos.width = 26; tubos.height = 32;
-  tubos.title = 'Hidratação e integridade';
-  hud.append(tubos);
   const orgaos = document.createElement('div'); orgaos.className = 'col-orgaos';
   const botao = (texto, titulo, fn) => {
     const b = document.createElement('button'); b.type = 'button'; b.innerHTML = texto; b.title = titulo;
@@ -55,7 +54,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   let escolhido = 0, aspirarToque = false, esfregarToque = false, descarga = false;
   const bColoforo = botao('', 'Colóforo: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(COLOFORO); });
   const bPlastrao = botao('', 'Plastrão: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(PLASTRAO); });
-  const bAspirar = botao('Aspirar', 'Aspirar (E): o colóforo puxa a colônia ou a água que encosta; o plastrão, o gás do bolsão', (e, b, d) => { aspirarToque = d; });
+  const bAspirar = botao('Aspirar', 'Aspirar (E): o colóforo puxa a colônia do arsenal ou a água que encosta; o plastrão, o gás do bolsão; encostado em outra colônia (ou na do arsenal, com o colóforo cheio), a boca come', (e, b, d) => { aspirarToque = d; });
   const bEsfregar = botao('Esfregar', 'Esfregar (R, segurado): a carga do colóforo sai célula a célula na superfície encostada (a raiz primeiro)', (e, b, d) => { esfregarToque = d; });
   const bMina = botao('Mina', 'Gota-mina (G): uma dose da carga fica parada aos pés e age depois de um tempo', (e, b, d) => { if (d) enviar('MINA', {}); });
   const bEsvaziar = botao('Esvaziar', 'Esvaziar o colóforo (Q); Shift+Q esvazia o plastrão', (e, b, d) => { if (d) enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO }); });
@@ -144,13 +143,13 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     d.append(l1, l2);
     pinc.append(titulo, d);
   }
-  // Na metade esquerda, embaixo dos tubos (e dos botões dos órgãos e do painel da bancada, se descem
-  // até a coluna dele), acima da barra de baixo.
+  // Na metade esquerda, no alto (embaixo dos botões dos órgãos e do painel da bancada, se descem até a
+  // coluna dele), acima da barra de baixo.
   function encaixar() {
     if (caixa.hidden) return;
-    const st = caixa.style, t = tubos.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    const st = caixa.style, t = hud.getBoundingClientRect(), b = bar.getBoundingClientRect();
     const esq = Math.round(t.left), larg = Math.max(150, Math.min(440, Math.floor(innerWidth / 2 - esq - 6)));
-    let topo = t.bottom + 6;
+    let topo = t.top;
     for (const el of [orgaos, document.querySelector('.bancada')]) {
       const r = el?.getBoundingClientRect();
       if (r?.width && r.left < esq + larg && r.right > esq) topo = Math.max(topo, r.bottom + 6);
@@ -356,13 +355,11 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   }
 
   // ---------- Painel ----------
-  let tub = null;
-  carregarTubos().then(t => { tub = t; }).catch(e => console.warn(e));
   const pips = (n, max, cheio) => Array.from({ length: max }, (_, i) => `<i class="${i < n ? cheio : ''}"></i>`).join('');
   let painelAntes = '';
   function painel() {
     const c = col.coloforo, p = col.plastrao, dc = col.doses(COLOFORO), dp = col.doses(PLASTRAO);
-    const chave = [!!tub, dc, dp, c.carga, c.especie, p.carga, escolhido, descarga, aspirarToque, esfregarToque, col.hid >> 6, col.integ >> 6, col.modo === MORTO].join();
+    const chave = [dc, dp, c.carga, c.especie, p.carga, escolhido, descarga, aspirarToque, esfregarToque, col.come, col.modo === MORTO].join();
     if (chave === painelAntes) return;
     painelAntes = chave;
     const gas = { [C_METANO]: 'metano', [C_FOSFINA]: 'fosfina', [C_CO2]: 'co2' }[p.carga] ?? 'ar';
@@ -372,10 +369,10 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     bColoforo.setAttribute('aria-pressed', String(escolhido === COLOFORO));
     bPlastrao.setAttribute('aria-pressed', String(escolhido === PLASTRAO));
     bAspirar.setAttribute('aria-pressed', String(aspirarToque));
+    // B2: o mesmo botão (E) vira "Comer" quando a boca encosta em colônia que ela come.
+    bAspirar.textContent = col.come ? 'Comer' : 'Aspirar';
     bEsfregar.setAttribute('aria-pressed', String(esfregarToque));
     bDescarga.setAttribute('aria-pressed', String(descarga));
-    tubos.title = `Hidratação ${Math.round(col.hid / 100)}%, integridade ${Math.round(col.integ / 100)}%`;
-    if (tub) desenharTubos(tubos, tub, col.hid / K.VIDA_MAX, col.integ / K.VIDA_MAX);
   }
 
   modo(new URLSearchParams(location.search).get('depurar') !== '1');
@@ -390,7 +387,8 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   };
 }
 
-// Tubos pequenos do lote 15b: hidratação (gota) e integridade (o tubo "energia", com a cruz).
+// Tubos pequenos do lote 15b: hidratação (gota) e integridade (o tubo "energia", com a cruz). Fora da
+// tela desde o B2 (07/12/2026); ficam aqui, sem uso, para voltar se for o caso.
 // Moldura, depois as linhas da máscara cheias de baixo para cima (topo claro, coluna da direita e
 // fundo escuros, resto médio), depois o brilho.
 async function carregarTubos() {

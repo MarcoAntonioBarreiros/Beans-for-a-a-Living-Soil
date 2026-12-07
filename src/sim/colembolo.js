@@ -2,7 +2,7 @@ import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES a
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
 import { release } from './materials.js';
-import { recolorir, corEspecie, NOME_ESPECIE } from './recife.js';
+import { recolorir, corEspecie, NOME_ESPECIE, ESPECIE as E } from './recife.js';
 import { especieCarga, substrato } from './cargas.js';
 import { FOGO } from './fogo.js';
 import { atras } from './fezes.js';
@@ -61,6 +61,22 @@ const ALCANCE = [];
   o.sort((a, b) => (a[0] * a[0] + a[1] * a[1]) - (b[0] * b[0] + b[1] * b[1]) || b[1] - a[1] || a[0] - b[0]);
   for (const [dx, dy] of o) ALCANCE.push(dx, dy);
 }
+// E1, B2: alcance da boca (o casco e até BOCA_R células em volta), na mesma ordem.
+const BOCA = [];
+for (let k = 0; k < ALCANCE.length; k += 2) {
+  const A = R + K.BOCA_R, dx = ALCANCE[k], dy = ALCANCE[k + 1];
+  if (dx * dx + dy * dy <= A * A + A) BOCA.push(dx, dy);
+}
+// A peça de outra cor de uma colônia (pé, tronco, chapéu, ponta, eixo, parede) conta como a colônia dela.
+const DONA = new Uint8Array(64);
+for (let e = 0; e < 64; e++) DONA[e] = e;
+for (const [p, d] of [[E.ESPORODOQUIO, E.FUSARIUM], [E.SINEMIO_TRONCO, E.SINEMIO], [E.STEMONITIS_PE, E.STEMONITIS], [E.CLADONIA_PONTA, E.CLADONIA],
+  [E.ASPERGILLUS_PE, E.ASPERGILLUS], [E.PILOBOLUS_CHAPEU, E.PILOBOLUS], [E.ESPORANGIO_PE, E.ESPORANGIO], [E.CAPSULA, E.MUSGO],
+  [E.TRICHO_EIXO, E.TRICHODERMA], [E.LEVEDURA_PAREDE, E.LEVEDURA]]) DONA[p] = d;
+export const dona = e => DONA[e];
+// O que estava no intestino antes da primeira refeição (hifas e detrito) e quantas porções de cor ele guarda.
+export const COMIDA_INICIO = Object.freeze([118, 88, 62]);
+const BOLOS = 10;
 // Passo embaixo do beiral (sobTeto): segue o teto, chega à ponta ou volta à parede.
 const SEGUE = 0, PONTA = 1, NA_PAREDE = 2;
 const VIZ4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
@@ -95,6 +111,14 @@ export class Colembolo {
     // E1 (Parte B): vibração do tique (VIBRA_*), preso pelo ácaro (tiques), ferido (tiques, para o
     // desenho), intestino (1/1024 de pelota) e as fezes (fezes.js; ligadas pela simulação).
     this.vibra = 0; this.preso = 0; this.ferido = 0; this.intestino = 0; this.ultimaFezes = 0; this.fezes = null;
+    // B2: energia (o que está no intestino) e o bolo alimentar (do mais antigo ao mais novo:
+    // [r, g, b, quanto], somando a energia); tiques até a próxima mordida; se a boca come agora
+    // (o rótulo "Comer" do botão); células comidas; os pontinhos de colônia grudados no corpo
+    // ({e, sol, cor, id}); e o recife (para o pontinho que cai começar colônia; ligado pela simulação).
+    // op.energia: a energia do começo (bancada).
+    this.energia = op.energia ?? K.ENERGIA_INICIO; this.bolo = this.energia ? [[...COMIDA_INICIO, this.energia]] : [];
+    this.dente = 0; this.come = false; this.comidas = 0;
+    this.pontos = []; this.pontosSerial = 0; this.recife = null;
     const p = op.x !== undefined ? [op.x, op.y] : this.inicio(w);
     this.colocar(w, p[0], p[1]);
   }
@@ -231,6 +255,7 @@ export class Colembolo {
     this.plastrao.carga = C_AR; this.plastrao.ar = K.AR_DOSE * K.AR_DOSES; this.plastrao.gas = 0;
     this.jato = null; this.esfrego = null; this.descarga = false; this.morto = 0; this.causa = '';
     this.preso = 0; this.ferido = 0;
+    this.energia = K.ENERGIA_INICIO; this.bolo = [[...COMIDA_INICIO, K.ENERGIA_INICIO]]; this.dente = 0; this.come = false;
     this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
   }
 
@@ -349,7 +374,7 @@ export class Colembolo {
   // E1 (Parte B): o ácaro morde (o bote e cada mordida enquanto ele está preso).
   mordida(w, dano) {
     if (this.modo === MORTO) return;
-    this.integ -= dano; this.causa = 'ácaro'; this.ferido = 12;
+    this.integ -= dano; this.causa = 'ácaro'; this.ferido = K.PISCA;
   }
 
   // ---------- Tique ----------
@@ -364,6 +389,7 @@ export class Colembolo {
       if (--this.morto <= 0) this.renascer(w);
       return;
     }
+    const integ0 = this.integ, odo0 = this.odo;
     for (const a of this.fila) this.executar(w, a);
     this.fila.length = 0;
     this.ambiente(w);
@@ -385,7 +411,11 @@ export class Colembolo {
       this.jatoPasso(w);
       this.orgaos(w);
       this.hidratar(w);
+      this.nutrir(w);
+      this.grudar(w, odo0);
       this.digerir(w);
+      // B2: o desenho pisca quando ele perde de uma vez DANO_PISCA ou mais.
+      if (integ0 - this.integ >= K.DANO_PISCA) this.ferido = K.PISCA;
       if (this.integ <= 0) this.morrer(w, this.causa || 'ferimentos');
     }
     this.explosoes.length = 0;
@@ -394,11 +424,19 @@ export class Colembolo {
   }
 
   // ---------- Chão ----------
+  // Fator de velocidade (/256): devagar na água, no que escorrega e molhado; B2: e com fome (sem
+  // energia) ou ferido (integridade abaixo de FERIDO_LENTO).
   lento(w) {
     const cx = this.cx, cy = this.cy;
-    if (this.modo === AGUA) return K.LENTO;
-    const c = this.modo === PAREDE ? this.classe(w, cx, cy, this.lado, 0) : this.modo === TETO ? this.classe(w, cx, cy, 0, -1) : this.classe(w, cx, cy, 0, 1);
-    return c === 3 || this.molhado(w, cx, cy) ? K.LENTO : 256;
+    let v = 256;
+    if (this.modo === AGUA) v = K.LENTO;
+    else {
+      const c = this.modo === PAREDE ? this.classe(w, cx, cy, this.lado, 0) : this.modo === TETO ? this.classe(w, cx, cy, 0, -1) : this.classe(w, cx, cy, 0, 1);
+      if (c === 3 || this.molhado(w, cx, cy)) v = K.LENTO;
+    }
+    if (!this.energia) v = (v * K.FOME_LENTO) >> 8;
+    if (this.integ < K.FERIDO_LENTO) v = (v * K.FERIDO_V) >> 8;
+    return v;
   }
   andar(w) {
     const cx = this.cx, cy = this.cy;
@@ -626,6 +664,7 @@ export class Colembolo {
     this.furcula = K.FURCULA; this.descarga = descarga; this.subiu = vy < 0;
     if (this.vibra < VIBRA_SALTO) this.vibra = VIBRA_SALTO;
     this.preso = 0;
+    this.gastar(K.SALTO_GASTO);
     // O salto é potente e meio caótico: o corpo gira, no sentido do salto e com um acaso.
     const h = hash(w.seed, w.tick, this.saltos++, 502), f = Math.max(Math.abs(vx), Math.abs(vy));
     this.giro = Math.trunc((this.face * K.GIRO[0] * f) / K.SALTO_V) + (h % (2 * K.GIRO[1] + 1)) - K.GIRO[1];
@@ -879,6 +918,123 @@ export class Colembolo {
     if (this.coloforo.celulas) this.soltarVida(w, this.coloforo.celulas, 0, 0, 220, 'descarga');
     this.coloforo.carga = VAZIO;
     this.soltarGas(w);
+    // B2: os pontinhos grudados caem ali (os que não acham lugar ficam no corpo).
+    while (this.pontos.length && this.porPonto(w, this.pontos[0], this.encostadas(w, null, ALCANCE)[0])) this.pontos.shift();
+  }
+
+  // ---------- Energia e comer (E1, B2) ----------
+  // Gasta 1 a cada GASTO tiques; sem energia, a fome tira integridade (e ele fica lento: lento()).
+  nutrir(w) {
+    if (w.tick % K.GASTO === 0) this.gastar(1);
+    if (!this.energia) { this.integ -= K.FOME_DANO; this.causa = 'fome'; }
+  }
+  // A energia sai do bolo mais antigo (o que está mais perto do fim do intestino).
+  gastar(q) {
+    q = Math.min(q, this.energia);
+    this.energia -= q;
+    while (q > 0 && this.bolo.length) {
+      const b = this.bolo[0], t = Math.min(q, b[3]);
+      b[3] -= t; q -= t;
+      if (!b[3]) this.bolo.shift();
+    }
+  }
+  // Entra no intestino q de energia com a cor `cor`: junta-se ao bolo mais novo, se é da mesma cor;
+  // senão, um bolo novo (com mais de BOLOS, os dois mais antigos se misturam).
+  engolir(cor, q) {
+    this.energia += q;
+    const b = this.bolo, u = b[b.length - 1];
+    if (u && u[0] === cor[0] && u[1] === cor[1] && u[2] === cor[2]) { u[3] += q; return; }
+    b.push([cor[0], cor[1], cor[2], q]);
+    if (b.length <= BOLOS) return;
+    // Mais de BOLOS: misturam-se os dois vizinhos que somam menos (as faixas grandes ficam).
+    let k = 0;
+    for (let j = 1; j + 1 < b.length; j++) if (b[j][3] + b[j + 1][3] < b[k][3] + b[k + 1][3]) k = j;
+    const p = b[k], s = b[k + 1], t = p[3] + s[3];
+    b.splice(k, 2, [((p[0] * p[3] + s[0] * s[3]) / t) | 0, ((p[1] * p[3] + s[1] * s[3]) / t) | 0, ((p[2] * p[3] + s[2] * s[3]) / t) | 0, t]);
+  }
+  atirou() { this.vibra = VIBRA_TIRO; this.gastar(K.TIRO_GASTO); }
+  // Quanto rende uma célula da espécie e: o Fusarium pouco; a munição, o meio.
+  rende(e) {
+    const d = DONA[e];
+    return d === E.FUSARIUM ? K.COME_FUSARIUM : especieCarga(d) ? K.COME_ARSENAL : K.COME;
+  }
+  // A célula que a boca morde agora: colônia a até BOCA_R células do casco, que caiba no intestino e
+  // que o colóforo não leve (a do arsenal, só com o colóforo cheio ou com outra carga); -1 se não há.
+  alvoBoca(w) {
+    const c = this.coloforo, cheio = c.carga === C_VIDA && c.celulas >= K.DOSE_CEL * K.DOSES, cx = this.cx, cy = this.cy;
+    if (this.energia + K.COME_FUSARIUM > K.VIDA_MAX) return -1;
+    for (let k = 0; k < BOCA.length; k += 2) {
+      const x = cx + BOCA[k], y = cy + BOCA[k + 1];
+      if (x < 0 || x >= w.width || y < w.top || y >= w.top + w.height) continue;
+      const i = w.index(x, y);
+      if (w.mat[i] !== M.VIDA || this.energia + this.rende(w.solk[i]) > K.VIDA_MAX) continue;
+      const a = especieCarga(w.solk[i]);
+      if (a && (c.carga === VAZIO || (c.carga === C_VIDA && c.especie === a && !cheio))) continue;
+      return i;
+    }
+    return -1;
+  }
+  // Segurando Aspirar, encostado em colônia que a boca come: uma mordida a cada MORDE tiques. A célula
+  // sai da grade (a colônia some aos poucos), a energia sobe com a cor dela e as fezes enchem.
+  comer(w) {
+    if (this.dente > 0) this.dente--;
+    const i = this.alvoBoca(w);
+    this.come = i >= 0;
+    if (i < 0 || !this.entrada.aspira || this.dente > 0) return;
+    const e = DONA[w.solk[i]];
+    this.engolir(corEspecie(e, w.sol[i]), this.rende(e));
+    this.tirarVida(w, i);
+    this.intestino += K.COME_FEZES; this.dente = K.MORDE; this.comidas++;
+  }
+  // ---------- Grudar (E1, B2) ----------
+  // A cada célula andada (ou voada) com colônia no casco, chance 1/GRUDA de levar uma célula dela no
+  // corpo; a cada célula andada apoiado, chance n/SOLTA de cair o mais antigo, que pega onde cai.
+  grudar(w, odo0) {
+    const passos = (this.odo - odo0) >> 8;
+    for (let p = 0; p < passos; p++) {
+      const h = hash(w.seed, w.tick, this.pontosSerial + p, 542);
+      if (this.pontos.length < K.PONTOS && h % K.GRUDA === 0) this.pegarPonto(w, h >>> 8);
+      const apoiado = this.modo === CHAO || this.modo === PAREDE || this.modo === TETO;
+      if (apoiado && this.pontos.length && hash(w.seed, w.tick, p, 543) % K.SOLTA < this.pontos.length
+        && this.porPonto(w, this.pontos[0], this.encostadas(w)[0])) this.pontos.shift();
+    }
+  }
+  // Uma das células de colônia no casco (a escolhida por h) sai da grade e gruda no corpo.
+  pegarPonto(w, h) {
+    const cx = this.cx, cy = this.cy, achadas = [];
+    for (let k = 0; k < DISCO.length; k += 2) {
+      const x = cx + DISCO[k], y = cy + DISCO[k + 1];
+      if (x >= 0 && x < w.width && y >= w.top && y < w.top + w.height && w.mat[w.index(x, y)] === M.VIDA) achadas.push(w.index(x, y));
+    }
+    if (!achadas.length) return;
+    const i = achadas[h % achadas.length], e = DONA[w.solk[i]], sol = w.sol[i];
+    this.pontos.push({ e, sol, cor: corEspecie(e, sol), id: this.pontosSerial++ });
+    this.tirarVida(w, i);
+  }
+  // O pontinho p cai no lugar livre `alvo` ([prioridade, y, -, x] de encostadas): vira célula viva
+  // solta, que a física prende no que ela encosta; o micélio e o Fusarium começam colônia ali.
+  porPonto(w, p, alvo) {
+    if (!alvo) return false;
+    const x = alvo[3], y = alvo[1], i = w.index(x, y);
+    w.mat[i] = M.VIDA; w.sol[i] = p.sol; w.solk[i] = p.e; w.wat[i] = 0; w.flags[i] = 0; w.vx[i] = w.vy[i] = 0;
+    w.bio?.definir(i, 0, 0); w.bio?.definirEps(i, 0);
+    w.anchor[i] = 0;
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    w.poreVersion++; w.touch(x, y);
+    this.recife?.semear(w, i, p.e, p.sol, K.SEMEIA_MICELIO);
+    return true;
+  }
+  // Os pontinhos que sobram saem com a pelota que acabou de sair (x0, y0: o canto dela): em volta
+  // dela, em cima primeiro e depois dos lados.
+  pontosNasFezes(w, x0, y0) {
+    const T = KF.TAM, lugares = [];
+    for (let x = x0; x < x0 + T; x++) lugares.push([x, y0 - 1]);
+    for (let y = y0 + T - 1; y >= y0; y--) lugares.push([x0 - 1, y], [x0 + T, y]);
+    for (const [x, y] of lugares) {
+      if (!this.pontos.length) return;
+      if (!w.inside(x, y) || w.mat[w.index(x, y)] !== M.AR) continue;
+      this.porPonto(w, this.pontos.shift(), [0, y, 0, x]);
+    }
   }
 
   // ---------- Hidratação ----------
@@ -912,13 +1068,16 @@ export class Colembolo {
   }
   // ---------- Fezes (E1, Parte B) ----------
   // O intestino enche devagar (e mais depois de comer); cheio, sai uma pelota atrás e embaixo, com
-  // FEZES.N_COL de N (que entra no livro: vem do corpo dele). No ar ou na água, espera.
+  // FEZES.N_COL de N (que entra no livro: vem do corpo dele). No ar ou na água, espera. B2: a pelota
+  // puxa para a cor do bolo mais antigo e leva os pontinhos que sobraram no corpo.
   digerir(w) {
     this.intestino += KF.BASE_COL;
     if (this.intestino < 1024 || w.tick - this.ultimaFezes < KF.MIN || !this.fezes) return;
     if (this.modo !== CHAO && this.modo !== PAREDE && this.modo !== TETO) return;
-    if (this.fezes.soltar(w, this.cx, this.cy, atras(R, this.face), w.nitro ? KF.N_COL : 0, 'colembolo', true)) {
+    if (this.fezes.soltar(w, this.cx, this.cy, atras(R, this.face), w.nitro ? KF.N_COL : 0, 'colembolo', true, this.bolo[0] ?? COMIDA_INICIO)) {
       this.intestino -= 1024; this.ultimaFezes = w.tick;
+      const f = this.fezes.lista[this.fezes.lista.length - 1];
+      if (this.pontos.length) this.pontosNasFezes(w, f.x, f.y);
     }
   }
   // A célula d'água pura (sem soluto) mais alta no casco ou encostada nele (a poça baixa de cima).
@@ -953,6 +1112,8 @@ export class Colembolo {
     // Aspirar vale para os dois órgãos: o colóforo puxa a colônia ou a água que encosta; o plastrão,
     // o gás do bolsão (ou do ar) em que o corpo está.
     if (this.entrada.aspira) { this.aspirar(w); this.aspirarGas(w); }
+    // B2: a boca (depois do colóforo, que leva primeiro a colônia do arsenal).
+    this.comer(w);
     this.esfregar(w);
   }
   aspirar(w) {
@@ -1066,14 +1227,14 @@ export class Colembolo {
         // Jato de microcolônias: uma dose da carga, que assenta e vira colônia.
         [vx, vy] = limitar(vx, vy, K.VIDA_V);
         this.jato = { vx, vy, celulas: Math.min(c.celulas, K.DOSE_CEL), tiques: K.JATO, n: 0, colonia: w.cargas.nova(w, c.especie, c.sol, 'jato') };
-        this.vibra = VIBRA_TIRO;
+        this.atirou();
         return;
       }
       if (c.carga !== C_AGUA || !c.agua) return;
       [vx, vy] = limitar(vx, vy, K.JATO_V);
       const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
       this.jato = { vx, vy, agua, tiques: K.JATO, n: 0 };
-      this.vibra = VIBRA_TIRO;
+      this.atirou();
     } else if (orgao === PLASTRAO) {
       const p = this.plastrao;
       if (p.carga >= C_METANO && p.gas) { this.dispararGas(w, vx, vy); return; }
@@ -1083,14 +1244,14 @@ export class Colembolo {
       const [x, y] = this.boca(w, vx, vy);
       // O mesmo projétil de ar comprimido do lançador do M3 (explosão, clarão, tremor, dureza).
       w.parts.launch(w, x, y, vx, vy, CARGA.AR);
-      this.vibra = VIBRA_TIRO;
+      this.atirou();
     }
   }
   // Uma dose de gás: metano e CO₂ saem em bolha (estoura em nuvem no ar, onde bater); a fosfina
   // acende ao sair e estoura em faíscas na boca (o gás dela queima ali).
   dispararGas(w, vx, vy) {
     const p = this.plastrao, n = Math.min(p.gas, K.GAS_DOSE);
-    p.gas -= n; w.gasLedger.plastrao -= n; this.vibra = VIBRA_TIRO;
+    p.gas -= n; w.gasLedger.plastrao -= n; this.atirou();
     [vx, vy] = limitar(vx, vy, K.GAS_V);
     const [x, y] = this.boca(w, vx, vy);
     if (p.carga === C_FOSFINA) { w.gasLedger.queimado += n; this.faiscas(w, x, y, vx, vy, n * K.FOSFINA_FAISCAS); }

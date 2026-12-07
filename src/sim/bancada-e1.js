@@ -5,7 +5,7 @@ import { PALHA } from './water.js';
 import { cena, caixa as caixaJ2, moldura, copo, fechar, raiz, area, chuva, conta, colonia, colembolo, terreno } from './bancada-j2.js';
 import { CARGA } from './particles.js';
 import { NOME_ESTADO_ACARO, MORTO as ACARO_MORTO } from './acaro.js';
-import { NOME_MODO } from './colembolo.js';
+import { NOME_MODO, nomeCarga, COLOFORO } from './colembolo.js';
 import { AMEBA, CILIADO, TESTACEA, ATIVO, CISTO } from './protozoarios.js';
 import { BACTERIVORO, COMENDO, ENROLADO, NADANDO } from './nematoide.js';
 
@@ -337,19 +337,26 @@ function defesa() {
   };
 }
 
-// 11. Comer: o colêmbolo num chão com colônias que ele come (micélio, levedura, Fusarium) e uma do
-// arsenal (Pseudomonas). Comer enche a energia; o Fusarium rende pouco; comer o arsenal gasta munição.
-const COMER = { chao: 50, inicio: 10, colonias: [[24, ESPECIE.MICELIO, 1], [50, ESPECIE.LEVEDURA, 1], [76, ESPECIE.FUSARIUM, 1], [104, ESPECIE.PSEUDOMONAS, 2]] };
+// 11. Comer (B2): o colêmbolo começa com fome, num chão com colônias que ele come (micélio, levedura,
+// Fusarium: [x, espécie, colônia, largura, altura]) e uma do arsenal (Pseudomonas), maior que o
+// colóforo. Segurando Aspirar encostado, ele morde: a colônia some aos poucos e o intestino enche com a
+// cor dela (o Fusarium rende pouco). A Pseudomonas vai primeiro para o colóforo; cheio, ele come o
+// resto. Passando pelas colônias, pontinhos delas grudam no corpo e caem adiante, no chão vazio da
+// direita (o micélio e o Fusarium crescem de onde caem).
+const COMER = { chao: 50, inicio: 10, energia: 1000,
+  colonias: [[24, ESPECIE.MICELIO, 1, 8, 3], [48, ESPECIE.LEVEDURA, 1, 8, 3], [72, ESPECIE.FUSARIUM, 1, 8, 3], [96, ESPECIE.PSEUDOMONAS, 2, 10, 4]] };
 function comer() {
   const s = cena(), F = COMER, G = F.chao;
   chaoDeTerra(s, G);
-  for (const [x, e, sol] of F.colonias) colonia(s, x, x + 9, G - 4, G - 1, e, sol);
+  for (const [x, e, sol, l, a] of F.colonias) colonia(s, x, x + l - 1, G - a, G - 1, e, sol);
   return {
-    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5),
+    scene: fechar(s), colembolo: { ...colembolo(F.inicio, G - 5), energia: F.energia },
     acoes: [],
     medir(sim, w) {
       const c = sim.colembolo, viva = e => conta(w, 0, w.width - 1, 0, G, i => w.mat[i] === M.VIDA && w.solk[i] === e);
-      return `${F.colonias.map(([, e]) => `${NOME_ESPECIE[e]} ${viva(e)}`).join(' · ')} — colêmbolo: integridade ${c ? Math.round(c.integ / 100) : 0}%`;
+      const cores = F.colonias.map(([, e]) => `${NOME_ESPECIE[e].replace(/ \(.*\)$/, '')} ${viva(e)}`).join(' · ');
+      if (!c) return cores;
+      return `${cores} — energia ${Math.round(c.energia / 100)}% (comeu ${c.comidas}), colóforo ${nomeCarga(c, COLOFORO)} ${c.doses(COLOFORO)}, pontinhos ${c.pontos.length}, colônias novas ${sim.recife?.novas ?? 0}`;
     },
   };
 }
@@ -400,7 +407,7 @@ export const EXPERIMENTOS = [
   { id: 'defesa', nome: 'Ácaro: ácido, fogo e ar comprimido', montar: defesa,
     observar: 'Três baias com um ácaro em cada. "Água ácida": o ácido fere o ácaro da primeira, que foge (ou morre). "Acender a palha": na segunda, ele foge do fogo (o fogo no corpo mata). "Ar comprimido": o mesmo tiro do plastrão explode na terceira; ele é arremessado, fica atordoado um instante e depois foge.' },
   { id: 'comer', nome: 'Colêmbolo: comer', montar: comer,
-    observar: 'O colêmbolo num chão com micélio, levedura, Fusarium e uma colônia do arsenal (Pseudomonas). Comer enche a energia (micélio e levedura rendem mais; Fusarium rende pouco e fica controlado); comer o arsenal gasta a munição.' },
+    observar: 'O colêmbolo começa com fome: o intestino, escuro e quase vazio, aparece pelo corpo. Ande para a direita e pare em cada colônia (micélio, levedura, Fusarium e, por último, Pseudomonas, do arsenal) segurando Aspirar (E): o botão vira "Comer", a colônia some aos poucos e o intestino enche com a cor dela, em faixas (o Fusarium rende pouco). Na Pseudomonas, primeiro o colóforo enche (munição); cheio, ele come o resto. Passando pelas colônias, pontinhos coloridos grudam no dorso e caem adiante com os passos; do micélio e do Fusarium nascem colônias novas onde caem (veja os números). Parado, o intestino esvazia devagar e o resto sai nas fezes (a pelota puxa para a cor da comida), com os pontinhos que sobraram.' },
   { id: 'fezes', nome: 'Fezes e ciclo', montar: fezes,
     observar: 'Dois copos com o mesmo chão de agregado seco. Na esquerda há quatro pelotas de fezes (pequenas e escuras) e um ácaro que acabou de comer: ele solta mais algumas atrás de si. Toque em "Chuva": molhadas, as pelotas acordam as bactérias em volta, que florescem (o carbono da pelota as alimenta). Na direita, sem pelotas, nada.' },
 ];

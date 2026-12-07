@@ -101,6 +101,8 @@ export class Simulation {
   }
   // E1: quem guarda N e a quem a alça avisa. Parte B: quem solta fezes e quem o ácaro caça.
   ligarAlca() {
+    // B2: o pontinho de colônia que cai do colêmbolo começa colônia no recife.
+    if (this.colembolo) this.colembolo.recife = this.recife;
     if (this.fezes) {
       this.fezes.corpos = () => this.acaros ? (this.colembolo ? [this.colembolo, ...this.acaros.corpos()] : this.acaros.corpos()) : this.colembolo ? [this.colembolo] : [];
       if (this.colembolo) this.colembolo.fezes = this.fezes;

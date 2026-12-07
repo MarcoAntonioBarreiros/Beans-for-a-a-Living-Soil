@@ -2034,9 +2034,7 @@ Branch `ecossistema-e1`; handoff em `docs/alca-microbiana-e1.md` (Parte B). Sem 
 o Marco aprovar. Os números ficam em `params.js` (`ACARO` e `FEZES`), com a regra no comentário;
 "(confirmar)" marca o que decidi sem ele. Tempos em tiques (um por quadro, ~60 por segundo).
 
-**Esperando o Marco (B2, o colêmbolo que come):** a tecla ou o botão de comer e como mostrar
-hidratação, energia e integridade. A proposta (1A/1B, 2A/2B) foi levada a ele; nada do B2 foi
-desenhado. A bancada "Comer" por enquanto só monta as colônias e o colêmbolo.
+**B2 (o colêmbolo que come):** decidido pelo Marco no mesmo dia; ver a seção "E1 Parte B2" abaixo.
 
 ### B1. Ácaro predador (`src/sim/acaro.js`, `src/render/acaro.js`)
 - **Corpo e passo:** o casco é o do colêmbolo (o mesmo disco de raio 4, nunca em sólido). Anda pelos
@@ -2103,7 +2101,8 @@ desenhado. A bancada "Comer" por enquanto só monta as colônias e o colêmbolo.
   (o tiro do lançador com a carga de ar). Botões em vez do colêmbolo atirando, para ver as três
   respostas lado a lado (confirmar); na fase, o colêmbolo usa o arsenal dele. A palha é curta (12
   células, no canto): com 22, o calor enchia a baia fechada e ele morria mesmo depois de fugir.
-- **comer:** micélio, levedura, Fusarium e uma Pseudomonas, com o colêmbolo (esperando o B2).
+- **comer:** micélio, levedura, Fusarium e uma Pseudomonas, com o colêmbolo (o comer entrou no B2,
+  abaixo).
 - **fezes:** chão seco; na esquerda, quatro pelotas e um ácaro que acabou de comer; "Chuva" (curta).
 
 ### Mudanças em coisas já aprovadas
@@ -2122,6 +2121,102 @@ fuga (andando é mordido, saltar solta e não leva mais mordida; parado longe, n
 (ácido fere e faz fugir, fogo faz fugir ou mata, ar comprimido arremessa e atordoa e ele sobrevive);
 fezes (secas nada cresce; molhadas as bactérias florescem só onde há pelotas); determinismo; na fase,
 os ácaros nascem longe do colêmbolo, fora do sólido, e o livro do N fecha.
+
+## 2026-12-07 — E1 Parte B2: o colêmbolo come, gruda e mostra as medidas no corpo
+
+Decisão do Marco (07/12/2026), trazida pela sessão principal: "Gostei da sua ideia pra tirar os
+tubos... Quero ela... O comer e grudar aprovado". Branch `ecossistema-e1`; sem merge na `main` até
+ele aprovar. Os números ficam em `params.js` (`COLEMBOLO`, bloco do B2, e `FEZES.COR_COMIDA`) e são
+todos (confirmar). O desenho do colêmbolo aprovado no J1 ficou guardado no commit `0ac52f6`, antes
+das camadas novas.
+
+### Comer (Marco: pelo Aspirar, sem botão novo)
+- Mesma tecla (E) e mesmo botão do Aspirar. Encostado numa colônia que a boca come (a até 2 células
+  do casco), segurando Aspirar, uma mordida a cada 5 tiques: a célula sai da grade (a colônia some
+  aos poucos), a energia sobe e o intestino enche com a cor dela. **O botão vira "Comer"** quando a
+  boca vai comer (Marco).
+- Rendimento por célula (confirmar): 120; **Fusarium 30, rende pouco** (Marco); colônia do arsenal
+  80. Não morde o que não cabe (energia máxima 10000).
+- **Arsenal** (Marco): com o colóforo vazio, ou com a mesma colônia e ainda não cheio, o Aspirar enche
+  o colóforo como no J2; cheio, ele come e a munição some. Com o colóforo levando outra coisa (água,
+  gás ou outra colônia), come direto (confirmar).
+- Cada mordida enche as fezes com 20, além do 1 por tique de antes (a pelota sai quando chega a 1024):
+  quem come mais solta mais pelotas.
+
+### Energia (medida nova)
+- De 0 a 10000; começa em 7000 (confirmar). Gasta 1 a cada 2 tiques (cheio dura uns 5 minutos de
+  jogo), 40 por salto e 25 por tiro (confirmar).
+- Sem energia, anda à metade e perde 3 de integridade por tique (morre de fome em ~1 minuto)
+  (confirmar). Morto e trazido de volta, volta com a energia do começo.
+
+### Grudar (Marco: aprovado)
+- Andando (ou voando) com colônia no casco, a cada célula percorrida há chance de 1 em 3 de uma
+  célula dela grudar no corpo, até 10 pontinhos (confirmar): a célula sai da grade e vira um
+  pontinho da cor dela no dorso.
+- Apoiado (chão, parede ou teto), a cada célula andada a chance de cair o mais antigo é n/120 (n =
+  quantos ele leva). Cai num lugar livre encostado no casco e volta a ser célula viva da mesma
+  espécie e cor, solta: a física a prende no que ela encosta (no vazio, vira detrito).
+- **Nada se cria** (Marco): célula de colônia + detrito + pontinhos no corpo se conservam (testado a
+  cada tique). O livro do N não muda (as colônias do recife não entram nele).
+- **Semeia** (confirmar): só o micélio e o Fusarium, que crescem, começam colônia onde caem (o
+  micélio até 60 células; o Fusarium como o que nasce dos esporos). Os outros ficam como célula
+  solta.
+- Os que sobram **saem nas fezes** (Marco), em volta da pelota (em cima e dos lados). Morto, caem
+  todos ali (confirmar).
+
+### As três medidas no próprio corpo (Marco: tirar os tubos)
+- Os tubos de hidratação e integridade (gota e cruz, no alto à esquerda) saíram da tela. A arte e o
+  código que os desenha ficam no repositório (`carregarTubos` e `desenharTubos`, em
+  `src/ui/colembolo.js`). Os botões dos órgãos e o estilingue ficam como estavam. **Sem a barra
+  lateral de reserva** (Marco).
+- São camadas por cima do desenho do J1 (`medidas`, em `src/render/colembolo.js`), sem redesenhá-lo.
+- **Energia = intestino:** uma faixa de 2 linhas pelo meio do tronco (17 células), visível através do
+  corpo, que enche da cauda para a cabeça na proporção da energia. Tem as cores do que ele comeu, em
+  faixas, com a mais antiga perto da cauda (é a primeira a ser gasta); a parte vazia fica num tom
+  escuro fraco. Até 10 faixas; com mais, as duas vizinhas que somam menos se misturam (confirmar).
+- **As fezes puxam para a cor da comida** (confirmar): a pelota fica 31% na cor da faixa mais antiga.
+- **Hidratação:** cheio, o corpo brilha (reflexo branco e azulado no dorso). Abaixo de 60% fica fosco,
+  puxando para um bege baço; abaixo de 40% murcha (a linha de cima do dorso afunda); abaixo de 15%
+  murcha mais (a segunda linha também afunda) (confirmar os limiares).
+- **Integridade:** em cada dano (mordida, ou perda de 40 ou mais num tique) o corpo pisca em vermelho
+  por 14 tiques. A cutícula ganha de 0 a 6 arranhões, um a cada ~17% perdidos. Abaixo de 30% ele anda
+  a 62% da velocidade (confirmar).
+- **Pontinhos grudados:** 2 × 2 células na cor da colônia, no dorso. As cores claras ficam um pouco
+  mais escuras, para aparecer no corpo branco.
+
+### Painel do mapa e tela
+- **Painel do mapa** (`src/ui/e1.js`):
+  - "colêmbolo (medidas no corpo)": a linha mostra energia, hidratação e integridade em %, quantas
+    vezes ele comeu e quantos pontinhos leva.
+  - "colônias que crescem (comida)": as do recife vivas (micélio, Fusarium, mixomiceto), da mais perto
+    do colêmbolo.
+  - "colônias novas (pontinhos, pedaços)": as que nasceram na partida, da mais nova.
+- **Painéis sem os tubos:** Kit e Pincéis abrem no alto à esquerda, abaixo dos botões dos órgãos se eles
+  descem até ali. O painel da bancada também começa na borda esquerda.
+
+### Bancada "comer"
+- O colêmbolo começa com fome (energia 1000) num chão com micélio, levedura, Fusarium e Pseudomonas
+  (do arsenal, maior que o colóforo); o chão vazio da direita recebe os pontinhos que caem.
+
+### Mudanças em coisas já aprovadas
+- **Colêmbolo:** o salto e o tiro gastam energia; a fome e o ferimento o deixam lento; os tubos saíram
+  da tela. O desenho do J1 não mudou: as medidas são camadas por cima.
+- **Fezes:** `soltar` aceita a cor da comida.
+- **Recife:** ganhou `semear` (colônia nova a partir de uma célula); o micélio respeita o tamanho
+  máximo de cada colônia.
+
+### Testes
+Em `tests/bancada-e1.test.js`:
+- **Comer:** o botão vira "Comer"; a energia sobe; as colônias somem aos poucos; o intestino fica com
+  a cor do micélio; o Fusarium rende menos; o arsenal primeiro enche o colóforo e depois é comido; o
+  livro do N fecha.
+- **Grudar:** nada se cria, conferido a cada tique; os pontinhos caem adiante; só micélio e Fusarium
+  semeiam, e crescem; o livro do N fecha.
+- **Energia:** gasta com o tempo, o salto e o tiro; a fome fere; fica lento com fome e quando ferido;
+  a mordida pisca.
+- **Fezes:** pelotas, e os pontinhos saem junto com elas.
+- **Determinismo.**
+- **Na fase:** ele come uma colônia do recife e o livro do N fecha.
 
 ## Em aberto
 

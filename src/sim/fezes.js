@@ -29,8 +29,8 @@ export class Fezes {
   // bicho, a de cima à esquerda do bloco) em que o bloco cabe inteiro no ar (no poro, sem água, gás nem
   // sólido) e não toca no casco de ninguém. n: N em amônio (vai inteiro, dividido entre as células);
   // `entra`: o N vem de fora do livro (o colêmbolo). Devolve true se soltou.
-  soltar(w, x, y, cands, n, quem, entra = false) {
-    const T = K.TAM;
+  soltar(w, x, y, cands, n, quem, entra = false, comida = null) {
+    const T = K.TAM, f = comida ? K.COR_COMIDA : 0;
     for (const [dx, dy] of cands) {
       const x0 = x + dx, y0 = y + dy;
       if (!this.cabe(w, x0, y0, T)) continue;
@@ -40,7 +40,10 @@ export class Fezes {
         const i = w.index(xx, yy), c = K.CORES[(h >>> (2 * k)) & 3];
         w.mat[i] = M.ORGANICA; w.anchor[i] = 0; w.wat[i] = 0; w.sol[i] = w.solk[i] = 0; w.flags[i] = 0;
         w.vx[i] = w.vy[i] = 0;
-        w.cr[i] = c[0]; w.cg[i] = c[1]; w.cb[i] = c[2];
+        // B2: a cor puxa para a do que ele comeu (comida: [r, g, b]).
+        w.cr[i] = (c[0] * (256 - f) + (f ? comida[0] * f : 0)) >> 8;
+        w.cg[i] = (c[1] * (256 - f) + (f ? comida[1] * f : 0)) >> 8;
+        w.cb[i] = (c[2] * (256 - f) + (f ? comida[2] * f : 0)) >> 8;
         B.exs[i] = Math.min(255, B.exs[i] + K.EXS);
         // O N da pelota, em amônio, repartido pelas células (a sobra nas primeiras).
         const parte = ((n / (T * T)) | 0) + (k < n % (T * T) ? 1 : 0);

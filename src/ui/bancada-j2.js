@@ -76,17 +76,17 @@ export function painelBancada(exp, banc, sim, op = {}) {
       m.style.width = `${(x1 - x0 + 1) * k + 2 * pad}px`; m.style.height = `${(y1 - y0 + 1) * k + 2 * pad}px`;
     }
   };
-  // Com o colêmbolo, o painel fica entre os tubos (à esquerda) e os botões dos órgãos (à direita),
+  // Com o colêmbolo, o painel fica entre a borda esquerda (B2: os tubos saíram) e os botões dos órgãos (à direita),
   // sem cobrir esses botões nem o cenário em volta; o toque fora do painel é do joystick e do
   // estilingue. Sem largura para isso (celular em pé), ele desce para baixo deles.
   const encaixar = () => {
     const s = caixa.style;
     if (!sim.colembolo || !document.body.classList.contains('jogo')) { s.left = s.right = s.top = ''; return; }
-    const t = document.querySelector('.col-tubos')?.getBoundingClientRect();
+    const t = document.querySelector('.col-hud')?.getBoundingClientRect();
     const o = document.querySelector('.col-orgaos')?.getBoundingClientRect();
     if (!t || !o?.width) return;
-    if (o.left - t.right - 12 >= 260) { s.left = `${Math.round(t.right + 6)}px`; s.right = `${Math.round(innerWidth - o.left + 6)}px`; s.top = ''; }
-    else { s.left = s.right = ''; s.top = `${Math.round(Math.max(t.bottom, o.bottom) + 6)}px`; }
+    if (o.left - t.left - 12 >= 260) { s.left = `${Math.round(t.left)}px`; s.right = `${Math.round(innerWidth - o.left + 6)}px`; s.top = ''; }
+    else { s.left = s.right = ''; s.top = `${Math.round(o.bottom + 6)}px`; }
   };
   let quadro = 0;
   return function atualizar(w, view) {

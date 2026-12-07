@@ -10,7 +10,8 @@ import { balance } from '../src/sim/water.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
 import { AMEBA, ATIVO, CISTO } from '../src/sim/protozoarios.js';
 import { COMENDO, ENROLADO } from '../src/sim/nematoide.js';
-import { Colembolo } from '../src/sim/colembolo.js';
+import { Colembolo, C_VIDA } from '../src/sim/colembolo.js';
+import { ESPECIE, corEspecie } from '../src/sim/recife.js';
 import { MORTO as ACARO_MORTO, VOO, ATORDOADO, SEGURA } from '../src/sim/acaro.js';
 
 // Bancada do E1 (?cena=e1): a alça microbiana (docs/alca-microbiana-e1.md, Parte A). Cada experimento
@@ -259,5 +260,127 @@ test('E1 na fase — os ácaros nascem longe do colêmbolo, fora do sólido, e o
   let ruins = 0;
   for (let t = 1; t <= 200; t++) { sim.step(); ruins += noSolido(w, { acaros: sim.acaros }); }
   assert.equal(ruins, 0, 'ácaro no sólido');
+  assert.equal(sim.alca.nitrogenio(w).saldo, 0, 'livro do N');
+});
+
+// ---------- B2 (07/12/2026): comer, grudar e as três medidas no corpo ----------
+const contaMat = (w, m) => { let n = 0; for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === m) n++; return n; };
+const contaEsp = (w, e) => { let n = 0; for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.VIDA && w.solk[i] === e) n++; return n; };
+// Anda pela bancada "comer" parando em cada colônia com Aspirar seguro; cada(alvo, parado) a cada tique.
+const percorrer = (c, cada) => {
+  const col = c.sim.colembolo, paradas = [28, 52, 76, 101];
+  let alvo = 0, parado = 0;
+  acao(c, 'ENTRADA', { mx: 1, my: 0, aspira: true });
+  for (let t = 0; t < 1400; t++) {
+    c.sim.step(); cada?.(alvo, parado);
+    if (alvo < paradas.length && col.cx >= paradas[alvo] && !parado) { parado = 160; acao(c, 'ENTRADA', { mx: 0, my: 0, aspira: true }); }
+    if (parado && --parado === 0) { alvo++; acao(c, 'ENTRADA', { mx: alvo < paradas.length ? 1 : 0, my: 0, aspira: alvo < paradas.length }); }
+  }
+};
+
+test('bancada E1 — comer: segurando Aspirar encostado, a boca morde (a colônia some, a energia sobe com a cor dela); o arsenal vai antes para o colóforo', () => {
+  const c = montar('comer'), { w, sim } = c, col = sim.colembolo;
+  // Na casa de cada colônia (o micélio que cai adiante cresce em outro lugar).
+  const antes = (e, x0) => { let n = 0; for (let y = 40; y < 50; y++) for (let x = x0; x < x0 + 10; x++) { const i = w.index(x, y); if (w.mat[i] === M.VIDA && w.solk[i] === e) n++; } return n; };
+  const mic0 = antes(ESPECIE.MICELIO, 24), lev0 = antes(ESPECIE.LEVEDURA, 48), e0 = col.energia;
+  const cheio = () => col.coloforo.carga === C_VIDA && col.coloforo.celulas >= COLEMBOLO.DOSE_CEL * COLEMBOLO.DOSES;
+  let viuComer = false, cheioEm = -1, corMicelio = null;
+  percorrer(c, (alvo, parado) => {
+    viuComer ||= col.come;
+    if (cheioEm < 0 && cheio()) cheioEm = col.comidas;
+    if (alvo === 0 && parado === 1) corMicelio = col.bolo.at(-1).slice(0, 3);
+    if (w.tick % 150 === 0) assert.equal(sim.alca.nitrogenio(w).saldo, 0, `livro do N no tique ${w.tick}`);
+  });
+  assert.ok(viuComer, 'o botão virou "Comer"');
+  assert.ok(col.energia > e0 + 3000, `energia ${e0} → ${col.energia}`);
+  assert.ok(antes(ESPECIE.MICELIO, 24) < mic0 - 10 && antes(ESPECIE.LEVEDURA, 48) < lev0 - 10, `as colônias sumiram aos poucos: micélio ${mic0} → ${antes(ESPECIE.MICELIO, 24)}, levedura ${lev0} → ${antes(ESPECIE.LEVEDURA, 48)}`);
+  assert.deepEqual(corMicelio, corEspecie(ESPECIE.MICELIO, 1), 'o intestino com a cor do micélio');
+  assert.ok(col.rende(ESPECIE.FUSARIUM) < col.rende(ESPECIE.MICELIO), 'o Fusarium rende pouco');
+  assert.ok(cheioEm >= 0 && col.comidas > cheioEm, `o arsenal primeiro encheu o colóforo (${col.coloforo.celulas} células) e depois foi comido`);
+});
+
+test('bancada E1 — grudar: andando pelas colônias, pontinhos grudam e caem adiante; nada se cria; micélio e Fusarium nascem onde caem', () => {
+  // Sem colônias novas: célula de colônia + detrito + pontinhos no corpo se conservam a cada tique.
+  const c = montar('comer'), { w, sim } = c, col = sim.colembolo;
+  sim.recife.semear = () => null;
+  const total = () => contaMat(w, M.VIDA) + contaMat(w, M.ORGANICA) + col.pontos.length, t0 = total();
+  acao(c, 'ENTRADA', { mx: 1, my: 0 });
+  let max = 0;
+  for (let t = 0; t < 900; t++) { sim.step(); assert.equal(total(), t0, `tique ${w.tick}`); max = Math.max(max, col.pontos.length); }
+  let adiante = 0;
+  for (let y = 0; y < 50; y++) for (let x = 112; x < w.width; x++) if (w.mat[w.index(x, y)] === M.VIDA) adiante++;
+  assert.ok(max >= 3 && adiante >= 1, `pontinhos no corpo (até ${max}); caídos adiante, no chão vazio: ${adiante}`);
+  // Com elas: as colônias novas crescem de onde os pontinhos caíram.
+  const s = montar('comer');
+  acao(s, 'ENTRADA', { mx: 1, my: 0 });
+  roda(s, 1500);
+  const novas = s.sim.recife.colonias.filter(o => o.id >= 1 << 20);
+  assert.ok(novas.length >= 1 && novas.every(o => o.especie === ESPECIE.MICELIO || o.especie === ESPECIE.FUSARIUM), `colônias novas: ${novas.map(o => o.especie)}`);
+  assert.ok(novas.some(o => o.n > 1), 'uma delas cresceu');
+  assert.equal(s.sim.alca.nitrogenio(s.w).saldo, 0, 'livro do N');
+});
+
+test('colêmbolo B2 — energia: gasta com o tempo, o salto e o tiro; sem ela, a fome fere e deixa lento; ferido, também lento; o dano pisca', () => {
+  const c = montar('comer'), { w, sim } = c, col = sim.colembolo;
+  roda(c, 40);
+  let e = col.energia;
+  roda(c, 100);
+  assert.equal(e - col.energia, 100 / COLEMBOLO.GASTO, 'o tempo');
+  e = col.energia;
+  acao(c, 'SALTO', { vx: COLEMBOLO.SALTO_V, vy: -COLEMBOLO.SALTO_V });
+  roda(c, 1);
+  assert.ok(e - col.energia >= COLEMBOLO.SALTO_GASTO, `o salto: ${e} → ${col.energia}`);
+  e = col.energia; col.atirou();
+  assert.equal(e - col.energia, COLEMBOLO.TIRO_GASTO, 'o tiro');
+  roda(c, 200);
+  // Lento: sem energia e com pouca integridade (sobre o mesmo chão).
+  col.energia = 5000; col.integ = COLEMBOLO.VIDA_MAX;
+  const v0 = col.lento(w);
+  col.integ = COLEMBOLO.FERIDO_LENTO - 1;
+  assert.equal(col.lento(w), (v0 * COLEMBOLO.FERIDO_V) >> 8, 'ferido, lento');
+  col.integ = COLEMBOLO.VIDA_MAX; col.energia = 0; col.bolo = [];
+  assert.equal(col.lento(w), (v0 * COLEMBOLO.FOME_LENTO) >> 8, 'com fome, lento');
+  const i0 = col.integ;
+  roda(c, 10);
+  assert.ok(i0 - col.integ >= 10 * COLEMBOLO.FOME_DANO && col.causa === 'fome', `a fome fere: ${i0} → ${col.integ}`);
+  col.mordida(w, 500);
+  assert.equal(col.ferido, COLEMBOLO.PISCA, 'a mordida pisca');
+});
+
+test('colêmbolo B2 — fezes: o que comeu sai em pelotas, e os pontinhos que sobraram saem junto', () => {
+  const c = montar('comer'), { sim } = c, col = sim.colembolo;
+  percorrer(c);
+  // Para o teste: alguns pontinhos no corpo na hora da próxima pelota.
+  let k = 0, saiu = 0;
+  for (let t = 0; t < 4000 && !saiu; t++) {
+    if (col.pontos.length < 3) col.pontos.push({ e: ESPECIE.LEVEDURA, sol: 1, cor: corEspecie(ESPECIE.LEVEDURA, 1), id: 900000 + k++ });
+    const n = col.pontos.length, p = sim.fezes.contas.colembolo;
+    sim.step();
+    if (sim.fezes.contas.colembolo > p && col.pontos.length < n) saiu = n - col.pontos.length;
+  }
+  assert.ok(sim.fezes.contas.colembolo >= 1, 'pelotas do colêmbolo');
+  assert.ok(saiu >= 1, 'os pontinhos saíram com a pelota');
+});
+
+test('bancada E1 — determinismo do comer e do grudar', () => {
+  const h = () => {
+    const c = montar('comer');
+    percorrer(c);
+    const col = c.sim.colembolo;
+    return JSON.stringify([col.energia, col.bolo, col.pontos, col.comidas, c.sim.recife.novas]) + createHash('sha256').update(c.w.mat).update(c.w.solk).digest('hex');
+  };
+  assert.equal(h(), h());
+});
+
+test('E1 na fase — o colêmbolo come uma colônia do recife e o livro do N fecha', () => {
+  const fase = gerarFase(3);
+  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false), col = sim.colembolo;
+  col.energia = 1200; col.bolo = [[118, 88, 62, 1200]];
+  const em = (tipo, extra) => sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'COL', x: 0, y: 0, raio: 0, tipo, ...extra });
+  em('IR', { x: 413, y: 54 }); sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'FOCO', x: 413, y: 54, raio: 0 });
+  sim.step(); sim.step();
+  em('ENTRADA', { mx: 0, my: 0, aspira: true });
+  for (let t = 0; t < 300; t++) sim.step();
+  assert.ok(col.comidas >= 5 && col.energia > 1200 + 600, `comeu ${col.comidas}, energia ${col.energia}`);
   assert.equal(sim.alca.nitrogenio(w).saldo, 0, 'livro do N');
 });

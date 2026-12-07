@@ -864,6 +864,22 @@ export const COLEMBOLO = Object.freeze({
   // solo compacto chega a ter o poro mais perto a 190 células). Kit de teste: a colônia posta no
   // colóforo tem a cor KIT_SOL (a mesma 255 das colônias dos pincéis).
   IR_R: 48, IR_LONGE: 240, KIT_SOL: 255,
+  // E1, B2 (decisão do Marco, 07/12/2026; os números, "(confirmar)"). Energia (0 a VIDA_MAX): o que
+  // está no intestino. Começa em ENERGIA_INICIO; gasta 1 a cada GASTO tiques, SALTO_GASTO por salto e
+  // TIRO_GASTO por tiro; em 0, anda a FOME_LENTO/256 e perde FOME_DANO de integridade por tique.
+  // Comer: segurando Aspirar, a boca morde uma célula de colônia a até BOCA_R células do casco a cada
+  // MORDE tiques, se ela cabe no intestino; a energia sobe COME (o Fusarium rende COME_FUSARIUM; a
+  // munição, COME_ARSENAL) e as fezes enchem COME_FEZES (em 1/1024 de pelota). A colônia do arsenal
+  // vai primeiro para o colóforo (J2); ele só a come com o colóforo cheio ou com outra carga.
+  // Integridade abaixo de FERIDO_LENTO: anda a FERIDO_V/256. Perdeu DANO_PISCA ou mais de uma vez:
+  // pisca PISCA tiques (desenho). Grudar: a cada célula andada com colônia no casco, chance 1/GRUDA de
+  // levar uma célula dela no corpo (até PONTOS); a cada célula andada apoiado, chance n/SOLTA (n: os
+  // que tem) de cair o mais antigo, que pega onde cai (o micélio que pega começa colônia nova de até
+  // SEMEIA_MICELIO células; o Fusarium, como em CARGAS.FUSARIO_NOVA). Os que sobram saem nas fezes.
+  ENERGIA_INICIO: 7000, GASTO: 2, SALTO_GASTO: 40, TIRO_GASTO: 25, FOME_LENTO: 128, FOME_DANO: 3,
+  BOCA_R: 2, MORDE: 5, COME: 120, COME_FUSARIUM: 30, COME_ARSENAL: 80, COME_FEZES: 20,
+  FERIDO_LENTO: 3000, FERIDO_V: 160, DANO_PISCA: 40, PISCA: 14,
+  GRUDA: 3, PONTOS: 10, SOLTA: 120, SEMEIA_MICELIO: 60,
 });
 
 // E1 (Parte B) — o ácaro predador Gaeolaelaps (acaro.js; corpo do lote 17). Anda pelos poros e não
@@ -913,11 +929,12 @@ export const ACARO = Object.freeze({
 // por pelota (entra no livro: vem do corpo dele). Ácaro: BASE_ACARO; comer o colêmbolo enche
 // COME_COL, o nematoide COME_NEMA; o N sai do que ele guarda. Rabditídeo: só depois de comer
 // (BOCADO_NEMA por bocado de bactérias), até N_NEMA do N dele, com MIN_NEMA tiques entre duas.
-// O painel do mapa lembra as últimas LEMBRA pelotas.
+// O painel do mapa lembra as últimas LEMBRA pelotas. B2: a pelota do colêmbolo puxa COR_COMIDA/256
+// para a cor do que ele comeu (o mais antigo no intestino) "(confirmar)".
 export const FEZES = Object.freeze({
   TAM: 2, CORES: [[46, 34, 26], [38, 28, 22], [56, 42, 30], [42, 31, 24]], EXS: 40,
   MIN: 150, BASE_COL: 1, N_COL: 1, BASE_ACARO: 1, COME_COL: 3072, COME_NEMA: 1024,
-  BOCADO_NEMA: 48, N_NEMA: 1, MIN_NEMA: 600, LEMBRA: 40,
+  BOCADO_NEMA: 48, N_NEMA: 1, MIN_NEMA: 600, LEMBRA: 40, COR_COMIDA: 80,
 });
 // Superfície por material, para o colêmbolo (índice = M): 0 = não é sólido (ar, água, gás e as
 // colônias do recife, que são vegetação e munição: ele passa por elas); 1 = áspera (anda e escala:

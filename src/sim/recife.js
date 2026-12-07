@@ -1489,6 +1489,18 @@ export class Recife {
     this.colonias.push(c); this.novas++;
     return c;
   }
+  // E1, B2: o pontinho de colônia que caiu do colêmbolo (ou saiu nas fezes) e pegou em i (já é célula
+  // viva da espécie e, presa): o Fusarium junta-se à colônia encostada ou começa uma nova; o micélio
+  // começa uma colônia nova com uma ponta, até `max` células. As outras ficam paradas, como o recife.
+  semear(w, i, e, sol, max) {
+    if (e === E.FUSARIUM) return this.novaColonia(w, i, sol);
+    if (e !== E.MICELIO) return null;
+    const W = w.width, x = i % W, y = w.top + Math.floor(i / W);
+    const c = { id: this.serial++, sol, especie: E.MICELIO, x, y, celulas: [i], pontas: [{ i, dir: hash(w.seed, w.tick, i, 356) & 63, falhas: 0 }],
+      tamanho: 1, n: 1, max, vivo: true };
+    this.colonias.push(c); this.novas++;
+    return c;
+  }
   // O que está em volta de (x, y) faz o Fusarium crescer mais (devolve as tentativas a mais) ou parar
   // (-1): pioverdina na água ou Bacillus e Trichoderma depositados (w.cargas.marca) a até INIBE_R; Fe
   // dissolvido a até FE_R; solo encharcado ou compactado encostado.
@@ -1546,7 +1558,7 @@ export class Recife {
     w.poreVersion++; w.touch(x, y);
   }
   micelio(w, c) {
-    if (c.n >= R.MICELIO_MAX || !c.pontas.length) return;
+    if (c.n >= (c.max ?? R.MICELIO_MAX) || !c.pontas.length) return;
     const k = hash(w.seed, w.tick, c.id, 351) % c.pontas.length, p = c.pontas[k];
     if (!this.nossa(w, c, p.i)) { c.pontas[k] = c.pontas[c.pontas.length - 1]; c.pontas.pop(); return; }
     p.dir = (p.dir + (hash(w.seed, w.tick, c.id, 352) % 3) - 1) & 63;

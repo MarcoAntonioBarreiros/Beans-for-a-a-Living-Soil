@@ -7,7 +7,10 @@ import { NOME_ESTADO_ACARO, MORTO as ACARO_MORTO, PATRULHA, CACA, TATEIA, BOTE, 
 // nitrato na grade, absorvido pela raiz, lixiviado, N₂O). O "ir" leva a câmera e o colêmbolo ao
 // próximo de cada lista (tocar de novo vai para o seguinte). Só lê; nada aqui muda a simulação.
 // Parte B: os ácaros predadores (os que estão caçando primeiro) e as últimas pelotas de fezes (a mais
-// nova primeiro). O colêmbolo que come (B2) ainda não tem entrada.
+// nova primeiro). B2: as medidas do colêmbolo (energia, hidratação, integridade, o que comeu, os
+// pontinhos no corpo; sem "ir": ele é quem vai), as colônias que crescem que ele come (a mais perto
+// primeiro) e as colônias novas (dos pontinhos que caíram do corpo e dos pedaços de Fusarium; a mais
+// nova primeiro).
 
 const BLOCO = 32, ALVOS_N = 8;
 const ativo = p => p.estado === ATIVO || p.estado === DESENCISTANDO;
@@ -71,6 +74,16 @@ export function painelE1(fase, sim, aside, ir) {
   // Fezes: as pelotas lembradas, da mais nova para a mais velha (o centro do bloco).
   const pelotas = () => (sim.fezes?.lista ?? []).slice().reverse().map(f => [f.x + 1, f.y + 1]);
   item('fezes', 'fezes (pelotas)', pelotas);
+  // B2. Colônias do recife que crescem (micélio, Fusarium, mixomiceto), vivas: [x, y] de uma célula delas.
+  const ondeColonia = c => { const i = c.pontas?.[0]?.i ?? c.celulas?.at(-1); return i == null ? [c.x, c.y] : [i % W, sim.world.top + Math.floor(i / W)]; };
+  const vivas = () => (sim.recife?.colonias ?? []).filter(c => c.vivo && c.n > 0);
+  item('colembolo', 'colêmbolo (medidas no corpo)', () => []);
+  item('comida', 'colônias que crescem (comida)', () => {
+    const c = sim.colembolo, l = vivas().map(ondeColonia);
+    if (c) l.sort((a, b) => (a[0] - c.cx) ** 2 + (a[1] - c.cy) ** 2 - ((b[0] - c.cx) ** 2 + (b[1] - c.cy) ** 2));
+    return l;
+  });
+  item('semeadas', 'colônias novas (pontinhos, pedaços)', () => vivas().filter(c => c.id >= 1 << 20).sort((a, b) => b.id - a.id).map(ondeColonia));
   item('pontas', 'pontas de raiz viva', () => { const s = ultPontas.filter(p => p[2]); return (s.length ? s : ultPontas).map(p => [p[0], p[1]]); });
   // Nitrogênio: somado por blocos de BLOCO × BLOCO (com o centro de massa), de tempos em tempos.
   const somaNh4 = new Float64Array(gw * gh), somaNo3 = new Float64Array(gw * gh);
@@ -119,6 +132,11 @@ export function painelE1(fase, sim, aside, ir) {
     const estados = Object.keys(conta2).map(Number).sort((a, b) => a - b).map(e => `${conta2[e]} ${NOME_ESTADO_ACARO[e]}`).join(', ');
     por('acaros', `${ac.length}${estados ? ` (${estados})` : ''}; na partida: ${pl(k.botes ?? 0, 'bote', 'botes')}, ${pl(k.nematoides ?? 0, 'nematoide comido', 'nematoides comidos')}, ${pl(k.colembolos ?? 0, 'colêmbolo comido', 'colêmbolos comidos')}, ${pl(k.mortos ?? 0, 'morto', 'mortos')}`);
     const fz = sim.fezes, ult = fz?.lista.at(-1);
+    const c = sim.colembolo, cem = v => Math.round(v / 100);
+    por('colembolo', c ? `energia ${cem(c.energia)}% (o intestino aparece pelo corpo), hidratação ${cem(c.hid)}% (seco: fosco e mais fino), integridade ${cem(c.integ)}% (marcas; pisca no dano); comeu ${pl(c.comidas, 'célula', 'células')}; ${pl(c.pontos.length, 'pontinho', 'pontinhos')} de colônia no corpo` : '—');
+    const vv = vivas(), novas = vv.filter(o => o.id >= 1 << 20);
+    por('comida', `${vv.length} vivas (segure Aspirar encostado: o botão vira "Comer")`);
+    por('semeadas', `${novas.length} vivas, ${sim.recife?.novas ?? 0} na partida`);
     por('fezes', fz ? `${fz.contas.colembolo} do colêmbolo, ${fz.contas.acaro} de ácaros e ${fz.contas.nematoide} de rabditídeos na partida${ult ? `; a última ${QUEM_FEZ[ult.quem] ?? ''}, há ${w.tick - ult.tique} tiques` : ''} (pelota escura 2 × 2; molhada, as bactérias crescem em volta)` : '—');
   }
   function estadoN(w) {

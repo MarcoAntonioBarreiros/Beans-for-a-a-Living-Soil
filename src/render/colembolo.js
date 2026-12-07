@@ -79,6 +79,68 @@ function compor(furcula) {
   }
 }
 
+// E1, B2 (decisão do Marco, 07/12/2026): as três medidas no próprio corpo, em vez dos tubos. São
+// camadas sobre a textura composta do J1 (o desenho aprovado não muda), antes da deformação:
+// - energia: o intestino aparece pelo corpo translúcido (linhas TRIPA_Y do tronco, de TRIPA_X0, atrás,
+//   a TRIPA_X1, na frente), cheio até a fração energia/VIDA_MAX; cada trecho com a cor do bolo que
+//   está ali (o mais antigo atrás, perto da saída); o tubo vazio fica um pouco mais escuro que o corpo;
+// - hidratação: hidratado, um brilho molhado no dorso; abaixo de FOSCO, perde o brilho e a cor puxa
+//   para um bege acinzentado; abaixo de MURCHA[0], o tronco perde a linha de cima e, abaixo de
+//   MURCHA[1], a segunda (encolhe; o contorno é refeito por fora);
+// - integridade: uma marca escura na cutícula a cada 1/MARCAS.length perdido; pisca vermelho no dano;
+// - pontinhos de colônia grudados (2 × 2, na cor dela) no dorso (linhas 1 e 2, acima do intestino).
+const TRIPA_Y = [3, 4], TRIPA_X0 = 2, TRIPA_X1 = 18, ESCURO = [58, 44, 34], FOSCO = 0.6, MURCHA = [0.4, 0.15];
+const BACO = [176, 166, 146], PISCA = [235, 72, 56], BRILHO = [[10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [22, 1], [23, 1]];
+const REFLEXO = [[4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 2], [16, 2], [21, 2], [22, 2], [23, 2], [24, 2]];
+// Cada marca: um risco de 3 células (as duas primeiras escuras, a última mais clara).
+const MARCAS = [[[13, 1], [14, 2], [15, 3]], [[7, 1], [6, 2], [5, 3]], [[22, 2], [23, 3], [24, 4]], [[10, 5], [11, 4], [12, 3]], [[17, 5], [16, 4], [15, 5]], [[3, 2], [4, 3], [3, 4]]];
+const pix = (x, y) => y * CW + x + OX;
+const mistura = (q, cor, f) => { for (let k = 0; k < 3; k++) comp[4 * q + k] = Math.round(comp[4 * q + k] * (1 - f) + cor[k] * f); };
+const tripaCor = c => [c[0] * 0.55 + ESCURO[0] * 0.45, c[1] * 0.55 + ESCURO[1] * 0.45, c[2] * 0.55 + ESCURO[2] * 0.45];
+function medidas(col, tick) {
+  const MAX = 10000, h = col.hid / MAX, g = col.integ / MAX, corpo = (x, y) => x < T.L && y < T.H && miolo[pix(x, y)];
+  // Hidratação: fosco e murcho.
+  if (h < FOSCO) {
+    const f = Math.min(1, (FOSCO - h) / FOSCO) * 0.55;
+    for (let y = 0; y < T.H; y++) for (let x = 0; x < T.L; x++) if (corpo(x, y)) mistura(pix(x, y), BACO, f);
+  }
+  if (h < MURCHA[0]) for (let x = 3; x <= 18; x++) miolo[pix(x, 1)] = 0;
+  if (h < MURCHA[1]) for (let x = 4; x <= 17; x++) miolo[pix(x, 2)] = 0;
+  // Energia: o intestino.
+  const n = TRIPA_X1 - TRIPA_X0 + 1, cheio = col.energia / MAX, bolo = col.bolo ?? [];
+  for (let j = 0; j < n; j++) {
+    const meio = (j + 0.5) / n;
+    let cor = null;
+    if (meio < cheio) {
+      let soma = 0;
+      for (const b of bolo) { soma += b[3]; if (soma / MAX >= meio) { cor = tripaCor(b); break; } }
+      if (!cor && bolo.length) cor = tripaCor(bolo[bolo.length - 1]);
+    }
+    for (const y of TRIPA_Y) {
+      const x = TRIPA_X0 + j;
+      if (!corpo(x, y)) continue;
+      if (cor) mistura(pix(x, y), cor, 0.92); else mistura(pix(x, y), ESCURO, 0.12);
+    }
+  }
+  // Brilho (hidratado).
+  if (h >= FOSCO) {
+    for (const [x, y] of BRILHO) if (corpo(x, y)) mistura(pix(x, y), [255, 255, 255], 1);
+    for (const [x, y] of REFLEXO) if (corpo(x, y)) mistura(pix(x, y), [196, 226, 246], 0.6);
+  }
+  // Integridade: marcas e o piscar.
+  const marcas = Math.min(MARCAS.length, Math.floor((1 - g) * MARCAS.length + 0.05));
+  for (let m = 0; m < marcas; m++) {
+    MARCAS[m].forEach(([x, y], k) => { if (corpo(x, y)) mistura(pix(x, y), k < 2 ? [70, 50, 42] : [120, 94, 80], 0.92); });
+  }
+  if (col.ferido > 0 && (tick >> 1) & 1) for (let y = 0; y < T.H; y++) for (let x = 0; x < T.L; x++) if (corpo(x, y)) mistura(pix(x, y), PISCA, 0.55);
+  // Pontinhos de colônia grudados.
+  for (const p of col.pontos ?? []) {
+    const hh = Math.imul(p.id + 1, 2654435761) >>> 0, x0 = 3 + hh % 21, y0 = 1;
+    const c = p.cor, claro = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 190, cor = claro ? [c[0] * 0.74, c[1] * 0.74, c[2] * 0.74] : c;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (corpo(x0 + dx, y0 + dy)) mistura(pix(x0 + dx, y0 + dy), cor, 1);
+  }
+}
+
 // Pose: vértices da corrente (em células do mundo), direção da cabeça (F) e lado do ventre (N).
 const NV = 8, vx = new Float64Array(NV), vy = new Float64Array(NV);
 const pose = { fx: 1, fy: 0, nx: 0, ny: 1, c: 1 };
@@ -194,6 +256,7 @@ export function pintarColembolo(view, col, w, tick) {
   if (!st) { st = { ang: null, c: 0, rx: 0, ry: 0 }; estados.set(col, st); }
   if (col.modo === MORTO) { morto(col, w, pintar); st.ang = null; return; }
   compor(col.furcula);
+  medidas(col, tick);
   montar(col, w, st);
   // Tremor do salto com descarga (o corpo se sacode no ápice).
   const tremor = col.sacode > 0 ? ((tick * 7) % 3) - 1 : 0;
