@@ -692,7 +692,8 @@ export const ARGILA_EXP = Object.freeze({
 // velocidade do fluido × CORRENTE/256 e, boiando, o declive da superfície (a água que escorre no M2
 // não guarda velocidade): DECLIVE = [distância em células de cada lado onde mede o nível, 1/256 de
 // célula por tique para cada célula de desnível, máximo]. Topo da parede: ele dobra a quina andando; sem onde pisar, um
-// pulinho de MONTA (vx, vy).
+// pulinho de MONTA (vx, vy). Beiral: embaixo de um beiral áspero cuja ponta fica a até BEIRAL
+// passos (andando de cabeça para baixo, degraus de até DEGRAU), ele contorna; teto mais comprido barra.
 // Sobrevivência (0 a VIDA_MAX): a hidratação cai no ar seco (umidade das paredes em volta abaixo de
 // SECO/256 da capacidade; a perda por tique é (SECO − umidade) × SECA/256) e sobe ao beber (uma
 // célula d'água a cada BEBE tiques, HID_AGUA de hidratação por unidade de água). Sem hidratação, a
@@ -711,7 +712,7 @@ export const COLEMBOLO = Object.freeze({
   RAIO: 4, DEGRAU: 3, ANDA: 384, SOBE: 256, LENTO: 128, PISADA: 6,
   SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
   QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
-  MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24,
+  MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, BEIRAL: 10,
   VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,
   EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 9, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 120, EXPLO_DANO: 8,

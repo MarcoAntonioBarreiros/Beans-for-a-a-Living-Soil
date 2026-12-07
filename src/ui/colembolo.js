@@ -1,5 +1,5 @@
 import { P, COLEMBOLO as K } from '../sim/params.js';
-import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, trajetoria } from '../sim/colembolo.js';
+import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, TETO, trajetoria } from '../sim/colembolo.js';
 
 // J1 — controles do colêmbolo, câmera que o segue, painel dos órgãos e os tubos de hidratação e
 // integridade. Só entrada e desenho: o que o jogador faz entra na simulação como ação 'COL' no
@@ -15,7 +15,7 @@ import { COLOFORO, PLASTRAO, C_AGUA, C_AR, MORTO, PAREDE, trajetoria } from '../
 // descarga. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
 // para saltar, ou para disparar o órgão escolhido nos botões.
 // O salto sempre sai do apoio: no chão, pelo menos SAIDA graus acima da horizontal; na parede, pelo
-// menos SAIDA graus para fora dela. Um toque curto no espaço já dá um pulinho visível (MINIMO).
+// menos SAIDA graus para fora dela; embaixo do beiral, pelo menos SAIDA graus abaixo da horizontal. Um toque curto no espaço já dá um pulinho visível (MINIMO).
 const CARGA_MS = 700, MINIMO = 0.45, MORTA = 14, PUXAO = 0.22, SAIDA = 25 * Math.PI / 180;
 
 export function jogoColembolo({ canvas, view, sim, bar }) {
@@ -173,12 +173,14 @@ export function jogoColembolo({ canvas, view, sim, bar }) {
     return { vx: Math.round(ux * v * forca), vy: Math.round(uy * v * forca), forca };
   }
   // Mira de salto que entraria no apoio vira a mais próxima que sai dele (chão: para cima; parede:
-  // para fora; boiando: para cima, como no chão).
+  // para fora; embaixo do beiral: para baixo; boiando: para cima, como no chão).
   function sair(ux, uy) {
     const s = Math.sin(SAIDA), c = Math.cos(SAIDA);
     if (col.modo === PAREDE) {
       const fora = -col.lado;
       if (ux * fora < s) { ux = fora * s; uy = (uy > 0 ? 1 : -1) * c; }
+    } else if (col.modo === TETO) {
+      if (uy < s) { uy = s; ux = (ux > 0 ? 1 : ux < 0 ? -1 : col.face) * c; }
     } else if (uy > -s) { uy = -s; ux = (ux > 0 ? 1 : ux < 0 ? -1 : col.face) * c; }
     return [ux, uy];
   }

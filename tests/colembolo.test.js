@@ -5,7 +5,7 @@ import { Simulation } from '../src/sim/step.js';
 import { M, P, COLEMBOLO as K } from '../src/sim/params.js';
 import { balance } from '../src/sim/water.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
-import { CHAO, PAREDE, AR, AGUA, MORTO, COLOFORO, PLASTRAO, C_AGUA } from '../src/sim/colembolo.js';
+import { CHAO, PAREDE, AR, AGUA, MORTO, TETO, COLOFORO, PLASTRAO, C_AGUA } from '../src/sim/colembolo.js';
 
 // J1 — o colêmbolo jogável: nunca dentro de sólido (nem no salto rápido contra parede fina), o jato
 // d'água conserva a matéria, o mesmo estado com as mesmas entradas dá o mesmo salto e, solto debaixo
@@ -114,6 +114,53 @@ test('J1 — a vegetação não é chão, mas não trava a subida: parede com co
     let emCima = false;
     for (let t = 0; t < 400 && !emCima; t++) { sim.step(); emCima = c.modo === CHAO && c.cy < 32; }
     assert.ok(emCima, `${nome}: não chegou em cima da parede (parou em ${c.cx}, ${c.cy})`);
+  }
+});
+
+test('J2 — beiral curto e áspero: contorna de cabeça para baixo e sobe; teto comprido ou liso barra', () => {
+  // Beiral na face esquerda da parede (x 170), de y 50 a 55, avançando `comp` células para fora.
+  const comBeiral = (comp, m) => { const w = bancada(); fill(w, 170 - comp, 50, 169, 55, m); return w; };
+  // Anda até a parede (D) e, agarrado, passa a apertar `e`. Devolve o que aconteceu.
+  const subir = (w, e, tiques = 500) => {
+    const sim = iniciar(w, 130, 91), c = sim.colembolo;
+    acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+    let trocou = false, teto = false, emCimaDoBeiral = -1, noTopo = -1;
+    for (let t = 0; t < tiques; t++) {
+      sim.step();
+      assert.ok(!dentro(sim), `t${w.tick}: dentro de sólido`);
+      if (c.modo === PAREDE && !trocou) { trocou = true; acao(sim, 'ENTRADA', e); }
+      if (c.modo === TETO) teto = true;
+      if (c.modo === CHAO && c.cy < 50 && emCimaDoBeiral < 0) emCimaDoBeiral = t;
+      if (c.modo === CHAO && c.cy < 32 && noTopo < 0) noTopo = t;
+    }
+    return { teto, emCimaDoBeiral, noTopo, c };
+  };
+  // Beiral de 10 células (a ponta a 9 passos), de coprólito: contorna com qualquer jeito de subir.
+  for (const [nome, e] of Object.entries({ lado: { mx: 1, my: 0 }, cima: { mx: 0, my: -1 }, diagonal: { mx: 1, my: -1 }, 'para fora': { mx: -1, my: -1 } })) {
+    const r = subir(comBeiral(10, M.COPROLITO), e);
+    assert.ok(r.teto, `${nome}: não passou por baixo do beiral`);
+    assert.ok(r.emCimaDoBeiral >= 0, `${nome}: não chegou em cima do beiral (parou em ${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+    // Apertando para o lado da ponta, fica em cima do beiral (não volta para a ponta e cai).
+    if (nome === 'para fora') assert.ok(r.c.modo === CHAO && r.c.cy < 50, `para fora: caiu do beiral (${r.c.cx}, ${r.c.cy})`);
+  }
+  // Apertando para a parede (D), segue: em cima do beiral, anda até a parede e sobe até o topo.
+  assert.ok(subir(comBeiral(10, M.COPROLITO), { mx: 1, my: 0 }).noTopo >= 0, 'lado: não chegou ao topo da parede');
+  // Teto comprido (20 células) ou liso (pedra): não anda de cabeça para baixo; fica na parede.
+  for (const [nome, w] of [['comprido', comBeiral(20, M.COPROLITO)], ['liso', comBeiral(10, M.PEDRA)]]) {
+    const r = subir(w, { mx: 0, my: -1 }, 300);
+    assert.ok(!r.teto && r.emCimaDoBeiral < 0 && r.c.modo === PAREDE, `${nome}: entrou embaixo do teto (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+  }
+  // Embaixo do beiral, S volta para a parede e desce até o chão.
+  {
+    const w = comBeiral(10, M.COPROLITO), sim = iniciar(w, 130, 91), c = sim.colembolo;
+    acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+    let t = 0;
+    for (; t < 300 && c.modo !== TETO; t++) sim.step();
+    assert.equal(c.modo, TETO);
+    for (let k = 0; k < 3; k++) sim.step();
+    acao(sim, 'ENTRADA', { mx: 0, my: 1 });
+    for (t = 0; t < 300 && !(c.modo === CHAO && c.cy > 85); t++) sim.step();
+    assert.ok(c.modo === CHAO && c.cy > 85, `não voltou ao chão (${c.cx}, ${c.cy}, modo ${c.modo})`);
   }
 });
 

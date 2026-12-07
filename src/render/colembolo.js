@@ -1,6 +1,6 @@
 import { M } from '../sim/params.js';
 import { DRAW } from '../sim/snapshot.js';
-import { CHAO, PAREDE, AR, AGUA, MORTO, VOLTA } from '../sim/colembolo.js';
+import { CHAO, PAREDE, AR, AGUA, MORTO, TETO, VOLTA } from '../sim/colembolo.js';
 
 // O colêmbolo do J1, pintado célula a célula na camada da vista (como os nematoides): a textura reta
 // (colembolo-reto.png, 28 × 9, cabeça à direita) é deformada pela corrente de 7 elos do
@@ -107,6 +107,8 @@ function montar(col, w, st) {
       if (q > 0) { const a = -Math.PI / 2 + L * q * Math.PI / 2; F = [Math.cos(a), Math.sin(a)]; }
     }
   }
+  // Embaixo do beiral: de cabeça para baixo, o ventre para o teto.
+  else if (col.modo === TETO) { F = [col.face, 0]; c = -col.face; }
   else if (col.modo === AR || (col.modo === AGUA && col.submerso)) {
     const a = col.modo === AR ? col.ang * 2 * Math.PI / VOLTA : (col.face > 0 ? 0 : Math.PI);
     F = [Math.cos(a), Math.sin(a)]; c = col.modo === AR ? (col.espelho ? -1 : 1) : (col.face > 0 ? 1 : -1); apoio = false;
@@ -251,7 +253,7 @@ export function pintarColembolo(view, col, w, tick) {
 function calcularMembros(col, w) {
   const out = [];
   const fx = pose.fx, fy = pose.fy, nx = pose.nx, ny = pose.ny;
-  const apoiado = col.modo === CHAO || col.modo === PAREDE || (col.modo === AGUA && !col.submerso);
+  const apoiado = col.modo === CHAO || col.modo === PAREDE || col.modo === TETO || (col.modo === AGUA && !col.submerso);
   const agua = col.modo === AGUA;
   const passo = 4, fase = (col.odo / 256) / passo; // meio ciclo = um passo de `passo` células
   const [s1, s2] = T.segmentos;

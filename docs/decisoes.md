@@ -1586,6 +1586,32 @@ Ajustes do J1 (o que o Marco apontou ao aprovar):
     virar do avesso. Da parede para o chão, segue de cabeça para fora dela (descendo) ou para ela
     (subindo). Soltar a parede para o lado de fora continua virando o corpo de uma vez (ele dá as
     costas para a parede).
+- **Beiral curto: ele contorna** (decisão do Marco, 07/12, depois do teste no celular: "não é [o
+  nicho]... é a quina"). Achado: no bioporo ao lado de onde ele começa (semente 1, boca em x≈1000),
+  a boca tem um beiral de coprólito pendurado sobre o poço. No J1 aprovado havia uma colônia do recife
+  cobrindo esse beiral e ele saía subindo por ela (29 tiques); com a vegetação fora do chão, o beiral
+  virou teto e ele travava embaixo da quina. Opções postas: contornar beiral curto, vegetação como
+  trepadeira, ou manter e só o salto passar. Ele escolheu a primeira. A regra do J1 "não anda de
+  cabeça para baixo em teto" passa a ter uma exceção:
+  - Modo novo `TETO`: subindo a parede, se o teto em cima é um beiral áspero cuja ponta fica a até
+    `COLEMBOLO.BEIRAL` (10) passos para fora (andando embaixo dele, com degraus de até `DEGRAU`), e a
+    face de fora também é áspera, ele passa para baixo do beiral, de cabeça para baixo (os colêmbolos
+    andam embaixo das folhas). Teto mais comprido ou liso continua barrando.
+  - Embaixo do beiral, qualquer jeito de subir (W, o lado da parede, o lado da ponta) o leva para a
+    ponta; lá ele dobra a quina, sobe pela face de fora e, no topo, dobra a quina de cima como antes.
+    S volta para a parede e desce. Parado, fica agarrado; o teto que some ou molha o derruba.
+  - Contorno: depois da ponta, enquanto o jogador não muda o que aperta, o lado da ponta também sobe
+    a face de fora (não solta a parede) e, em cima do beiral, não o leva de volta para a ponta (ele
+    para em vez de cair). No celular, o polegar costuma apontar para onde o corpo está indo.
+  - Desenho: embaixo do beiral, o ventre e as pernas vão para o teto e as antenas para fora; a
+    virada da parede para o teto e do teto para a face de fora gira o corpo aos poucos. Caindo do
+    teto, endireita girando meia volta. A mira do salto embaixo do beiral sai para baixo.
+  - Medido na semente 1: o lado esquerdo do bioporo do início volta a sair (34 tiques, os quatro
+    jeitos de subir). Os outros pontos onde ele trava subindo parede na fase são os mesmos do J1
+    aprovado: teto comprido (13 a 80 passos até a ponta), bolsão fechado ou vão mais baixo que o
+    corpo; só um fica perto do limite (11 passos).
+  - Teste novo em `tests/colembolo.test.js`: beiral de 10 células contorna com lado, W, diagonal e
+    para fora; teto de 20 ou de pedra barra; S volta ao chão.
 
 ### Parte A: os elementos que faltam no mundo (aguardando o teste do Marco)
 

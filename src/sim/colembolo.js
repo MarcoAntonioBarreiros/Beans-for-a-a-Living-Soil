@@ -10,12 +10,13 @@ import { KIND, CARGA } from './particles.js';
 // tique: o mesmo estado e as mesmas entradas dão o mesmo resultado.
 //
 // Modos: CHAO (andando no chão), PAREDE (agarrado a uma parede áspera; lado = de que lado ela está),
-// AR (no salto ou caindo; o corpo gira), AGUA (boiando ou, submerso, subindo pelo plastrão) e MORTO.
+// AR (no salto ou caindo; o corpo gira), AGUA (boiando ou, submerso, subindo pelo plastrão), MORTO e
+// TETO (de cabeça para baixo embaixo de um beiral curto e áspero; lado = o da parede de onde veio).
 // Órgãos: colóforo (líquido: água, por enquanto) e plastrão (gás: ar comprimido, por enquanto), cada
 // um com conteúdo e doses. A fúrcula é a mola do salto.
 
-export const CHAO = 0, PAREDE = 1, AR = 2, AGUA = 3, MORTO = 4;
-export const NOME_MODO = ['chão', 'parede', 'ar', 'água', 'morto'];
+export const CHAO = 0, PAREDE = 1, AR = 2, AGUA = 3, MORTO = 4, TETO = 5;
+export const NOME_MODO = ['chão', 'parede', 'ar', 'água', 'morto', 'teto'];
 export const COLOFORO = 1, PLASTRAO = 2;
 // Conteúdo dos órgãos.
 export const VAZIO = 0, C_AGUA = 1, C_AR = 2;
@@ -32,6 +33,8 @@ for (let dy = -R - 2; dy <= R + 2; dy++) for (let dx = -R - 2; dx <= R + 2; dx++
   const d2 = dx * dx + dy * dy;
   if (d2 > R * R + R && d2 <= (R + 2) * (R + 2) + R) ANEL.push(dx, dy);
 }
+// Passo embaixo do beiral (sobTeto): segue o teto, chega à ponta ou volta à parede.
+const SEGUE = 0, PONTA = 1, NA_PAREDE = 2;
 const sign = v => (v > 0) - (v < 0);
 const isqrt = n => Math.floor(Math.sqrt(n));
 // Velocidade (vx, vy) limitada à norma v.
@@ -53,7 +56,7 @@ export class Colembolo {
     this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
     this.ang = 0; this.giro = 0; this.espelho = false;
     this.passo = 0; this.deriva = 0; this.odo = 0;
-    this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false;
+    this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null;
     this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
     this.morto = 0; this.causa = '';
     this.coloforo = { carga: VAZIO, agua: 0 };
@@ -222,9 +225,12 @@ export class Colembolo {
     for (const a of this.fila) this.executar(w, a);
     this.fila.length = 0;
     this.ambiente(w);
+    // O contorno do beiral (ver pendurar) acaba quando ele cai, boia ou morre.
+    if (this.modo !== PAREDE && this.modo !== TETO && this.modo !== CHAO) this.contorno = null;
     if (this.modo !== MORTO) {
       if (this.modo === CHAO) this.andar(w);
       else if (this.modo === PAREDE) this.escalar(w);
+      else if (this.modo === TETO) this.pendurar(w);
       else if (this.modo === AR) this.voar(w);
       else if (this.modo === AGUA) this.boiar(w);
       this.desencaixar(w);
@@ -244,7 +250,7 @@ export class Colembolo {
   lento(w) {
     const cx = this.cx, cy = this.cy;
     if (this.modo === AGUA) return K.LENTO;
-    const c = this.modo === PAREDE ? this.classe(w, cx, cy, this.lado, 0) : this.classe(w, cx, cy, 0, 1);
+    const c = this.modo === PAREDE ? this.classe(w, cx, cy, this.lado, 0) : this.modo === TETO ? this.classe(w, cx, cy, 0, -1) : this.classe(w, cx, cy, 0, 1);
     return c === 3 || this.molhado(w, cx, cy) ? K.LENTO : 256;
   }
   andar(w) {
@@ -253,6 +259,12 @@ export class Colembolo {
     if (a === 2) { this.modo = AGUA; return; }
     if (!a) { this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
+    // Acabou de contornar um beiral e chegou em cima dele: apertando para o lado da ponta (de onde
+    // veio), fica parado em vez de voltar para ela e cair, até mudar o que aperta.
+    if (this.contorno) {
+      if (mx !== this.contorno.mx || my !== this.contorno.my) this.contorno = null;
+      else if (mx === -this.contorno.L) { this.passo = 0; return; }
+    }
     // Parede encostada e W/S (ou o joystick para cima): agarra.
     if (my) {
       for (const L of [this.face, -this.face]) {
@@ -323,8 +335,11 @@ export class Colembolo {
     // Parede que não é áspera (molhou, virou lama): escorrega.
     if (this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.descer(); else this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
+    // Acabou de contornar um beiral: enquanto ele não mudar o que aperta, o lado de fora também sobe
+    // (quem ia para a ponta do beiral não solta a parede ao chegar nela; ver pendurar).
+    if (this.contorno && (mx !== this.contorno.mx || my !== this.contorno.my)) this.contorno = null;
     let v = my;
-    if (!v && mx === L) v = -1;
+    if (!v && (mx === L || (mx && this.contorno))) v = -1;
     if (!v && mx === -L) {
       // Para o outro lado: no pé da parede, anda; no alto, solta.
       // Solta virando de costas para a parede (o corpo deita de uma vez).
@@ -366,10 +381,68 @@ export class Colembolo {
     }
     // Chegou ao chão.
     if (v > 0) { this.descer(); return false; }
-    // Em cima, a parede inclina para dentro: afasta e sobe. Teto: não anda de cabeça para baixo.
+    // Em cima, a parede inclina para dentro: afasta e sobe.
     for (let k = 1; k <= K.DEGRAU; k++) {
       if (this.ocupa(w, cx - L * k, cy)) break;
       if (!this.ocupa(w, cx - L * k, ny)) return this.ir(cx - L * k, ny);
+    }
+    // Teto: não anda de cabeça para baixo, a não ser embaixo de um beiral curto e áspero, que ele
+    // contorna (a ponta a até BEIRAL passos).
+    if (this.beiralCurto(w, cx, cy, L)) { this.modo = TETO; this.face = -L; this.passo = 0; }
+    return false;
+  }
+
+  // ---------- Embaixo do beiral ----------
+  // Agarrado embaixo do beiral, de cabeça para baixo (como os colêmbolos embaixo das folhas). Subindo
+  // (W, ou qualquer lado), anda para a ponta; lá dobra a quina e sobe pela face de fora. S volta para
+  // a parede. Parado, fica agarrado. O teto que some ou deixa de ser áspero (molhou): cai.
+  // Contorno: depois da ponta, enquanto ele não mudar o que aperta, o lado da ponta sobe a face de
+  // fora (não solta a parede) e, em cima do beiral, não o leva de volta à ponta.
+  pendurar(w) {
+    const cx = this.cx, cy = this.cy, L = this.lado;
+    if (!this.ocupa(w, cx, cy - 1) || this.classe(w, cx, cy, 0, -1) !== 1) { this.cair(0, 0); return; }
+    const { mx, my } = this.entrada;
+    const d = my > 0 ? L : my < 0 || mx ? -L : 0;
+    if (!d) { this.passo = 0; return; }
+    this.face = d;
+    this.passo += (K.SOBE * this.lento(w)) >> 8;
+    while (this.passo >= ONE) {
+      this.passo -= ONE;
+      const p = this.sobTeto(w, this.cx, this.cy, d, L);
+      if (!p) { this.passo = 0; break; }
+      if (p[2] === NA_PAREDE) { this.modo = PAREDE; this.vert = 1; this.face = -L; break; }
+      this.ir(p[0], p[1]);
+      if (p[2] === PONTA) { this.modo = PAREDE; this.vert = -1; this.contorno = { mx, my, L }; break; }
+    }
+  }
+  // Um passo embaixo do teto, de (x, y) no sentido d (L: o lado da parede de onde ele veio). Devolve
+  // [x, y, SEGUE] (o teto continua, degraus de até DEGRAU para cima ou para baixo), [x, y, PONTA] (no
+  // sentido de fora o teto acabou: a posição já é na face de fora, uma célula acima) ou
+  // [x, y, NA_PAREDE] (no sentido da parede, chegou a ela); null se não passa.
+  sobTeto(w, x, y, d, L) {
+    const nx = x + d;
+    if (this.ocupa(w, nx, y)) {
+      // O teto desce à frente: passa por baixo; senão é parede.
+      for (let k = 1; k <= K.DEGRAU; k++) {
+        if (this.ocupa(w, x, y + k)) break;
+        if (!this.ocupa(w, nx, y + k)) return [nx, y + k, SEGUE];
+      }
+      return d === L ? [x, y, NA_PAREDE] : null;
+    }
+    if (this.ocupa(w, nx, y - 1)) return [nx, y, SEGUE];
+    // O teto sobe à frente (degrau) ou acabou.
+    for (let k = 1; k <= K.DEGRAU; k++) if (this.ocupa(w, nx, y - k - 1)) return [nx, y - k, SEGUE];
+    return d === -L && this.ocupa(w, x, y - 1) ? [nx, y - 1, PONTA] : null;
+  }
+  // O teto acima de (x, y) é um beiral curto e áspero que dá para contornar: ponta a até BEIRAL passos
+  // para fora da parede (lado L), áspero em todo o caminho e na face de fora.
+  beiralCurto(w, x, y, L) {
+    for (let n = 0; n < K.BEIRAL; n++) {
+      if (this.classe(w, x, y, 0, -1) !== 1) return false;
+      const p = this.sobTeto(w, x, y, -L, L);
+      if (!p) return false;
+      if (p[2] === PONTA) return this.classe(w, p[0], p[1], L, 0) === 1;
+      x = p[0]; y = p[1];
     }
     return false;
   }
@@ -388,6 +461,10 @@ export class Colembolo {
     if (this.modo === PAREDE) {
       this.ang = this.vert < 0 ? 3 * VOLTA / 4 : VOLTA / 4; this.espelho = this.vert < 0 ? this.lado < 0 : this.lado > 0;
       this.face = this.vert < 0 ? this.lado : -this.lado;
+    } else if (this.modo === TETO) {
+      // De cabeça para baixo, olhando para `face`: endireita girando meia volta (fica olhando para o
+      // outro lado), sem virar do avesso.
+      this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face > 0; this.face = -this.face;
     } else if (this.modo !== AR) { this.ang = this.face > 0 ? 0 : VOLTA / 2; this.espelho = this.face < 0; }
   }
   saltar(w, vx, vy, descarga) {
@@ -395,7 +472,7 @@ export class Colembolo {
     [vx, vy] = limitar(vx, vy, K.SALTO_V);
     if (!vx && !vy) return;
     // Orientação na saída (o desenho gira a partir dela).
-    if (this.modo !== PAREDE && vx) this.face = sign(vx);
+    if (this.modo !== PAREDE && this.modo !== TETO && vx) this.face = sign(vx);
     this.orientar();
     if (vx) this.face = sign(vx);
     this.modo = AR; this.vx = vx; this.vy = vy; this.passo = 0;
