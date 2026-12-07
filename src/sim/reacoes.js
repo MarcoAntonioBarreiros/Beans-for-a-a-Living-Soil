@@ -35,6 +35,16 @@ const pressed = (w, j) => w.mat[j] === M.GAS && w.sol[j] > 0;
 const flammable = (w, j) => w.mat[j] === M.GAS && QUEIMA[w.solk[j]] === 1;
 // Água com P dissolvido, e o óxido que ainda tem onde prender P.
 const plume = (w, j) => isWater(w, j) && w.solk[j] === SOL.FOSFATO && w.sol[j] > 0;
+// O P que o ácido solta não volta para o óxido (decisão do Marco, 07/12/2026). O ácido é o orgânico
+// da solubilizadora: ocupa os sítios do óxido e prende o Fe. Por isso só prende P o óxido intacto
+// (com todo o Fe, FE_STOCK; o primeiro ataque do ácido sempre tira Fe, então óxido atacado = óxido
+// que perdeu Fe) e sem ácido encostado.
+const acidOn = (w, i) => {
+  const x = i % w.width, y = w.top + Math.floor(i / w.width);
+  for (const [dx, dy] of N4) { const k = at(w, x + dx, y + dy); if (k >= 0 && acid(w, k)) return true; }
+  return false;
+};
+const fixes = (w, j) => w.mat[j] === M.OXIDO && w.solk[j] < P.P_FIXA_MAX && w.sol[j] >= P.FE_STOCK && !acidOn(w, j);
 const dryOrganic = (w, j) => w.mat[j] === M.ORGANICA && w.wat[j] * 256 < CAP[M.ORGANICA] * P.FOGO_SECO;
 const N8 = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 
@@ -54,8 +64,8 @@ export const REACOES = [
   { nome: 'ferro', rotulo: 'Ácido + óxido de ferro → ferro dissolvido (tinge a água); o óxido com P solta o P junto',
     mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && (w.sol[j] > 0 || w.solk[j] > 0), a: acid, taxa: P.REA_ACID_FE, energia: 'nenhuma: a água muda de cor (e a pluma de P volta)',
     reagir: (R, w, i, j) => R.rust(w, i, j) },
-  { nome: 'fixacao', rotulo: 'Água com P + óxido de ferro → o P fica preso no óxido (a pluma apaga)',
-    mats: [M.OXIDO], b: (w, j) => w.mat[j] === M.OXIDO && w.solk[j] < P.P_FIXA_MAX, a: plume, taxa: P.REA_FIXA, energia: 'nenhuma: a pluma perde o brilho',
+  { nome: 'fixacao', rotulo: 'Água com P + óxido de ferro intacto → o P fica preso no óxido (a pluma apaga); o óxido que o ácido atacou não prende mais',
+    mats: [M.OXIDO], b: fixes, a: plume, taxa: P.REA_FIXA, energia: 'nenhuma: a pluma perde o brilho',
     reagir: (R, w, i, j) => R.fix(w, i, j) },
   { nome: 'fosfato', rotulo: 'Água + superfosfato → P dissolvido (pluma)',
     mats: [M.SUPERFOSFATO], b: (w, j) => w.mat[j] === M.SUPERFOSFATO && w.sol[j] > 0, a: solvent, taxa: P.REA_P, energia: 'pluma com brilho fraco',
@@ -162,10 +172,11 @@ export class Reactions {
       w.quiet[w.chunkAt(x, y)] = 0;
       return;
     }
-    // Ácido e água com ferro se misturam trocando de lugar: o ácido de trás chega ao óxido e a poça
-    // inteira se tinge, em vez de a primeira camada tingida isolar o resto. Só troca: conserva.
-    if (w.solk[i] === SOL.FERRO && w.solk[j] === SOL.ACIDO && (h >>> 4) % P.SOL_MIX === 0) {
-      const s = w.sol[i]; w.sol[i] = w.sol[j]; w.solk[i] = SOL.ACIDO; w.sol[j] = s; w.solk[j] = SOL.FERRO;
+    // Ácido e água com o que ele tirou do óxido (ferro ou P) se misturam trocando de lugar: o ácido de
+    // trás chega ao óxido e a poça inteira se tinge, em vez de a primeira camada isolar o resto. Só
+    // troca: conserva.
+    if ((w.solk[i] === SOL.FERRO || w.solk[i] === SOL.FOSFATO) && w.solk[j] === SOL.ACIDO && (h >>> 4) % P.SOL_MIX === 0) {
+      const s = w.sol[i], k = w.solk[i]; w.sol[i] = w.sol[j]; w.solk[i] = SOL.ACIDO; w.sol[j] = s; w.solk[j] = k;
       w.quiet[w.chunkAt(x, y)] = 0;
       return;
     }
@@ -477,10 +488,11 @@ export class Reactions {
     release(w, x, y, 2, true);
   }
   // Ferro: o ácido da gota passa a carregar o ferro que tira do óxido (o ácido se gasta). O óxido
-  // com P preso solta também o P: a cada reação sai um dos dois, sorteado (o que restar sai depois);
-  // o óxido só se acaba quando não tem mais nenhum.
+  // com P preso solta também o P: o primeiro ataque tira Fe (o óxido fica marcado como atacado e não
+  // prende mais P); depois sai um dos dois, sorteado (o que restar sai depois); o óxido só se acaba
+  // quando não tem mais nenhum.
   rust(w, i, j) {
-    const daP = w.solk[i] > 0 && (!w.sol[i] || (hash(w.seed, w.tick, i, 96) & 1));
+    const daP = w.solk[i] > 0 && w.sol[i] < P.FE_STOCK && (!w.sol[i] || (hash(w.seed, w.tick, i, 96) & 1));
     if (daP) {
       const t = Math.min(w.solk[i], P.P_LIBERA);
       w.solk[j] = SOL.FOSFATO; w.sol[j] = t; w.solk[i] -= t;

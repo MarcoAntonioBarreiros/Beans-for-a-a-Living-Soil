@@ -1757,10 +1757,19 @@ experimento recarrega a página com `&exp=<id>`.
 - Pincéis na barra de baixo: cavar, água, fogo e a lista J2; abre com "Câmera" (tocar na tela não
   cava sem querer; `controls` ganhou a opção `inicial`).
 - O que apareceu montando a bancada:
-  - **P no óxido** **(perguntar ao Marco)**: a fixação aparece bem (a lâmina sobre o óxido perde 80%
-    do P em uns 10 s). Mas o ácido, no óxido com P, solta o Fe e quase nada de P: o P que sai volta
-    a grudar no mesmo óxido logo em seguida (fica uns 200 na água, contra 14 400 presos). O teste do
-    J2 passava porque pede só um pouco de P a mais.
+  - **P no óxido**: a fixação aparece bem (a lâmina sobre o óxido perde 80% do P em uns 10 s). Mas
+    o ácido, no óxido com P, soltava o Fe e quase nada de P: o P que saía voltava a grudar no mesmo
+    óxido logo em seguida (ficavam uns 200 na água, contra 14 400 presos). O teste do J2 passava
+    porque pede só um pouco de P a mais. **Decidido pelo Marco (07/12/2026): o P que o ácido solta
+    não refixa.** Ciência: o ácido do jogo é o orgânico da solubilizadora (citrato, oxalato), que
+    solta o P por competição pelos sítios do óxido e por quelação do Fe; um ácido mineral sozinho
+    até aumentaria a adsorção. No motor (`reacoes.js`): só prende P o óxido intacto (com todo o Fe,
+    `FE_STOCK`) e sem ácido encostado; o primeiro ataque do ácido sempre tira Fe, então o óxido
+    atacado é o que perdeu Fe, sem camada nova por célula. Achado junto: as células de água com o P
+    solto cobriam o óxido e o ácido de trás parava (sobrava ácido); a troca de lugar que já existia
+    entre ácido e água com Fe passou a valer também para a água com P. Na bancada, o copo de óxido
+    fica com uns 4 900 de P na água depois do ácido, e só um pouco (~100) volta a prender, no óxido
+    novo de baixo, quando o ácido acaba. O óxido atacado não prende mais P enquanto existir.
   - **N₂O** ficou fora: com palha, o fogo na zona de N₂O queimou o mesmo tanto e no mesmo ritmo do
     controle. Fica para a Parte B, quando a desnitrificante soltar o N₂O.
   - Bolsão anóxico: com areia por cima, a chuva sela a superfície da areia e a água não entra; com a

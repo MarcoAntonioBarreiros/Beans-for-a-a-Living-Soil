@@ -313,7 +313,7 @@ export const EXPERIMENTOS = [
   { id: 'fogo', nome: 'CO₂ apaga o fogo', montar: fogo,
     observar: 'Acenda as duas palhas; com o fogo pegando, solte o CO₂ na da direita. O CO₂ é pesado: escorre, enche o fundo da baia e apaga a chama e a brasa. A da esquerda (controle) segue queimando.' },
   { id: 'fosforo', nome: 'P no óxido', montar: fosforo,
-    observar: 'A lâmina de água com P (a que brilha) perde o brilho sobre o fundo de óxido de ferro (esquerda) e continua brilhando sobre a pedra (direita). Depois de apagar, troque a água por ácido: no copo de óxido ele deveria soltar o P preso e o Fe juntos (veja os números).' },
+    observar: 'A lâmina de água com P (a que brilha) perde o brilho sobre o fundo de óxido de ferro (esquerda) e continua brilhando sobre a pedra (direita). Depois de apagar, troque a água por ácido: no copo de óxido ele solta o Fe e o P preso, a lâmina volta a brilhar e o P não é preso de novo (veja os números).' },
   { id: 'pioverdina', nome: 'Pioverdina', montar: pioverdina,
     observar: 'Os dois copos têm pioverdina (verde luminoso). Despeje: água com Fe na esquerda, água pura na direita. Onde o Fe encontra a pioverdina, o brilho apaga; na direita a água pura só dilui.' },
   { id: 'anoxico', nome: 'Bolsão anóxico', montar: anoxico,

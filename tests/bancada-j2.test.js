@@ -62,6 +62,11 @@ test('bancada J2 — P: a pluma some sobre o óxido e fica sobre a pedra; o áci
   assert.equal(soluto(w, 88, 148, SOL.FOSFATO), p0, 'pedra: o P fica na água');
   roda(c, 300, [[w.tick, 0]]);
   assert.ok(soluto(w, 12, 72, SOL.FERRO) > 1000, `Fe na água: ${soluto(w, 12, 72, SOL.FERRO)}`);
+  // O P que o ácido solta não volta para o óxido (decisão do Marco): segue na água depois.
+  const p1 = soluto(w, 12, 72, SOL.FOSFATO);
+  assert.ok(p1 > 2000, `P solto pelo ácido: ${p1}`);
+  roda(c, 500);
+  assert.ok(soluto(w, 12, 72, SOL.FOSFATO) > p1 * 0.9, `P na água depois: ${soluto(w, 12, 72, SOL.FOSFATO)} de ${p1}`);
 });
 
 test('bancada J2 — pioverdina apaga com o Fe; a água pura só dilui', () => {
