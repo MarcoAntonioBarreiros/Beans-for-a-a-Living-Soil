@@ -1331,6 +1331,14 @@ Outros:
   o nematoide passam, e o que sobra reboca a parede) fica para quando a mecânica do jogo mostrar qual
   serve melhor; ele acha que essa talvez seja melhor.
 
+## 2026-12-06 — G4 aprovado
+
+- O Marco **aprovou o G4** (espaço vivo; commits `7a2e776` e `1f0a82a`). A minhoca funciona como
+  está; na etapa de clima (C1) ela **vira evento** (aviso, passagem e o que deixa depois; ver
+  `cargas-e-reacoes.md`, seção 7.4).
+- A pintura da raiz viva, rejeitada no primeiro teste, não foi tratada nesta aprovação: continua
+  como registrado acima, à espera do texto do Marco.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
