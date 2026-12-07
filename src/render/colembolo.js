@@ -85,11 +85,19 @@ function compor(furcula) {
 //   a TRIPA_X1, na frente), cheio até a fração energia/VIDA_MAX; cada trecho com a cor do bolo que
 //   está ali (o mais antigo atrás, perto da saída); o tubo vazio fica um pouco mais escuro que o corpo;
 // - hidratação: hidratado, um brilho molhado no dorso; abaixo de FOSCO, perde o brilho e a cor puxa
-//   para um bege acinzentado; abaixo de MURCHA[0], o tronco perde a linha de cima e, abaixo de
-//   MURCHA[1], a segunda (encolhe; o contorno é refeito por fora);
+//   para um bege acinzentado. "Murchar mais" (decisão do Marco, 07/12/2026): abaixo de MURCHA[0],
+//   [1] e [2], o corpo todo achata 1, 2 e 3 linhas (o tronco perde as linhas ACHATA_TRONCO, a
+//   cabeça as ACHATA_CABECA, até 2; o ventre e as pernas ficam no lugar e o dorso desce) e a
+//   cutícula enruga em listras transversais, mais juntas e mais fortes a cada nível (RUGAS);
 // - integridade: uma marca escura na cutícula a cada 1/MARCAS.length perdido; pisca vermelho no dano;
 // - pontinhos de colônia grudados (2 × 2, na cor dela) no dorso (linhas 1 e 2, acima do intestino).
-const TRIPA_Y = [3, 4], TRIPA_X0 = 2, TRIPA_X1 = 18, ESCURO = [58, 44, 34], FOSCO = 0.6, MURCHA = [0.4, 0.15];
+const TRIPA_Y = [3, 4], TRIPA_X0 = 2, TRIPA_X1 = 18, ESCURO = [58, 44, 34], FOSCO = 0.6, MURCHA = [0.6, 0.35, 0.15];
+// Murchar: linhas que saem, na ordem (tronco: a de baixo do dorso, uma do intestino, o dorso; cabeça:
+// as do meio). Rugas por nível de seca: a cada `passo` colunas do tronco, uma listra escura (força
+// `f`; sobre o intestino, metade) com uma clara do lado.
+const ACHATA_TRONCO = [2, 4, 1], ACHATA_CABECA = [3, 4], CABECA_X = 20;
+const RUGAS = [null, { passo: 4, f: 0.38 }, { passo: 3, f: 0.5 }, { passo: 2, f: 0.62 }], RUGA = [86, 78, 68], DOBRA = [238, 232, 220];
+let desceCabeca = 0;
 const BACO = [176, 166, 146], PISCA = [235, 72, 56], BRILHO = [[10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [22, 1], [23, 1]];
 const REFLEXO = [[4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 2], [16, 2], [21, 2], [22, 2], [23, 2], [24, 2]];
 // Cada marca: um risco de 3 células (as duas primeiras escuras, a última mais clara).
@@ -104,8 +112,7 @@ function medidas(col, tick) {
     const f = Math.min(1, (FOSCO - h) / FOSCO) * 0.55;
     for (let y = 0; y < T.H; y++) for (let x = 0; x < T.L; x++) if (corpo(x, y)) mistura(pix(x, y), BACO, f);
   }
-  if (h < MURCHA[0]) for (let x = 3; x <= 18; x++) miolo[pix(x, 1)] = 0;
-  if (h < MURCHA[1]) for (let x = 4; x <= 17; x++) miolo[pix(x, 2)] = 0;
+  const seco = h < MURCHA[2] ? 3 : h < MURCHA[1] ? 2 : h < MURCHA[0] ? 1 : 0;
   // Energia: o intestino.
   const n = TRIPA_X1 - TRIPA_X0 + 1, cheio = col.energia / MAX, bolo = col.bolo ?? [];
   for (let j = 0; j < n; j++) {
@@ -127,6 +134,17 @@ function medidas(col, tick) {
     for (const [x, y] of BRILHO) if (corpo(x, y)) mistura(pix(x, y), [255, 255, 255], 1);
     for (const [x, y] of REFLEXO) if (corpo(x, y)) mistura(pix(x, y), [196, 226, 246], 0.6);
   }
+  // Seca: rugas em listras no tronco (linhas 1 a 5; o colóforo, embaixo, não muda).
+  const ruga = RUGAS[seco];
+  if (ruga) for (let x = 2; x < CABECA_X - 1; x++) {
+    const r = (x - 2) % ruga.passo;
+    if (r > 1) continue;
+    for (let y = 1; y <= 5; y++) {
+      if (!corpo(x, y)) continue;
+      const f = TRIPA_Y.includes(y) ? ruga.f * 0.5 : ruga.f;
+      if (r === 0) mistura(pix(x, y), RUGA, f); else if (ruga.passo > 2) mistura(pix(x, y), DOBRA, f * 0.5);
+    }
+  }
   // Integridade: marcas e o piscar.
   const marcas = Math.min(MARCAS.length, Math.floor((1 - g) * MARCAS.length + 0.05));
   for (let m = 0; m < marcas; m++) {
@@ -139,6 +157,25 @@ function medidas(col, tick) {
     const c = p.cor, claro = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 190, cor = claro ? [c[0] * 0.74, c[1] * 0.74, c[2] * 0.74] : c;
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (corpo(x0 + dx, y0 + dy)) mistura(pix(x0 + dx, y0 + dy), cor, 1);
   }
+  // Seca: o corpo achata (por último, levando junto tudo o que foi pintado nele).
+  achatar(seco);
+}
+// Tira a linha `r` da coluna x da textura composta: o que está acima desce uma linha (o contorno é
+// refeito por fora depois da deformação). As linhas saem de cima para baixo, para os índices valerem.
+function tirarLinha(x, r) {
+  for (let y = r; y > 0; y--) {
+    const a = pix(x, y), b = pix(x, y - 1);
+    for (let k = 0; k < 4; k++) comp[4 * a + k] = comp[4 * b + k];
+    miolo[a] = miolo[b];
+  }
+  const t = pix(x, 0);
+  comp[4 * t + 3] = 0; miolo[t] = 0;
+}
+function achatar(seco) {
+  const tronco = ACHATA_TRONCO.slice(0, seco).sort((a, b) => a - b), cabeca = ACHATA_CABECA.slice(0, Math.min(seco, 2)).sort((a, b) => a - b);
+  desceCabeca = cabeca.length;
+  if (!seco) return;
+  for (let x = 0; x < T.L; x++) for (const r of x < CABECA_X ? tronco : cabeca) tirarLinha(x, r);
 }
 
 // Pose: vértices da corrente (em células do mundo), direção da cabeça (F) e lado do ventre (N).
@@ -360,7 +397,8 @@ function calcularMembros(col, w) {
   const parado = !col.entrada.mx && !col.entrada.my;
   for (let j = 0; j < 2; j++) {
     const [as, ad] = T.antenas[j];
-    const [bx, by] = ponto(as, ad - T.eixo - 0.5);
+    // A cabeça murcha (desceCabeca linhas): a base da antena desce junto.
+    const [bx, by] = ponto(as, ad + desceCabeca - T.eixo - 0.5);
     let base = Math.atan2(fy - ny * 0.45, fx - nx * 0.45);
     if (col.modo === AR) base = Math.atan2(fy - ny * 0.2, fx - nx * 0.2);
     let curva = 6 * RAD;

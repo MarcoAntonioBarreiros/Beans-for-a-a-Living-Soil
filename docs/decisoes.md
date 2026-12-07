@@ -2176,8 +2176,9 @@ das camadas novas.
   escuro fraco. Até 10 faixas; com mais, as duas vizinhas que somam menos se misturam (confirmar).
 - **As fezes puxam para a cor da comida** (confirmar): a pelota fica 31% na cor da faixa mais antiga.
 - **Hidratação:** cheio, o corpo brilha (reflexo branco e azulado no dorso). Abaixo de 60% fica fosco,
-  puxando para um bege baço; abaixo de 40% murcha (a linha de cima do dorso afunda); abaixo de 15%
-  murcha mais (a segunda linha também afunda) (confirmar os limiares).
+  puxando para um bege baço, e murcha: o corpo achata e a cutícula enruga (ver "murchar mais", na
+  seção seguinte). Na primeira versão, abaixo de 40% e de 15% só o dorso afundava 1 e 2 linhas, e
+  isso quase não se via no zoom normal.
 - **Integridade:** em cada dano (mordida, ou perda de 40 ou mais num tique) o corpo pisca em vermelho
   por 14 tiques. A cutícula ganha de 0 a 6 arranhões, um a cada ~17% perdidos. Abaixo de 30% ele anda
   a 62% da velocidade (confirmar).
@@ -2217,6 +2218,40 @@ Em `tests/bancada-e1.test.js`:
 - **Fezes:** pelotas, e os pontinhos saem junto com elas.
 - **Determinismo.**
 - **Na fase:** ele come uma colônia do recife e o livro do N fecha.
+
+## 2026-12-07 — E1 Parte B2: a hidratação "murcha mais"
+
+Decisão do Marco (07/12/2026), trazida pela sessão principal, depois do vídeo das medidas, em que o
+murchar de 1 linha quase não se via: "O corpo todo achata e a cutícula enruga em listras à medida
+que seca; é o que acontece com um colêmbolo desidratado". O fosco fica como estava; o colóforo não
+muda. É uma camada por cima do desenho do J1, como as outras medidas (`medidas` e `achatar`, em
+`src/render/colembolo.js`). O desenho de antes ficou guardado no commit `b0235c9`.
+- **Três níveis de seca** (confirmar os limiares):
+  - abaixo de 60% (junto com o fosco): o corpo achata 1 linha; rugas leves, uma listra a cada 4
+    colunas do tronco;
+  - abaixo de 35%: achata 2 linhas; uma listra a cada 3;
+  - abaixo de 15%: achata 3 linhas; uma listra a cada 2, mais escura.
+- **Achatar:** o ventre, as pernas, a fúrcula e o colóforo ficam no lugar; o dorso desce. O tronco
+  perde, em ordem, a linha de baixo do dorso, uma linha do intestino e a linha de cima, e o intestino
+  fica sempre com pelo menos 1 linha à vista. A cabeça perde 1 linha no primeiro nível e 2 nos
+  outros, e a base das antenas desce junto. Tudo o que está pintado no corpo (intestino, arranhões,
+  pontinhos) achata junto.
+- **Rugas:** listras transversais escuras no tronco, com uma faixa clara ao lado (a dobra) nos dois
+  primeiros níveis. Sobre o intestino, a força é a metade, para a energia continuar legível. Não
+  pegam o colóforo.
+- **Conferido no zoom normal da fase** (semente 3, tela 2768 × 1720): 78%, 50%, 25% e 7% se distinguem
+  a olho. Entre 78% e 50% muda o brilho, a cor e a altura; de 50% para 25% e de 25% para 7%, a altura
+  (4 px a cada nível) e as rugas. O par mais próximo é 25% e 7%.
+
+## 2026-12-07 — E1 Parte B: o site de teste serve a `ecossistema-e1`
+
+Decisão do Marco (07/12/2026), trazida pela sessão principal:
+- Até ele aprovar a Parte B, o GitHub Pages serve a `ecossistema-e1`, e não a `main`, para ele testar
+  no celular. A troca foi feita pela sessão principal; a sessão da Parte B não mexe na configuração
+  do Pages.
+- Na aprovação, a `main` recebe a branch e o Pages volta para a `main`.
+- Cada push na `ecossistema-e1` vai direto para o site; por isso, **o `npm test` tem de passar antes
+  de cada push**.
 
 ## Em aberto
 
