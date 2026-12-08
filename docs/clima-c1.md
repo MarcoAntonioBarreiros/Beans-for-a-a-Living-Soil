@@ -11,7 +11,9 @@ do mapa levando a cada coisa nova. Paradas para o Marco testar.
 Licença: **causa e direção verdadeiras; tempo, escala, intensidade e brilho do jogo.**
 
 **Estado (08/12/2026):** Parte A, Parte B (B1, B2, B2b e B3) e Parte C feitas e na main. A Parte C
-está em teste pelo Marco. Do handoff do B3 ficaram para depois: o micélio que murcha nas pontas, as
+está em teste pelo Marco. Ajuste do B3 (08/12): a cor do recife só vai embora na seca longa (desbota
+com 5 dias seguidos sem chuva, encolhe com 8, extremo com 12; o roteiro traz veranicos longos de 6 a
+12 dias); ver `decisoes.md`. Do handoff do B3 ficaram para depois: o micélio que murcha nas pontas, as
 leveduras e a Serratia que racham, e o arsenal que alterna brilho e fosco. As decisões e os números
 estão em `decisoes.md`.
 

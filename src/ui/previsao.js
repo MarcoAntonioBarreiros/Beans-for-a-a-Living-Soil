@@ -54,9 +54,9 @@ export function faixaPrevisao(sim) {
     // Hoje com a chuva já passada ou caindo: o contorno diz.
     ctx.strokeStyle = cl.chovendo() ? '#84bee8' : '#d8cfb6'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, Q - 1, Q - 1);
     const hoje = dias[0], hr = t => `${String(Math.floor(t * 24 / cl.dia)).padStart(2, '0')}h`;
-    legenda.textContent = dias.map((d, k) => `${NOME_DIA(k)}: ${d.tipo ? `${NOME_CHUVA[d.tipo]} às ${hr(d.inicio)}` : d.veranico ? 'sol (veranico)' : 'sol'}`).join(' · ');
+    legenda.textContent = dias.map((d, k) => `${NOME_DIA(k)}: ${d.tipo ? `${NOME_CHUVA[d.tipo]} às ${hr(d.inicio)}` : d.longo ? 'sol (veranico longo)' : d.veranico ? 'sol (veranico)' : 'sol'}`).join(' · ');
     el.title = `Previsão: ${legenda.textContent}`;
-    legenda.textContent = hoje.tipo ? `hoje: ${NOME_CHUVA[hoje.tipo]} às ${hr(hoje.inicio)}` : `hoje: sol${hoje.veranico ? ' (veranico)' : ''}`;
+    legenda.textContent = hoje.tipo ? `hoje: ${NOME_CHUVA[hoje.tipo]} às ${hr(hoje.inicio)}` : `hoje: sol${hoje.longo ? ' (veranico longo)' : hoje.veranico ? ' (veranico)' : ''}`;
   }
   return { el, atualizar };
 }

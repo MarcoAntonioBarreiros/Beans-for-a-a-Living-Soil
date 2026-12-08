@@ -2,7 +2,7 @@ import { M, P, CLIMA, MINHOCA as MH, RECIFE_AGUA as RA } from '../sim/params.js'
 import { NOME_CHUVA, solDaHora } from '../sim/clima.js';
 import { balance } from '../sim/water.js';
 import { tomDaAgua, ESPECIE as E } from '../sim/recife.js';
-import { NOME_TOM, NOME_ESTIMULO, ensaio, familias, NOME_FAMILIA } from '../sim/bancada-c1.js';
+import { NOME_TOM, NOME_ESTIMULO, ensaio, familias, NOME_FAMILIA, SECAS } from '../sim/bancada-c1.js';
 import { ATRAI, EVITA } from '../sim/minhoca.js';
 
 // Depuração do C1 (clima, Parte A) no painel da fase: os botões da chuva (garoa, moderada, forte,
@@ -62,6 +62,17 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     b.type = 'button'; b.textContent = nome; b.title = `depuração: põe a memória da chuva em ${Math.round(v * 100 / 256)}%`;
     b.onclick = () => acao({ ferramenta: 'UMIDADE', x: v });
     pMem.append(b);
+  }
+  // B3 (08/12): os dias seguidos sem chuva (o tom do recife): para a chuva e põe os dias (ação SECA) e a
+  // memória de quem está assim (ação UMIDADE).
+  { const p = linhaBotoes('Dias sem chuva (depuração):');
+    for (const [d, v, rotulo] of SECAS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = rotulo.replace(' sem chuva', '').replace('Normal (2 dias)', 'normal (2)');
+      b.title = `depuração: para a chuva e põe ${d} dias seguidos sem chuva (memória da chuva em ${Math.round(v * 100 / 256)}%)`;
+      b.onclick = () => { acao({ ferramenta: 'CLIMA', tipo: 0 }); acao({ ferramenta: 'UMIDADE', x: v }); acao({ ferramenta: 'SECA', x: d }); };
+      p.append(b);
+    }
   }
   { const p = linhaBotoes('Endógica:'), b = document.createElement('button'); b.type = 'button'; b.textContent = 'chamar agora'; b.title = 'depuração: ela vem como evento, sem esperar a chuva'; b.onclick = () => acao({ ferramenta: 'ENDOGICA' }); p.append(b); }
   // B2b: estímulos à frente da cabeça (o que atrai embaixo do caminho, o que ela evita no caminho), as
@@ -183,7 +194,7 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     const h = clima.hora(w), sol = solDaHora(h, clima.dia);
     por('hora', `${relogio(h)}, ${sol ? `dia (sol ${Math.round(sol * 100 / 256)}%)` : 'noite'}; a evaporação segue o sol`);
     const dias = clima.previsao(w), hr = x => `${String(Math.floor(x * 24 / clima.dia)).padStart(2, '0')}h`;
-    const nomeDia = x => x.tipo ? `${NOME_CHUVA[x.tipo]} às ${hr(x.inicio)}` : x.veranico ? 'sol (veranico)' : 'sol';
+    const nomeDia = x => x.tipo ? `${NOME_CHUVA[x.tipo]} às ${hr(x.inicio)}` : x.longo ? 'sol (veranico longo)' : x.veranico ? 'sol (veranico)' : 'sol';
     por('roteiro', clima.roteiro ? `dia ${dias[0].dia}; hoje ${nomeDia(dias[0])}; depois: ${dias.slice(1).map(nomeDia).join(', ')}` : 'desligado (só os botões)');
     const m = clima.molhado();
     const pc = v => `${Math.round(v * 100 / 256)}%`;
@@ -196,7 +207,8 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     const a = mh?.anecica, NOME_A = ['subindo', 'puxando palha', 'descendo', 'parada na galeria', 'perto da boca (temporal)', 'enrolada no fundo (seca)'];
     por('anec', a ? `${NOME_A[a.estado] ?? '—'}; ${a.vontade(w) === 'fuga' ? 'desceu para a endógica passar' : `quer ${({ puxar: 'puxar palha (noite molhada)', boca: 'ficar na boca (temporal)', estiva: 'enrolar no fundo (seca)', baixo: 'ficar parada no repouso' })[a.vontade(w)]}`}` : 'não há');
     const ra = sim.recifeAgua, k = ra?.contas;
-    por('recife', ra ? `tom da água: ${NOME_TOM[tomDaAgua(w)]}; incharam ${k.incharam}, voltaram ${k.voltaram}, viraram pó ${k.viraramPo}; Pilobolus disparou ${k.disparos} chapéus (de dia, acima de ${pc(RA.PILO_UMIDO)}), refez ${k.refeitos}` : '—');
+    const ds = clima.diasSemChuva(w);
+    por('recife', ra ? `${w.rain > 0 ? 'chovendo' : `${ds < 10 ? ds.toFixed(1) : Math.round(ds)} dias sem chuva`} (desbota com ${RA.DIAS[0]}, encolhe com ${RA.DIAS[1]}, extremo com ${RA.DIAS[2]}); tom da água: ${NOME_TOM[tomDaAgua(w)]}; incharam ${k.incharam}, voltaram ${k.voltaram}, viraram pó ${k.viraramPo}; Pilobolus disparou ${k.disparos} chapéus (de dia, acima de ${pc(RA.PILO_UMIDO)}), refez ${k.refeitos}` : '—');
     const fam = familias(sim), quando = { liquen: '', musgo: ' (enrola do tom secando em diante, abre molhado)',
       rede: ` (esclerócio do tom seco em diante; frutifica secando, de dia, a até ${RA.FRUTO_LUZ} da superfície)`, esporangio: ' (ao secar)',
       actino: ' (lufada na primeira chuva depois da seca)', aspergillus: ' (no seco)' };

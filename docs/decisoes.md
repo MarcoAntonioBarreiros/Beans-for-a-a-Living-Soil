@@ -2834,6 +2834,49 @@ suspenso** sobre o pé-de-grade, onde estão as câmaras e as galerias do horizo
   convencional tem o pé raso e o direto não; a semana antes é reproduzível; as bancadas lencol e
   suspenso; a casca raspada só em cima; mesma bancada, mesma grade.
 
+## 2026-12-08 — B3: a cor do recife só vai embora na seca longa
+
+Pedido do Marco (decisão dele): qualquer dia de sol deixava o recife branco, e ele ficava quase sempre
+assim. Agora a cor só vai embora na seca longa, contada em dias seguidos sem chuva.
+
+### O que mudou
+- **O tom sai dos dias sem chuva** (`clima.semChuva`, `diasSemChuva`), não só da memória. Normal (cor
+  cheia) do molhado até 5 dias; desbotado com 5; encolhe e vira pó com 8; extremo com 12
+  (`RECIFE_AGUA.DIAS: [5, 8, 12]`). "Molhado" (incha) só chovendo ou no primeiro dia depois da chuva
+  com a memória ≥ `UMIDO` (200).
+- **A chuva devolve a cor na hora:** chovendo, o tom é 0 e a colônia é repintada na passada seguinte
+  (`PERIODO`, < 1 s).
+- **O desbotado é fosco e mais escuro, nunca branco:** novos `BRILHO`/`CINZA` (e os do líquen); o
+  líquen vai para um cinza-amarronzado (`CINZA_ALVO [96, 90, 80]`), nunca mais claro que a própria
+  célula. Teste: nenhuma cor de tom seco fica mais clara nem mais viva que a cor cheia.
+- **Veranico longo no roteiro** (`ROTEIRO.LONGO: [6, 12]`, `LONGO_CHANCE: 128`): a cada par de blocos
+  (16 dias), meia chance de um veranico de 6 a 12 dias, com um dia de chuva antes e um depois (a seca
+  dura exatamente o sorteado; dois longos nunca se juntam); nunca nos primeiros 16 dias. Em 300
+  sementes, a seca mais longa do roteiro é de 12 dias. A previsão mostra "sol (veranico longo)".
+- **A fase começa no normal:** no máximo `SECA_INICIO` (2) dias sem chuva contados do roteiro antes
+  da partida.
+- **Depuração:** ação `SECA` (põe d dias sem chuva). Na bancada parada (`fixa`), o número fica onde o
+  botão põe.
+- **Bancadas:** em `recife` e `recife-familias`, os botões "Secando"/"Veranico" viraram "Normal (2 dias
+  sem chuva)", "5 dias", "8 dias" e "12 dias sem chuva"; no `roteiro`, "Seca de 8 dias". O painel da
+  fase ganhou a linha "Dias sem chuva (depuração)" e mostra os dias contados.
+
+### Minhas propostas (confirmar)
+- As faixas 5, 8 e 12 dias (o Marco disse "uns"), `SECA_INICIO` 2, `LONGO_CHANCE` 128 por 16 dias e o
+  dia de chuva em volta do longo "(confirmar)".
+- "Molhado" só no primeiro dia depois da chuva "(confirmar)".
+- As cores novas do desbotado "(confirmar)".
+- **Muda coisa aprovada no B3:** esporos, conídios, lufada e frutificação esperam 5 dias sem chuva;
+  esclerócio, encolher e as redes pararem esperam 8 "(confirmar)".
+
+### Testes
+- `tests/c1b4.test.js`: o tom pelos dias (faixa larga do normal, mesmo com a memória baixa); o
+  desbotado nunca mais claro nem mais vivo, a média escurece a cada faixa, nenhuma célula branca, a
+  chuva devolve a cor numa passada; o veranico longo (6 a 12 dias, cercado de chuva, nunca no começo,
+  reproduzível); a fase começa no normal.
+- `c1b` e `c1b3` passam a usar os botões novos; o teste dos blocos do roteiro pula o par com veranico
+  longo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

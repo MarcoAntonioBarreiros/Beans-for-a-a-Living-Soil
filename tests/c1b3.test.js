@@ -11,7 +11,7 @@ import { ESPECIE as E } from '../src/sim/recife.js';
 // C1, Parte B (B3 por família; docs/clima-c1.md): na bancada recife-familias (recortes da fase,
 // memória da chuva fixa nos botões), o líquen fica verde ao molhar e volta ao cinza no seco; o musgo
 // enrola e abre; os esporângios soltam esporos ao secar; a rede rasa do mixomiceto frutifica (com
-// luz) e a funda não; no veranico as redes viram esclerócio e acordam com a chuva; o actinomiceto solta
+// luz) e a funda não; na seca longa as redes viram esclerócio e acordam com a chuva; o actinomiceto solta
 // a lufada na primeira chuva depois da seca; o Aspergillus solta conídios no seco.
 
 const montar = () => {
@@ -40,9 +40,9 @@ test('C1 B3 — o recife por família: verde, enrola, esporos, frutifica, escler
   assert.equal(verde(sim), 100, 'molhado, o líquen fica verde');
   roda(c, 200);
   assert.ok(sim.clima.molhado() >= K.UMIDO, 'depois da chuva curta a memória fica molhada');
-  // Secando: cinza, esporos, enrola, conídios, a rede rasa frutifica (de dia, com luz).
-  botao(c, 'Secando'); roda(c, 120);
-  assert.equal(verde(sim), 0, 'secando, o líquen volta ao cinza');
+  // 5 dias sem chuva: desbota, esporos, enrola, conídios, a rede rasa frutifica (de dia, com luz).
+  botao(c, `${K.DIAS[0]} dias`); roda(c, 120);
+  assert.equal(verde(sim), 0, 'sem chuva, o líquen perde o verde');
   assert.ok(k.esporos > 10, `os esporângios soltaram os esporos (${k.esporos})`);
   assert.ok(k.frutos >= 1, 'a rede rasa frutificou');
   const novos = sim.recifeAgua.colonias.filter(q => q.tipo === 'esporangio' && q.matura);
@@ -54,8 +54,8 @@ test('C1 B3 — o recife por família: verde, enrola, esporos, frutifica, escler
   assert.ok(k.enrolaram > 0, 'o musgo enrolou');
   assert.ok(k.conidios > 0, 'o Aspergillus soltou conídios');
   assert.equal(k.lufadas, 0, 'sem chuva, nada de lufada');
-  // Veranico: as redes viram esclerócio e param.
-  botao(c, 'Veranico'); roda(c, 400);
+  // 8 dias sem chuva: as redes viram esclerócio e param.
+  botao(c, `${K.DIAS[1]} dias`); roda(c, 400);
   assert.ok(k.esclerocio > 0, 'os fios finos recolheram');
   assert.ok(redes(c, 'rede funda').every(r => r.duro), 'a rede funda virou esclerócio');
   // A primeira chuva depois da seca: a lufada; as redes acordam; o musgo abre.
@@ -70,6 +70,6 @@ test('C1 B3 — o recife por família: verde, enrola, esporos, frutifica, escler
 });
 
 test('C1 B3 — a bancada por família é reproduzível', () => {
-  const um = () => { const c = montar(); roda(c, 30); botao(c, 'Secando'); roda(c, 300); botao(c, 'Veranico'); roda(c, 200); botao(c, 'Chuva'); roda(c, 100); return JSON.stringify(c.sim.recifeAgua.contas); };
+  const um = () => { const c = montar(); roda(c, 30); botao(c, `${K.DIAS[0]} dias`); roda(c, 300); botao(c, `${K.DIAS[1]} dias`); roda(c, 200); botao(c, 'Chuva'); roda(c, 100); return JSON.stringify(c.sim.recifeAgua.contas); };
   assert.equal(um(), um());
 });

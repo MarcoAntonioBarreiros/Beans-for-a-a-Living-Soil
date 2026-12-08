@@ -37,19 +37,22 @@ const TIPO = {
 };
 const CABECA = new Set([E.STEMONITIS, E.ESPORANGIO, E.ASPERGILLUS]);
 const luma = c => (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8;
-const LUMA_VERDE = luma(K.VERDE_LIQUEN);
+const LUMA_VERDE = luma(K.VERDE_LIQUEN), LUMA_ALVO = luma(K.CINZA_ALVO);
 
-// A cor `c` no tom n: o líquen seco vai para o cinza claro (CINZA_ALVO), o musgo escurece, o resto
-// acinzenta (para o cinza do próprio claro e escuro). O talo do líquen molhado vai para o verde da alga
+// A cor `c` no tom n: o líquen seco vai para o cinza-amarronzado (CINZA_ALVO), o musgo escurece, o
+// resto acinzenta (para o cinza do próprio claro e escuro). O talo do líquen molhado vai para o verde da alga
 // (verde, de 0 a 100), mantendo o claro e o escuro da célula.
-function tingir(c, n, tipo, verde = 0, ponta = false) {
+export function tingir(c, n, tipo, verde = 0, ponta = false) {
   // A ponta vermelha da Cladonia acinzenta como o resto do recife (não vai para o cinza claro).
   const liq = tipo === 'liquen' && !ponta;
   const B = (liq ? K.BRILHO_LIQUEN : tipo === 'musgo' ? K.BRILHO_MUSGO : K.BRILHO)[n];
   const G = (liq ? K.CINZA_LIQUEN : tipo === 'musgo' ? K.CINZA_MUSGO : K.CINZA)[n];
   if (B !== 100 || G !== 0) {
-    const l = luma(c), claro = liq && G > 0;
-    for (let k = 0; k < 3; k++) c[k] = Math.max(0, Math.min(255, Math.round((c[k] + ((claro ? K.CINZA_ALVO[k] : l) - c[k]) * G / 100) * B / 100)));
+    // O líquen seco vai para o cinza-amarronzado CINZA_ALVO, nunca mais claro que a própria célula
+    // (pedido do Marco, 08/12: o desbotado é fosco e apagado, nunca branco); o resto, para o cinza do
+    // próprio claro e escuro. Com BRILHO abaixo de 100, fica mais escuro que a cor cheia.
+    const l = luma(c), alvo = liq && G > 0, f = Math.min(1, l / LUMA_ALVO);
+    for (let k = 0; k < 3; k++) c[k] = Math.max(0, Math.min(255, Math.round((c[k] + ((alvo ? K.CINZA_ALVO[k] * f : l) - c[k]) * G / 100) * B / 100)));
   }
   if (verde > 0 && !ponta) {
     const l = luma(c), a = verde * K.VERDE_MIX / 10000;

@@ -68,20 +68,35 @@ export function luzDaHora(h, dia = K.DIA, chovendo = false) {
 // {tipo (0 = sem chuva), inicio (tique do dia), duracao, veranico (o dia faz parte do veranico do
 // bloco)}. Os dias vêm em blocos de ROTEIRO.DIAS: em cada bloco, um veranico e, fora dele, alguns dias
 // de chuva (params.js, CLIMA.ROTEIRO). Inteiros e hash: a mesma semente dá o mesmo roteiro.
+// O veranico longo dos dias [16p, 16p + 16) (o par de blocos p), ou null: [primeiro dia, fim). Ele
+// cabe no par com folga de um dia de cada lado: o dia antes e o dia depois dele chovem (diaDoRoteiro),
+// para a seca durar exatamente de LONGO[0] a LONGO[1] dias e dois veranicos longos nunca se juntarem.
+export function veranicoLongo(semente, p) {
+  const R = K.ROTEIRO, N2 = 2 * R.DIAS;
+  if (p < 1 || hash(semente, p, 0, 724) % 256 >= R.LONGO_CHANCE) return null;
+  const L = R.LONGO[0] + hash(semente, p, 1, 724) % (R.LONGO[1] - R.LONGO[0] + 1);
+  const s = p * N2 + 1 + hash(semente, p, 2, 724) % (N2 - L - 1);
+  return [s, s + L];
+}
 export function diaDoRoteiro(semente, d, dia = K.DIA) {
   const R = K.ROTEIRO, N = R.DIAS, b = Math.floor(d / N), j = d - b * N;
   const h = (id, canal) => hash(semente, b, id, canal);
+  // O veranico longo passa por cima do bloco.
+  const vl = veranicoLongo(semente, Math.floor(d / (2 * N)));
+  if (vl && d >= vl[0] && d < vl[1]) return { tipo: 0, inicio: 0, duracao: 0, veranico: true, longo: true };
+  // O dia antes e o dia depois do veranico longo chovem (ver veranicoLongo).
+  const borda = !!vl && (d === vl[0] - 1 || d === vl[1]);
   const L = R.VERANICO[0] + h(0, 720) % (R.VERANICO[1] - R.VERANICO[0] + 1);
   const v0 = h(1, 720) % (N - L + 1);
   const veranico = j >= v0 && j < v0 + L;
   const sem = { tipo: 0, inicio: 0, duracao: 0, veranico };
-  if (veranico || (R.PRIMEIRO && d === 0)) return sem;
+  if (!borda && (veranico || (R.PRIMEIRO && d === 0))) return sem;
   // Os dias de chuva: os k dias fora do veranico (e fora do dia 0) com o menor sorteio.
   const livres = [];
   for (let k = 0; k < N; k++) if (!(k >= v0 && k < v0 + L) && !(R.PRIMEIRO && b === 0 && k === 0)) livres.push(k);
   const k = Math.min(livres.length, R.CHUVOSOS[0] + h(2, 720) % (R.CHUVOSOS[1] - R.CHUVOSOS[0] + 1));
   const ordem = livres.map(x => [h(x, 721), x]).sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, k).map(p => p[1]);
-  if (!ordem.includes(j)) return sem;
+  if (!borda && !ordem.includes(j)) return sem;
   const soma = R.PESOS.reduce((a, c) => a + c, 0);
   let r = h(j, 722) % soma, tipo = 0;
   while (r >= R.PESOS[tipo]) r -= R.PESOS[tipo++];
@@ -132,6 +147,15 @@ export class Clima {
     const U = K.UMIDADE;
     this.umidade = Math.min(U.MAX, Math.floor(U.MAX * (op.umidade ?? U.INICIO) / 256));
     this.chuvasN = 0;
+    // B3 (08/12): o tique em que parou de chover (o recife conta os dias seguidos sem chuva). Na fase,
+    // os dias sem chuva do roteiro antes da partida, até SECA_INICIO (o recife começa no normal). Na
+    // bancada fixa, os dias ficam onde os botões põem (ação SECA).
+    this.secoDesde = 0; this.secoFixo = 0;
+    if (this.roteiro) {
+      let n = 0;
+      while (n < 2 * K.ROTEIRO.DIAS && !diaDoRoteiro(w.seed, -1 - n, this.dia).tipo) n++;
+      this.secoDesde = -Math.min(n, K.SECA_INICIO) * this.dia;
+    }
     // Parte C: o lençol (na fase; na bancada, op.lencol = {sub, fim}) e os poros que a água livre deixou
     // numa varredura (por coluna).
     // op.lencol: {sub (capacidade do subsolo por coluna), fim (a primeira linha que ele não enche; padrão:
@@ -148,6 +172,11 @@ export class Clima {
   // A memória da chuva, de 0 a 256; porUmidade: põe a memória em v/256 (ação UMIDADE, depuração e bancada).
   molhado() { return Math.floor(this.umidade * 256 / K.UMIDADE.MAX); }
   porUmidade(v) { this.umidade = Math.floor(K.UMIDADE.MAX * Math.max(0, Math.min(256, v)) / 256); }
+  // B3: há quantos tiques não chove (0 chovendo) e em dias; porDias: põe d dias sem chuva (ação SECA).
+  // Na bancada fixa, o número fica parado em secoFixo.
+  semChuva(w) { return w.rain > 0 ? 0 : this.fixa ? this.secoFixo : Math.max(0, w.tick - this.secoDesde); }
+  diasSemChuva(w) { return this.semChuva(w) / this.dia; }
+  porDias(w, d) { this.secoFixo = Math.round(Math.max(0, d) * this.dia); this.secoDesde = w.tick - this.secoFixo; }
 
   // ---- Hora e sol ----
   hora(w) { return ((w.tick + this.desvio) % this.dia + this.dia) % this.dia; }
@@ -250,6 +279,8 @@ export class Clima {
     // (bancada), na mesma medida por dia.
     const U = K.UMIDADE, f = K.DIA / this.dia;
     if (!this.fixa || w.rain) this.umidade = Math.max(0, Math.min(U.MAX, this.umidade + Math.round((U.CHUVA * w.rain - (w.rain ? 0 : sol)) * f)));
+    // Os dias sem chuva: chovendo, zera; na bancada fixa, ficam parados.
+    if (w.rain > 0) { this.secoDesde = w.tick; this.secoFixo = 0; }
     this.superficie(w, sol);
     if (this.ralos.length) this.drenar(w);
     if (this.fase) { this.piso(w); this.fora(w, sol); this.lateral(w); }

@@ -26,10 +26,19 @@ const K_LENTO = MINHOCA.LENTO;
 const chover = (t, tipo, x0, x1, duracao) => ({ tique: t, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo, x0, x1, duracao });
 const hora = (t, h) => ({ tique: t, ferramenta: 'HORA', x: Math.round(h * CLIMA.DIA / 24), y: 0, raio: 0 });
 const solo = m => CAP[m] > 0 && m !== M.RAIZ;
-// Parte B: a memória da chuva em v/256 (ação UMIDADE) e o nome do tom da água (recife.js, tomDaAgua).
+// Parte B: a memória da chuva em v/256 (ação UMIDADE), d dias seguidos sem chuva (ação SECA: o tom do
+// recife) e o nome do tom da água (recife.js, tomDaAgua). Os botões de seca põem os dois juntos.
 const umidade = (t, v) => ({ tique: t, ferramenta: 'UMIDADE', x: v, y: 0, raio: 0 });
+const seca = (t, d) => ({ tique: t, ferramenta: 'SECA', x: d, y: 0, raio: 0 });
 const pct = v => `${Math.round(v * 100 / 256)}%`;
-export const NOME_TOM = ['molhado: incha', 'normal', 'secando: perde a cor', 'seco: encolhe e vira pó', 'muito seco'];
+const RD = RA.DIAS;
+export const NOME_TOM = ['molhado: incha', 'normal (cor cheia)', `desbotado (fosco; ${RD[0]} dias sem chuva)`,
+  `seco: encolhe e vira pó (${RD[1]} dias sem chuva)`, `seca extrema (${RD[2]} dias sem chuva)`];
+// Os botões de seca: d dias sem chuva, com a memória da chuva de quem está assim (para a minhoca e o
+// Pilobolus, que leem a memória).
+export const SECAS = [[2, 170, 'Normal (2 dias sem chuva)'], [RD[0], 130, `${RD[0]} dias sem chuva`], [RD[1], 60, `${RD[1]} dias sem chuva`], [RD[2], 20, `${RD[2]} dias sem chuva`]];
+const botoesSeca = () => SECAS.map(([d, m, rotulo]) => ({ rotulo, gerar: t => [chover(t, 0), umidade(t, m), seca(t, d)] }));
+const diasTxt = (sim, w) => { const d = sim.clima.diasSemChuva(w); return w.rain > 0 ? 'chovendo' : `${d < 10 ? d.toFixed(1) : Math.round(d)} dias sem chuva`; };
 const relogio = (h, dia) => { const m = Math.floor(h * 24 * 60 / dia); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 // O trecho de um corte da fase entre os dois primeiros colos (longe da planta): x0 e o alto y0 (a
 // superfície a `acima` linhas do alto).
@@ -246,7 +255,8 @@ function longa() {
 // 6. Roteiro curto (B1): um trecho da fase (semente 1, da superfície para baixo) com o roteiro de safra
 // num dia de ROT.dia tiques (20 s; a chuva dura a mesma parte do dia e a memória da chuva molha e seca
 // na mesma medida por dia que na fase). Chove e seca sozinho, pelos dias do roteiro; a previsão fica no
-// painel. Os botões só mexem na memória da chuva, para ver o tom da água mudar sem esperar.
+// painel. Os botões mexem na memória da chuva e nos dias sem chuva, para ver o tom da água mudar sem
+// esperar.
 const ROT = { semente: 1, jw: 156, acima: 30, ralo: 3, dia: 600, hora: 0.3 };
 function roteiro() {
   const F = ROT, f = gerarFase(F.semente), sup = f.faixas.superficie, [x0, y0] = trecho(f, F.jw, F.acima);
@@ -260,15 +270,15 @@ function roteiro() {
     scene: deFase(c, f), previsao: true,
     clima: { sup: supCena, ralos: [{ x0: 2, x1: W - 3, y0: H - F.ralo, y1: H - 1 }], roteiro: true, dia: F.dia, hora: Math.round(F.hora * F.dia) },
     acoes: [
-      { rotulo: 'Memória molhada', gerar: t => [umidade(t, 230)] },
-      { rotulo: 'Memória seca', gerar: t => [umidade(t, 60)] },
+      { rotulo: 'Memória molhada', gerar: t => [umidade(t, 230), seca(t, 0)] },
+      { rotulo: `Seca de ${RD[1]} dias`, gerar: t => [umidade(t, 60), seca(t, RD[1])] },
     ],
     medir(sim, w) {
       const cl = sim.clima, d = cl.previsao(w), m = cl.molhado(), hr = x => `${String(Math.floor(x * 24 / cl.dia)).padStart(2, '0')}h`;
       const nome = x => x.tipo ? `${NOME_CHUVA[x.tipo]} às ${hr(x.inicio)}` : x.veranico ? 'sol (veranico)' : 'sol';
       const dd = noSolo(w, 2, W - 3, 0, H - 1) - ini;
       return `dia ${d[0].dia}, ${relogio(cl.hora(w), cl.dia)}, ${chuvaAgora(sim, w)} — hoje: ${nome(d[0])}; depois: ${d.slice(1).map(nome).join(', ')}`
-        + ` · memória da chuva ${pct(m)} (tom da água: ${NOME_TOM[tomDaAgua(w)]}) · o solo guardou ${dd >= 0 ? '+' : ''}${gotas(dd)}, saiu pelo fundo ${gotas(cl.contas.drenada)}, evaporou ${gotas(cl.contas.evaporada)}`;
+        + ` · memória da chuva ${pct(m)}, ${diasTxt(sim, w)} (tom da água: ${NOME_TOM[tomDaAgua(w)]}) · o solo guardou ${dd >= 0 ? '+' : ''}${gotas(dd)}, saiu pelo fundo ${gotas(cl.contas.drenada)}, evaporou ${gotas(cl.contas.evaporada)}`;
     },
   };
 }
@@ -276,9 +286,9 @@ function roteiro() {
 // 7. O recife e a água (B3): o pedaço do recife da fase (semente 3) perto da superfície com Pilobolus e
 // mais espécies juntas (o recorte com mais células vivas e mais espécies em volta de um Pilobolus),
 // começando de manhã, com a memória da chuva normal. "Chuva forte": as colônias incham e ficam mais
-// vivas; de dia, o Pilobolus dispara os chapéus. "Veranico": a memória vai a seca (como depois de 4
-// dias de sol): as colônias perdem a cor, encolhem e viram pó; o líquen e o musgo escurecem. À noite,
-// os chapéus se refazem.
+// vivas; de dia, o Pilobolus dispara os chapéus. Os botões de seca põem os dias seguidos sem chuva:
+// com 5 o recife desbota (fosco); com 8 encolhe e vira pó; com 12, o extremo. À noite, os chapéus se
+// refazem. Aqui o tempo anda: os dias sem chuva sobem sozinhos (um dia = 1 minuto).
 const REC = { semente: 3, jw: 156, linha: 48, hora: 9, umidade: 170 };
 function recifeAgua() {
   const F = REC, f = gerarFase(F.semente), Wf = f.width, Hf = f.height, sup = f.faixas.superficie;
@@ -307,15 +317,14 @@ function recifeAgua() {
     clima: { sup: supCena, ralos: [{ x0: 2, x1: W - 3, y0: H - 2, y1: H - 1 }], hora: Math.round(F.hora * CLIMA.DIA / 24), umidade: F.umidade },
     acoes: [
       { rotulo: `Chuva forte (${s(CLIMA.CHUVAS[3].duracao)} s)`, gerar: t => [chover(t, 3)] },
-      { rotulo: 'Veranico', gerar: t => [chover(t, 0), umidade(t, 60)] },
-      { rotulo: 'Normal', gerar: t => [chover(t, 0), umidade(t, F.umidade)] },
+      ...botoesSeca(),
       { rotulo: 'Meio-dia', gerar: t => [hora(t, 12)] },
       { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
     ],
     medir(sim, w) {
       const cl = sim.clima, ra = sim.recifeAgua, k = ra?.contas ?? {}, sol = cl.sol(w);
       const vivas = conta(w, 0, W - 1, 0, H - 1, i => w.mat[i] === M.VIDA);
-      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
+      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — ${diasTxt(sim, w)}, memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
         + ` · ${vivas} células vivas; incharam ${k.incharam ?? 0}, voltaram ${k.voltaram ?? 0}, desincharam ${k.desincharam ?? 0}, viraram pó ${k.viraramPo ?? 0}`
         + ` · Pilobolus: ${k.disparos ?? 0} chapéus disparados, ${k.refeitos ?? 0} refeitos (dispara de dia com a memória acima de ${pct(RA.PILO_UMIDO)})`;
     },
@@ -328,7 +337,7 @@ function recifeAgua() {
 // frutifica); embaixo, o fundo: esporângios, actinomiceto, Aspergillus, a rede funda (sem luz: só
 // vira esclerócio) e Pilobolus. Começa de manhã, com a memória da chuva normal.
 const FAM = {
-  semente: 1, jw: 48, jh: 60, ceu: 24, hora: 9, umidade: 170, secando: 130, veranico: 60, chuva: 4, molhado: 240,
+  semente: 1, jw: 48, jh: 60, ceu: 24, hora: 9, umidade: 170, chuva: 4, molhado: 240,
   cima: [['líquen', [E.LIQUEN]], ['Cladonia', [E.CLADONIA, E.CLADONIA_PONTA]], ['musgo', [E.MUSGO, E.CAPSULA]],
     ['Stemonitis', [E.STEMONITIS, E.STEMONITIS_PE]], ['rede rasa', 'rasa']],
   baixo: [['esporângios', [E.ESPORANGIO, E.ESPORANGIO_PE]], ['actinomiceto', [E.ACTINO]], ['Aspergillus', [E.ASPERGILLUS, E.ASPERGILLUS_PE]],
@@ -415,9 +424,7 @@ function recifeFamilias() {
     acoes: [
       // Chuva curta (a longa alaga os recortes, que não têm por onde escorrer) e a memória molhada.
       { rotulo: `Chuva (${F.chuva} s)`, gerar: t => [chover(t, 3, undefined, undefined, F.chuva * P.TICK_HZ), umidade(t, F.molhado)] },
-      { rotulo: 'Secando', gerar: t => [chover(t, 0), umidade(t, F.secando)] },
-      { rotulo: 'Veranico', gerar: t => [chover(t, 0), umidade(t, F.veranico)] },
-      { rotulo: 'Normal', gerar: t => [chover(t, 0), umidade(t, F.umidade)] },
+      ...botoesSeca(),
       { rotulo: 'Meio-dia', gerar: t => [hora(t, 12)] },
       { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
     ],
@@ -425,7 +432,7 @@ function recifeFamilias() {
     medir(sim, w) {
       const cl = sim.clima, sol = cl.sol(w);
       const f = familias(sim) ?? {};
-      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
+      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — ${diasTxt(sim, w)}, memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
         + Object.entries(f).map(([q, v]) => ` · ${NOME_FAMILIA[q]}: ${v}`).join('');
     },
   };
@@ -692,11 +699,11 @@ export const EXPERIMENTOS = [
   { id: 'raiz', nome: 'A raiz bebe', montar: raizBebe,
     observar: 'Dois copos de solo úmido; na esquerda, uma raiz viva. Começa de manhã. De dia a raiz bebe: o solo em volta dela clareia (seca) e a umidade em volta cai, enquanto o controle (direita) só perde um pouco pela superfície. Toque em "Noite": ela quase para. Quando o solo perto dela chega ao ponto de murcha, ela não tira mais. "Garoa" molha de novo.' },
   { id: 'roteiro', nome: 'Roteiro curto e previsão (B)', montar: roteiro,
-    observar: 'O roteiro de safra num dia de 20 s (a chuva e a memória da chuva na mesma medida por dia que na fase). No painel, a previsão: hoje e os próximos dias (sol, garoa, moderada, forte, temporal; fundo marrom = veranico) e, embaixo de hoje, o dia passando. Espere: chove no dia e na hora que a previsão mostra, e nos dias de veranico não chove. A memória da chuva sobe com a chuva e cai com o sol (uns 37% por dia de sol); o tom da água mostra o que a vida está sentindo. Os botões só mexem na memória, para ver o tom mudar sem esperar.' },
+    observar: 'O roteiro de safra num dia de 20 s (a chuva e a memória da chuva na mesma medida por dia que na fase). No painel, a previsão: hoje e os próximos dias (sol, garoa, moderada, forte, temporal; fundo marrom = veranico) e, embaixo de hoje, o dia passando. Espere: chove no dia e na hora que a previsão mostra, e nos dias de veranico não chove. A memória da chuva sobe com a chuva e cai com o sol (uns 37% por dia de sol); o tom da água mostra o que a vida está sentindo. O recife conta os dias seguidos sem chuva (na medição): desbota com 5, encolhe com 8, extremo com 12. De vez em quando (a partir do dia 16) o roteiro traz um veranico longo, de 6 a 12 dias: a previsão mostra a fileira de dias marrons. Os botões mexem na memória e nos dias sem chuva, para ver o tom mudar sem esperar ("Seca de 8 dias": o recife encolhe e vira pó).' },
   { id: 'recife', nome: 'O recife e a água (B)', montar: recifeAgua,
-    observar: 'Um pedaço do recife da fase com Pilobolus (o pé de vidro com o chapéu preto), de manhã. Toque em "Chuva forte": as colônias incham pela borda e a cor fica mais viva; de dia, com a memória da chuva acima de 78% (chovendo ou logo depois), os Pilobolus disparam os chapéus (voam para cima, na direção do pé, e grudam onde batem). Depois toque em "Veranico" (a memória cai para 23%, como depois de uns 4 dias de sol): as colônias desincham, perdem a cor e encolhem pela borda, virando pó; o musgo e o líquen escurecem. "Chuva forte" de novo: voltam. "Normal" põe a memória de volta em 66%. "Noite": os chapéus se refazem.' },
+    observar: 'Um pedaço do recife da fase com Pilobolus (o pé de vidro com o chapéu preto), de manhã, no normal (cor cheia). O recife conta os dias seguidos sem chuva (veja na medição): a cor fica cheia do molhado até 5 dias sem chuva. Aqui o tempo anda (um dia = 1 minuto) e os dias sobem sozinhos. Toque em "Chuva forte": as colônias incham pela borda e a cor fica mais viva; de dia, com a memória da chuva acima de 78%, os Pilobolus disparam os chapéus (voam para cima e grudam onde batem). Toque em "5 dias sem chuva": o recife desbota, fosco e mais escuro (nunca branco). "8 dias sem chuva": as colônias desincham, encolhem pela borda e viram pó; o musgo e o líquen escurecem mais. "12 dias sem chuva": o extremo, mais apagado ainda. "Chuva forte" de novo: a cor volta na hora e o que saiu volta aos poucos. "Normal (2 dias sem chuva)": a cor cheia. "Noite": os chapéus se refazem.' },
   { id: 'recife-familias', nome: 'O recife por família (B3)', montar: recifeFamilias,
-    observar: 'Dez recortes da fase, de manhã. Em cima (a superfície), da esquerda: líquen (o vermelho-escuro ramificado em cima da pedra), Cladonia (a taça de pé com a borda vermelha), musgo, Stemonitis (os cilindros marrons de pé) e uma rede de mixomiceto rasa (os fios amarelo-escuros, entre esporângios que já estavam lá); embaixo (o fundo): esporângios (as cabecinhas amarelas em pés marrons), actinomiceto (o azul-acinzentado), Aspergillus (as cabeças amarelo-oliva), uma rede funda (os fios amarelo-escuros na galeria) e Pilobolus. Nesta bancada o sol não seca a memória da chuva: ela fica onde os botões a põem. Toque em "Chuva (4 s)": em 1 ou 2 s o líquen fica verde-oliva e o tronco da Cladonia verde (a alga acorda; a borda vermelha não muda); o musgo fica mais vivo. Toque em "Secando" (memória 51%): o líquen e a Cladonia vão para o cinza claro; os cilindros da Stemonitis e as cabecinhas dos esporângios soltam os esporos (nuvem escura) e afinam em uns 3 s; o Aspergillus solta conídios aos poucos (uns 20 s); o musgo escurece e enrola as pontas das folhinhas aos poucos (somem pontinhos da borda); e a rede rasa, de dia, frutifica: nasce um esporângio amarelo de pé (4 de largura, 9 de altura) em cima dela, feito com a matéria da rede (ela diminui). Uns 10 s depois ele amadurece e solta os esporos. Toque em "Veranico" (memória 23%): as redes viram esclerócio (os fios finos recolhem, o resto fica marrom-alaranjado e para de crescer; a funda também, mas não frutifica: está longe da luz); o líquen e a Cladonia encolhem e viram pó. Depois toque em "Chuva (4 s)" de novo: na primeira chuva depois da seca o actinomiceto solta a lufada (pó claro subindo dele, o cheiro de terra molhada); as redes acordam, voltam os fios e a cor e voltam a rastejar; o musgo abre; tudo o que saiu volta. "Normal" põe a memória em 66%; "Meio-dia" e "Noite" mudam a hora (a rede só frutifica de dia).' },
+    observar: 'Dez recortes da fase, de manhã, no normal (cor cheia). Em cima (a superfície), da esquerda: líquen (o vermelho-escuro ramificado em cima da pedra), Cladonia (a taça de pé com a borda vermelha), musgo, Stemonitis (os cilindros marrons de pé) e uma rede de mixomiceto rasa (os fios amarelo-escuros); embaixo (o fundo): esporângios (as cabecinhas amarelas em pés marrons), actinomiceto (o azul-acinzentado), Aspergillus (as cabeças amarelo-oliva), uma rede funda (na galeria) e Pilobolus. Nesta bancada o tempo fica parado: a memória da chuva e os dias sem chuva ficam onde os botões põem. Toque em "Chuva (4 s)": em 1 ou 2 s o líquen fica verde-oliva e o tronco da Cladonia verde (a alga acorda; a borda vermelha não muda); o musgo fica mais vivo. Toque em "5 dias sem chuva": tudo desbota, fosco e mais escuro (o líquen e a Cladonia vão para um cinza-amarronzado apagado, nunca branco); os cilindros da Stemonitis e as cabecinhas dos esporângios soltam os esporos (nuvem escura) e afinam; o Aspergillus solta conídios aos poucos (uns 20 s); o musgo escurece e enrola as pontas das folhinhas; e a rede rasa, de dia, frutifica: nasce um esporângio amarelo de pé em cima dela, feito com a matéria da rede. Uns 10 s depois ele amadurece e solta os esporos. Toque em "8 dias sem chuva": as redes viram esclerócio (os fios finos recolhem, o resto fica marrom-alaranjado e para; a funda também, mas não frutifica: está longe da luz); o líquen e a Cladonia encolhem e viram pó. "12 dias sem chuva": o extremo, mais apagado ainda. Depois toque em "Chuva (4 s)": a cor volta na hora; na primeira chuva depois da seca o actinomiceto solta a lufada (pó claro subindo, o cheiro de terra molhada); as redes acordam e voltam a rastejar; o musgo abre; tudo o que saiu volta. "Normal (2 dias sem chuva)": a cor cheia. "Meio-dia" e "Noite" mudam a hora (a rede só frutifica de dia).' },
   { id: 'minhoca-atrai', nome: 'O que atrai a minhoca (B2b)', montar: minhocaAtrai,
     observar: 'O perfil de solo úmido e uniforme. Toque em "Chamar a endógica": ela entra pela esquerda já com a cabeça à vista, reta, 300 células abaixo da superfície. Logo depois toque num estímulo: a mancha aparece 220 células à frente da cabeça e 90 abaixo do caminho (palha, coprólito fresco, micélio branco sobre palha, ou solo encharcado, que só escurece). Ela sente de longe e vai descendo: em uns 10 s a cabeça entra na mancha (na medição: o desvio quando passa por ela, 70 a 100 abaixo do caminho reto, e "entrou"). Para comparar, toque em Recomeçar, chame de novo e toque em "Nada (controle)": sem a mancha ela passa só 27 abaixo do caminho reto, longe de onde a mancha estaria (de 50 a 130 abaixo).' },
   { id: 'minhoca-evita', nome: 'O que a minhoca evita (B2b)', montar: minhocaEvita,

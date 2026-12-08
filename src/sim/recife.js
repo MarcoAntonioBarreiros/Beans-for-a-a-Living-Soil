@@ -51,9 +51,11 @@ export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 
 export function tomDaAgua(w) {
   const c = w.clima;
   if (!c) return 1;
-  const m = c.molhado();
-  if (w.rain > 0 || m >= RA.UMIDO) return 0;
-  return m >= RA.SECO[0] ? 1 : m >= RA.SECO[1] ? 2 : m >= RA.SECO[2] ? 3 : 4;
+  if (w.rain > 0) return 0;
+  // Pelos dias seguidos sem chuva (params.js, RECIFE_AGUA.DIAS); molhado no primeiro dia depois dela.
+  const t = c.semChuva(w), D = RA.DIAS, dia = c.dia;
+  if (t < dia && c.molhado() >= RA.UMIDO) return 0;
+  return t < D[0] * dia ? 1 : t < D[1] * dia ? 2 : t < D[2] * dia ? 3 : 4;
 }
 export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Os que soltam esporos quando tocados (o pó dos conídios).

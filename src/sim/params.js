@@ -753,10 +753,12 @@ export const MINHOCA = Object.freeze({
   TESTE_R: 5, TESTE_CAUDA: 30, TESTE_FRENTE: 220, TESTE_MANCHA: 40, TESTE_LADO: 90, TESTE_EVITA: 40, TESTE_POCO: 12, TESTE_LUZ: 5,
 });
 
-// C1, Parte B (B3) — o recife responde à água (recife-agua.js). Tom da água (recife.js, tomDaAgua): 0
-// molhado (chovendo, ou memória da chuva ≥ UMIDO), 1 normal (≥ SECO[0]), 2, 3 e 4 cada vez mais seco
-// (abaixo de SECO[0], SECO[1], SECO[2]; a memória cai ~37 por dia de sol: 3 a 4 dias de veranico depois
-// de uma chuva chegam ao tom 3). A cada PERIODO tiques, na região ativa, cada colônia muda com chance
+// C1, Parte B (B3) — o recife responde à água (recife-agua.js). Tom da água (recife.js, tomDaAgua),
+// pelos dias seguidos sem chuva (decisão do Marco, 08/12: a cor só vai embora na seca longa): 0
+// molhado (chovendo, ou memória da chuva ≥ UMIDO no primeiro dia depois da chuva); 1 normal (a cor
+// cheia: do molhado até DIAS[0] dias sem chuva); 2 desbotado (fosco e apagado, nunca branco), a partir
+// de DIAS[0]; 3 seco (encolhe e vira pó), a partir de DIAS[1]; 4 extremo, a partir de DIAS[2]
+// "(confirmar)". A chuva devolve a cor na hora (o tom volta a 0 e a colônia é repintada). A cada PERIODO tiques, na região ativa, cada colônia muda com chance
 // CHANCE/256 até PASSO células: molhada, volta o que perdeu e incha (até INCHA/256 a mais); no tom 1 e
 // acima, desincha; do tom ENCOLHE_DE, encolhe (até ENCOLHE/256 das células), e cada célula que sai vira
 // PO esporos. Cor por tom (em %): BRILHO e CINZA (quanto vai para o cinza; negativo = mais viva); o
@@ -766,8 +768,8 @@ export const MINHOCA = Object.freeze({
 // chapéu; à noite o chapéu se refaz. Micélio, Fusarium e mixomiceto (recife.js): molhados crescem
 // AGUA_VEZES passos por vez (o mixomiceto rasteja mais); do tom PARA_DE, param.
 // B3 por família (docs/clima-c1.md, B3):
-// - Líquen (e Cladonia): do tom 2 em diante, cinza claro (vai CINZA_LIQUEN% para CINZA_ALVO, qualquer
-//   que seja a cor dele; BRILHO_LIQUEN); molhado, a
+// - Líquen (e Cladonia): do tom 2 em diante, cinza fosco e escuro (vai CINZA_LIQUEN% para CINZA_ALVO,
+//   qualquer que seja a cor dele, e escurece pelo BRILHO_LIQUEN; nunca branco); molhado, a
 //   alga aparece: o talo vai para VERDE_LIQUEN (VERDE_MIX% no máximo) em VERDE_PASSO% por vez (em
 //   segundos); a ponta vermelha da Cladonia não fica verde nem cinza claro (acinzenta como o resto).
 //   Seco, encolhe e vira pó (quebradiço).
@@ -792,9 +794,9 @@ export const MINHOCA = Object.freeze({
 //   MATURA tiques, soltam os esporos se ainda estão secos.
 export const RECIFE_AGUA = Object.freeze({
   PERIODO: 20, CHANCE: 96, PASSO: 1,
-  UMIDO: 200, SECO: [150, 115, 80], ENCOLHE_DE: 3, INCHA: 40, ENCOLHE: 90, PO: 3,
-  BRILHO: [108, 100, 94, 88, 80], CINZA: [-14, 0, 30, 55, 75],
-  BRILHO_LIQUEN: [104, 100, 102, 104, 106], CINZA_LIQUEN: [-10, 0, 60, 78, 90], CINZA_ALVO: [150, 148, 140],
+  UMIDO: 200, DIAS: [5, 8, 12], ENCOLHE_DE: 3, INCHA: 40, ENCOLHE: 90, PO: 3,
+  BRILHO: [108, 100, 86, 78, 70], CINZA: [-14, 0, 40, 55, 65],
+  BRILHO_LIQUEN: [104, 100, 88, 80, 72], CINZA_LIQUEN: [-10, 0, 50, 65, 75], CINZA_ALVO: [96, 90, 80],
   VERDE_LIQUEN: [92, 156, 70], VERDE_MIX: 70, VERDE_PASSO: 34,
   BRILHO_MUSGO: [106, 100, 88, 80, 74], CINZA_MUSGO: [-10, 0, 15, 25, 35], ENROLA: 64, ABRE: 6,
   SOLTA_DE: 2, SOLTA: 128, SOLTA_PASSO: 2, ESPORO_N: 5, ESPORO_COR: [62, 44, 34],
@@ -1116,6 +1118,12 @@ export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2
 // madrugada ou de manhã, a forte e o temporal à tarde, como as chuvas de convecção do verão no oeste do
 // PR) e dura a duração do tipo. PRIMEIRO: o dia 0 (o da partida) é sem chuva, para o jogador começar.
 // PREVISAO: quantos dias a faixa da tela mostra (hoje e os seguintes) "(confirmar)".
+// Veranico longo (pedido do Marco, 08/12; no verão do oeste do PR eles existem): a cada dois blocos
+// (16 dias), com chance LONGO_CHANCE/256, um veranico de LONGO[0] a LONGO[1] dias seguidos sem chuva
+// dentro desses 16 dias (por cima das chuvas e do veranico curto deles), com um dia de chuva antes e
+// um depois (a seca dura exatamente o sorteado; dois longos nunca se juntam); nunca nos dois primeiros
+// blocos "(confirmar)". SECA_INICIO: a partida começa com no máximo esse tanto de dias sem chuva (os
+// do roteiro antes dela), para o recife começar no normal "(confirmar)".
 // B2/B3, a memória da chuva (o quanto o solo da fase está molhado pelo tempo, para quem responde ao
 // tempo e não a uma célula: a minhoca que aparece, a anécica, a previsão). Vai de 0 a UMIDADE.MAX; a
 // chuva soma CHUVA × nível do tipo por tique e o sol tira o sol do tique (0 a 256) por tique: uma
@@ -1171,10 +1179,10 @@ export const CLIMA = Object.freeze({
   BEBE_PERIODO: 15, MURCHA: 64, BEBE_NOITE: 40, ZONA_REFAZ: 120, SUP_FOLGA: 8,
   SAFRA: { V0: 300, V2: 256, V4: 240, R1: 210, R3: 185, R5: 160, R7: 140, R9: 120 },
   ROTEIRO: Object.freeze({
-    DIAS: 8, VERANICO: [3, 4], CHUVOSOS: [2, 4], PESOS: [0, 3, 4, 2, 1],
+    DIAS: 8, VERANICO: [3, 4], CHUVOSOS: [2, 4], PESOS: [0, 3, 4, 2, 1], LONGO: [6, 12], LONGO_CHANCE: 128,
     HORAS: [null, [3, 10], [8, 18], [13, 19], [14, 20]], PRIMEIRO: true, PREVISAO: 5,
   }),
-  UMIDADE: Object.freeze({ MAX: 1 << 20, CHUVA: 128, INICIO: 128 }),
+  UMIDADE: Object.freeze({ MAX: 1 << 20, CHUVA: 128, INICIO: 128 }), SECA_INICIO: 2,
   LENCOL: Object.freeze({
     PASSA: Uint16Array.of(0, 2048, 384, 1024, 0, 0, 192, 0, 768, 768, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     SUB: 400, SAI: 6, SAI_LINHA: 2, PROF: 240, PERIODO: 15, LINHAS: 4, FOLGA: 48,

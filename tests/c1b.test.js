@@ -7,7 +7,7 @@ import { M, CLIMA, MINHOCA as MH } from '../src/sim/params.js';
 import { paintedOptions } from '../src/sim/pintura.js';
 import { balance } from '../src/sim/water.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
-import { diaDoRoteiro } from '../src/sim/clima.js';
+import { diaDoRoteiro, veranicoLongo } from '../src/sim/clima.js';
 import { experimento } from '../src/sim/bancada-c1.js';
 import { ESPECIE as E, tomDaAgua } from '../src/sim/recife.js';
 
@@ -33,6 +33,8 @@ test('roteiro de safra: a mesma semente dá o mesmo; veranico sem chuva; no dia 
     const l = dias(s);
     assert.equal(l[0].tipo, 0, 'o primeiro dia da partida é seco');
     for (let b = 0; b < 4; b++) {
+      // O par de blocos com veranico longo (c1b4.test.js) não segue a regra do bloco.
+      if (veranicoLongo(s, Math.floor(b / 2))) continue;
       const bloco = l.slice(b * R.DIAS, (b + 1) * R.DIAS), ver = bloco.filter(d => d.veranico), chuva = bloco.filter(d => d.tipo);
       assert.ok(ver.length >= R.VERANICO[0] && ver.length <= R.VERANICO[1], `semente ${s}, bloco ${b}: ${ver.length} dias de veranico`);
       assert.ok(ver.every(d => !d.tipo), 'no veranico não chove');
@@ -78,7 +80,7 @@ test('recife e água: seco encolhe e vira pó, molhado volta e incha; o Pilobolu
   roda(c, 30);
   assert.ok(ra.colonias.length > 5 && ra.colonias.some(o => o.caps?.length), `${ra.colonias.length} colônias, com Pilobolus`);
   const n0 = vivas(w);
-  botao(c, 1); // Veranico
+  botao(c, 3); // 8 dias sem chuva
   roda(c, 900);
   const seco = vivas(w);
   assert.ok(ra.contas.viraramPo > 20 && seco < n0, `seco: ${n0} → ${seco} células vivas (${ra.contas.viraramPo} viraram pó)`);
@@ -89,7 +91,7 @@ test('recife e água: seco encolhe e vira pó, molhado volta e incha; o Pilobolu
   assert.ok(ra.contas.voltaram > 0 && ra.contas.incharam > 0, JSON.stringify(ra.contas));
   assert.ok(molhado > seco, `molhado: ${seco} → ${molhado}`);
   assert.ok(ra.contas.disparos > 0, 'de dia e molhado, o Pilobolus disparou');
-  botao(c, 4); // Noite
+  botao(c, 6); // Noite
   roda(c, 400);
   assert.ok(ra.contas.refeitos > 0, 'à noite os chapéus se refazem');
   // Nada fica dentro de sólido: toda célula viva que voltou ou inchou está no lugar de ar.
@@ -111,7 +113,7 @@ test('chuva forte não leva o recife: a matéria orgânica que cai ou boia não 
 test('recife e água: determinístico (as mesmas ações, o mesmo mundo)', () => {
   const rodar = () => {
     const c = montar('recife');
-    botao(c, 1); roda(c, 300); botao(c, 0); roda(c, 600);
+    botao(c, 3); roda(c, 300); botao(c, 0); roda(c, 600);
     const h = createHash('sha256');
     for (const l of [c.w.mat, c.w.sol, c.w.solk, c.w.cr, c.w.cg, c.w.cb]) h.update(l);
     return h.digest('hex');

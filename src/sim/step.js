@@ -108,7 +108,8 @@ export class Simulation {
     // x; com o clima, a CHUVA antiga (o controle de gotas) vira chuva sem fim do tipo mais perto.
     // Parte C (depuração e bancada): LENCOL sobe (x > 0) ou desce (x < 0) x linhas agora o lençol do
     // fundo (y = 0) ou o suspenso (y = 1).
-    // Parte B (depuração e bancada): UMIDADE põe a memória da chuva em x/256; ENDOGICA chama a
+    // Parte B (depuração e bancada): UMIDADE põe a memória da chuva em x/256; SECA põe x dias seguidos
+    // sem chuva (o recife desbota, encolhe e chega ao extremo por eles); ENDOGICA chama a
     // minhoca endógica agora (o evento, sem esperar a chuva; dir e alt: o lado e a altura da entrada).
     // B2b: MINHOCA_TESTE põe um estímulo perto da minhoca (tipo: ACIDO_CABECA, ACIDO_CAUDA, EXPLOSAO,
     // FOGO, VIBRA, ESTIMULOS; minhoca.js, Minhocas.teste).
@@ -116,7 +117,7 @@ export class Simulation {
       : tool==='COL' ? this.colembolo?.comando(action,w)
       : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
       : tool==='LENCOL' ? (y ? this.clima?.suspenso : this.clima?.lencol)?.mexer(w,this.clima,x|0)
-      : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w,action.dir|0,action.alt ?? -1,action.avanco|0)
+      : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='SECA' ? this.clima?.porDias(w,x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w,action.dir|0,action.alt ?? -1,action.avanco|0)
       : tool==='MINHOCA_TESTE' ? this.minhocas?.teste(w,action.tipo)
       : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
