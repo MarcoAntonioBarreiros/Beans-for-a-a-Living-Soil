@@ -2590,6 +2590,7 @@ B3:
   `clima-c1` sem o B3: 15.267. Com o B3: 15.900 (a colônia molhada volta ao que perdeu).
 - Não mexi nessa física: fica para o Marco decidir. Por isso o teste do recife mede as contas do B3
   (voltaram, incharam, viraram pó), não o total de células vivas, e o texto da bancada avisa.
+- Decisão do Marco (07/12/2026): **fica para depois**, fora do C1. Anotado em "Em aberto".
 
 ### Mudanças em coisas já aprovadas
 - **G4:** a endógica não está mais na fase desde o começo; ela vem com a chuva. O `g4.test.js` foi
@@ -2607,6 +2608,8 @@ B3:
 
 ## Em aberto
 
+- A chuva forte leva ~20% do recife da região: a matéria orgânica que boia desprende o recife vizinho,
+  em cascata (ver "C1 Parte B", achado). O Marco deixou para depois do C1.
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
 - ~~Partida com fim (ciclo da cultura) ou descida infinita.~~ Decidido no plano v2: safra com fim.
 - Parte aérea na primeira versão: só visual ou com a ação da palhada.
