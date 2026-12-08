@@ -12,6 +12,7 @@ import { Particles } from './particles.js';
 import { Reactions } from './reacoes.js';
 import { Anoxia } from './anoxia.js';
 import { Recife } from './recife.js';
+import { RecifeAgua } from './recife-agua.js';
 import { Minhocas } from './minhoca.js';
 import { Raizes } from './raizviva.js';
 import { Nematoides, BACTERIVORO } from './nematoide.js';
@@ -48,6 +49,8 @@ export class Simulation {
     // Recife do solo (G3, fase gerada): micélio, Fusarium e mixomiceto mudam durante a partida. J2:
     // existe sempre que há partículas (o pedaço de Fusarium que cai longe vira colônia nova).
     this.recife = world.recifeDados ? new Recife(world.recifeDados) : this.particles ? new Recife(null) : null;
+    // C1 (B3): o recife responde à água (só com clima).
+    this.recifeAgua = this.recife ? new RecifeAgua() : null;
     // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
     this.minhocas = world.g4 ? new Minhocas(world, world.g4) : null;
     // G4: a raiz viva (ramos morrem e viram canal), os nematoides e a argila que incha com a chuva.
@@ -73,7 +76,8 @@ export class Simulation {
     // dreno são as CLIMA.FUNDO linhas acima da pedra do fundo, e a parte de fora da região é varrida
     // devagar (clima.js). Nas bancadas do C1, pela Simulation.bancada.
     const fim = world.top + world.height - 1;
-    this.clima = world.g4 ? new Clima(world, { fase: true, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1] }) : null;
+    const umidade = (CLIMA.UMIDADE.INICIO * (CLIMA.SAFRA[world.g4?.safra] ?? 256)) >> 8;
+    this.clima = world.g4 ? new Clima(world, { fase: true, roteiro: true, umidade, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1] }) : null;
     this.ligarAlca();
     // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
     // nematoides (arremessados) e as minhocas (recuam).
@@ -91,9 +95,12 @@ export class Simulation {
     // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
     // C1: CLIMA (tipo, duração e colunas na ação) começa ou para uma chuva; HORA põe a hora do dia em
     // x; com o clima, a CHUVA antiga (o controle de gotas) vira chuva sem fim do tipo mais perto.
+    // Parte B (depuração e bancada): UMIDADE põe a memória da chuva em x/256; ENDOGICA chama a
+    // minhoca endógica agora (o evento, sem esperar a chuva).
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action,w)
       : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
+      : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w)
       : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
@@ -116,6 +123,7 @@ export class Simulation {
     if (this.clima) this.clima.raizes = this.clima.semRaiz ? null : this.raizes;
     // B2: o pontinho de colônia que cai do colêmbolo começa colônia no recife.
     if (this.colembolo) this.colembolo.recife = this.recife;
+    if (this.minhocas) this.minhocas.recife = this.recife;
     if (this.fezes) {
       this.fezes.corpos = () => this.acaros ? (this.colembolo ? [this.colembolo, ...this.acaros.corpos()] : this.acaros.corpos()) : this.colembolo ? [this.colembolo] : [];
       if (this.colembolo) this.colembolo.fezes = this.fezes;
@@ -203,6 +211,7 @@ export class Simulation {
     this.colony.run(w,this.root,this.swarm,this.fungus);
     this.worms.run(w);
     this.recife?.run(w);
+    this.recifeAgua?.run(w);
     this.minhocas?.run(w);
     this.raizes?.run(w);
     this.argila?.run(w);

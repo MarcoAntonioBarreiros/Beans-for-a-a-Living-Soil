@@ -682,6 +682,27 @@ export const RECIFE = Object.freeze({
 // parede, já como matéria orgânica, depois de PALHA_SOLTA células de descida) e espera ESPERA tiques.
 // O pedaço de palha é arrastado inteiro; se trava, vêm as FIOS células da ponta, uma a uma.
 // O pouco que o corpo come da parede sai na boca, BOCA_POR_PASSO bolotas por passo, até BOCA_R dela.
+// C1, Parte B — a endógica vira evento (docs/clima-c1.md, B2): fica fora da fase até o solo molhar.
+// A cada EVENTO_CHECA tiques, se começou uma chuva desde a última travessia e a memória da chuva
+// (clima.molhado, 0 a 256) passou de EVENTO_UMIDO, ela vem com chance EVENTO_CHANCE/256 (no veranico,
+// não). Começa AVISO células fora da região ativa, de um lado sorteado, na altura da câmera (dentro da
+// faixa); enquanto se aproxima, avisa: a tela treme a cada AVISO_TIQUES (cada vez mais forte) e, na
+// borda da região do lado de onde ela vem, grãos pulam do chão dos poros e cai poeira do teto (chance
+// AVISO_GRAOS/256 por passo, cheia quando ela chega). Atravessa e some SAI células depois da outra
+// borda (o túnel atrás dela se fecha em coprólito). Sem região menor que a fase, entra e sai pelas
+// bordas da fase, como antes.
+// Anécica e o tempo (B2): sobe para puxar palha só à noite e com a memória da chuva acima de
+// ANEC_UMIDO; de dia (e à noite com o solo pouco molhado) fica parada com a cabeça REPOUSO células
+// abaixo da superfície. No temporal sobe e fica com a cabeça BOCA_FICA células abaixo da boca. Na seca
+// (memória abaixo de ESTIVA) desce ao fundo da galeria e fica parada, enrolada (estivação), até a
+// chuva voltar. Quando a endógica (cavando) chega a FOGE células da galeria, a anécica desce ao fundo
+// e espera ela passar (parada no repouso, o corpo fecharia a travessia). Se mesmo assim a endógica do
+// evento fica travada TRAVA tiques fora da região, some.
+// Micróbios no coprólito (B2): a célula de colônia que ela engole (até MICROBIOS no intestino) sai
+// viva TRANSITO células adiante no túnel (o que não coube na travessia sai no começo da próxima): a
+// carga que ainda agia sai como colônia nova dela e age de novo; o micélio sai com SEMEIA células
+// para crescer e o Fusarium volta a crescer; o resto fica como no recife. A biomassa do solo engolida
+// sai repartida nas bolotas. Os da mesma colônia saem juntos, num torrão (até TORRAO células).
 export const MINHOCA = Object.freeze({
   ANEIS: 1.6, ESPESSURA: 0.75, VERTICE: 16, PERIODO: 2, CONTRACAO: 0.12, ONDA: 240, RITMO: 0.6, ENGROSSA: 0.7,
   MEIA: 44, CUNHA: 16, REDESENHO: 64, CHEIO: 8,
@@ -692,6 +713,30 @@ export const MINHOCA = Object.freeze({
   ABERTO: 90, BOLOTA: 7, SOLTA: 26, SOLTA_R: 3, POEIRA: 4, TREMOR: 22, TREMOR_TIQUES: 45,
   INICIO_ANEC: 300, FORA: 40, PUXA: 150, PALHA_N: 300, PALHA_R: 110, TUFO_R: 16, FUNDO: 1000, PALHA_SOLTA: 260, ESPERA: 450,
   BOCA_POR_PASSO: 2, BOCA_R: 40, FIOS: 6,
+  EVENTO_CHECA: 90, EVENTO_UMIDO: 96, EVENTO_CHANCE: 96, AVISO: 280, AVISO_TIQUES: 24, AVISO_GRAOS: 200, SAI: 160,
+  ANEC_UMIDO: 180, ESTIVA: 110, BOCA_FICA: 24, REPOUSO: 280, FOGE: 280, TRAVA: 900,
+  MICROBIOS: 4096, TRANSITO: 400, SEMEIA: 60, TORRAO: 400, PULO: [600, 400],
+});
+
+// C1, Parte B (B3) — o recife responde à água (recife-agua.js). Tom da água (recife.js, tomDaAgua): 0
+// molhado (chovendo, ou memória da chuva ≥ UMIDO), 1 normal (≥ SECO[0]), 2, 3 e 4 cada vez mais seco
+// (abaixo de SECO[0], SECO[1], SECO[2]; a memória cai ~37 por dia de sol: 3 a 4 dias de veranico depois
+// de uma chuva chegam ao tom 3). A cada PERIODO tiques, na região ativa, cada colônia muda com chance
+// CHANCE/256 até PASSO células: molhada, volta o que perdeu e incha (até INCHA/256 a mais); no tom 1 e
+// acima, desincha; do tom ENCOLHE_DE, encolhe (até ENCOLHE/256 das células), e cada célula que sai vira
+// PO esporos. Cor por tom (em %): BRILHO e CINZA (quanto vai para o cinza; negativo = mais viva); o
+// líquen, a Cladonia e o musgo escurecem (BRILHO_LIQUEN, CINZA_LIQUEN). Pilobolus: de dia, com a
+// memória ≥ PILO_UMIDO, chance PILO_CHANCE/256 por vez de disparar um chapéu a PILO_V (+ até
+// PILO_V_VAR) em 1/256 de célula por tique, na direção da vesícula (a até PILO_R células) para o
+// chapéu; à noite o chapéu se refaz. Micélio, Fusarium e mixomiceto (recife.js): molhados crescem
+// AGUA_VEZES passos por vez (o mixomiceto rasteja mais); do tom PARA_DE, param.
+export const RECIFE_AGUA = Object.freeze({
+  PERIODO: 20, CHANCE: 96, PASSO: 1,
+  UMIDO: 200, SECO: [150, 115, 80], ENCOLHE_DE: 3, INCHA: 40, ENCOLHE: 90, PO: 3,
+  BRILHO: [108, 100, 94, 88, 80], CINZA: [-14, 0, 30, 55, 75],
+  BRILHO_LIQUEN: [106, 100, 80, 66, 55], CINZA_LIQUEN: [-10, 0, 10, 20, 30],
+  PILO_UMIDO: 200, PILO_CHANCE: 24, PILO_V: 2400, PILO_V_VAR: 600, PILO_R: 12,
+  AGUA_VEZES: 2, PARA_DE: 3,
 });
 
 // G4 — raiz viva da safra atual (gerador, depois do recife; raizviva.js). PLANTAS plantas, longe
@@ -997,6 +1042,18 @@ export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2
 // (o relevo muda um pouco com a chuva e o cavar); o fundo de uma galeria aberta não é superfície.
 // Umidade inicial da fase por ponto da safra (?safra=): multiplica (/256) a umidade que o gerador dá a
 // cada zona; o solo encharcado (bolsão anóxico) fica como está. Sem ?safra=, a de sempre "(confirmar)".
+// B1, roteiro de safra (na fase; o jogador não controla a chuva): os dias vêm em blocos de DIAS,
+// sorteados pela semente. Em cada bloco, um veranico de VERANICO[0] a VERANICO[1] dias seguidos sem
+// chuva e, fora dele, de CHUVOSOS[0] a CHUVOSOS[1] dias de chuva. O tipo sai pelos PESOS (índice =
+// tipo; temporal raro); a chuva começa numa hora sorteada na janela HORAS[tipo] (em horas; a garoa de
+// madrugada ou de manhã, a forte e o temporal à tarde, como as chuvas de convecção do verão no oeste do
+// PR) e dura a duração do tipo. PRIMEIRO: o dia 0 (o da partida) é sem chuva, para o jogador começar.
+// PREVISAO: quantos dias a faixa da tela mostra (hoje e os seguintes) "(confirmar)".
+// B2/B3, a memória da chuva (o quanto o solo da fase está molhado pelo tempo, para quem responde ao
+// tempo e não a uma célula: a minhoca que aparece, a anécica, a previsão). Vai de 0 a UMIDADE.MAX; a
+// chuva soma CHUVA × nível do tipo por tique e o sol tira o sol do tique (0 a 256) por tique: uma
+// chuva moderada deixa ~2/3 do máximo, que o sol leva em ~4 dias (a garoa, em ~1,5). A partida começa
+// com INICIO/256 do máximo, multiplicado pelo ponto da safra (?safra=) "(confirmar)".
 export const CLIMA = Object.freeze({
   DIA: 1800, INICIO: 540, NUBLADO: 26,
   CHUVAS: [
@@ -1012,4 +1069,9 @@ export const CLIMA = Object.freeze({
   EVAP: 96, NOITE: 8, ESCOA_MIN: 2, ESCOA: 2, COBERTO: 64, LAMINA: 6,
   BEBE_PERIODO: 15, MURCHA: 64, BEBE_NOITE: 40, ZONA_REFAZ: 120, SUP_FOLGA: 8,
   SAFRA: { V0: 300, V2: 256, V4: 240, R1: 210, R3: 185, R5: 160, R7: 140, R9: 120 },
+  ROTEIRO: Object.freeze({
+    DIAS: 8, VERANICO: [3, 4], CHUVOSOS: [2, 4], PESOS: [0, 3, 4, 2, 1],
+    HORAS: [null, [3, 10], [8, 18], [13, 19], [14, 20]], PRIMEIRO: true, PREVISAO: 5,
+  }),
+  UMIDADE: Object.freeze({ MAX: 1 << 20, CHUVA: 128, INICIO: 128 }),
 });

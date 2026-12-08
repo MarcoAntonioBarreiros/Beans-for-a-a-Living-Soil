@@ -4,6 +4,9 @@ import { SENO } from './texturas.js';
 import { TIRA } from './minhoca-tira.js';
 import { release } from './materials.js';
 import { paint } from './water.js';
+import { CHUVA } from './clima.js';
+import { recolorir } from './recife.js';
+import { dona } from './colembolo.js';
 
 // Minhocas vivas do G4 (docs/gerador-fase-g4.md, seção 1), em escala real: o corpo é material CORPO
 // na grade, uma célula por pixel da arte aprovada (lote 18b), deformada ao longo de uma linha (a
@@ -84,6 +87,9 @@ class Minhoca {
     this.fn = new Int32Array(32768); this.fr = new Uint8Array(32768); this.fg = new Uint8Array(32768); this.fb = new Uint8Array(32768);
     this.f0 = 0; this.f1 = 0; this.an = 0; this.ar = 0; this.ag = 0; this.ab = 0;
     this.moveu = false; this.contagem = 0; this.cheio = true;
+    // C1 (B2): micróbios engolidos vivos (célula de colônia: espécie, cor, a carga que agia e onde
+    // foi comida, na ordem) e a biomassa do solo engolida; novas: carga engolida → a colônia que sai.
+    this.mic = []; this.biomassa = 0; this.novas = new Map();
   }
   pos(s) {
     if (s <= this.ini) s = this.ini; else if (s >= this.fim) s = this.fim;
@@ -109,7 +115,14 @@ class Minhoca {
       this.tripa++; S.comido++;
       this.an++; this.ar += w.cr[i]; this.ag += w.cg[i]; this.ab += w.cb[i];
       if (this.marcar) S.marca[i] = 1;
+      // C1 (B2): a célula de colônia (do recife ou carga) vai viva no intestino; a biomassa também.
+      if (m === M.VIDA && this.mic.length < K.MICROBIOS) {
+        const cg = w.cargas, e = cg?.marca[i], c = e ? cg.colonias.find(o => o.viva && o.especie === e && o.celulas.includes(i)) : null;
+        this.mic.push({ e: dona(w.solk[i]), sol: w.sol[i], carga: c ?? null, s: this.sHead });
+      }
+      this.biomassa += w.bio.intensidade(i);
     }
+    if (w.cargas) w.cargas.marca[i] = 0;
     this.vazia(w, i);
   }
   vazia(w, i) {
@@ -139,7 +152,8 @@ class Minhoca {
     if (this.f0 !== this.f1) { this.sr = this.fr[this.f0]; this.sg = this.fg[this.f0]; this.sb = this.fb[this.f0]; this.fn[this.f0]--; }
     else { this.sr = 96; this.sg = 70; this.sb = 52; }
     const a = Math.min(CAP[m], this.tripa ? Math.floor(this.agua / this.tripa) : 0);
-    this.agua -= a; w.ledger.engolida -= a; this.tripa--;
+    this.sbio = this.tripa ? Math.min(255, Math.floor(this.biomassa / this.tripa)) : 0;
+    this.agua -= a; w.ledger.engolida -= a; this.biomassa -= this.sbio; this.tripa--;
     return a;
   }
   // Coprólito em bolotas: as bolotas são as células de um mosaico (centros sorteados numa grade de
@@ -158,14 +172,54 @@ class Minhoca {
     f *= 0.92 + ((h1 >>> 16) % 17) / 100;
     this.br = Math.min(255, Math.round(this.sr * f)); this.bg = Math.min(255, Math.round(this.sg * f)); this.bb = Math.min(255, Math.round(this.sb * f));
   }
-  // Põe uma bolota de coprólito na célula i (vazia), tirada do intestino.
-  defeca(w, S, i, x, y) {
+  // Põe uma bolota de coprólito na célula i (vazia), tirada do intestino, com a parte dela da
+  // biomassa engolida. C1 (B2): o micróbio engolido TRANSITO células antes (s: o ponto do caminho
+  // desta bolota; a anécica, na boca, sem espera) sai vivo no lugar dela.
+  defeca(w, S, i, x, y, s = Infinity) {
+    const q = this.mic[0];
+    if (q && q.s + K.TRANSITO <= s) { this.mic.shift(); this.viva(w, S, i, x, y, q); return; }
     const a = this.sai(w, M.COPROLITO);
     this.bolota(w, x, y);
     w.mat[i] = M.COPROLITO; w.wat[i] = a; w.anchor[i] = 1; w.flags[i] = 0;
     w.cr[i] = this.br; w.cg[i] = this.bg; w.cb[i] = this.bb;
+    if (this.sbio) w.bio.definir(i, 1, this.sbio);
     w.poreVersion++; w.touch(x, y);
     S.depositado++;
+  }
+  // O micróbio q sai vivo na célula i, com os que vêm logo atrás dele da mesma colônia (até TORRAO):
+  // um torrão em volta de i, pelas células do túnel ainda abertas (comidas e vazias; fora do túnel,
+  // na boca da anécica, só i). O que não cabe volta para a frente da fila.
+  viva(w, S, i, x, y, q) {
+    const lote = [q], W = w.width;
+    while (this.mic.length && lote.length < K.TORRAO && this.mic[0].e === q.e && this.mic[0].sol === q.sol && this.mic[0].carga === q.carga) lote.push(this.mic.shift());
+    const cel = [i];
+    if (this.marcar) for (let k = 0; k < cel.length && cel.length < lote.length; k++) for (const d of [1, -1, W, -W]) {
+      const j = cel[k] + d, jx = j % W;
+      if (j < 0 || j >= w.mat.length || jx < 1 || jx > W - 2 || !S.marca[j] || w.mat[j] !== M.AR || cel.includes(j)) continue;
+      cel.push(j);
+      if (cel.length >= lote.length) break;
+    }
+    for (let k = lote.length - 1; k >= cel.length; k--) this.mic.unshift(lote[k]);
+    for (let k = 0; k < cel.length; k++) { const j = cel[k], jx = j % W; if (this.marcar) S.marca[j] = 0; this.vivaEm(w, S, j, jx, (j - jx) / W, lote[k]); }
+  }
+  // Um micróbio vivo na célula i: a carga que ainda agia sai como colônia nova dela (e age de novo
+  // ali); o resto, como célula do recife presa no coprólito (o micélio e o Fusarium voltam a crescer).
+  // Uma unidade do intestino, sem água (a colônia não guarda água) nem biomassa.
+  vivaEm(w, S, i, x, y, q) {
+    this.sai(w, M.AR); this.biomassa += this.sbio;
+    S.depositado++; S.vivos++;
+    const cg = w.cargas;
+    if (q.carga && cg) {
+      let c = this.novas.get(q.carga);
+      if (!c) { c = cg.nova(w, q.e, q.sol, 'minhoca'); this.novas.set(q.carga, c); }
+      cg.por(w, c, x, w.top + y);
+      return;
+    }
+    w.mat[i] = M.VIDA; w.sol[i] = q.sol; w.solk[i] = q.e; w.wat[i] = 0; w.anchor[i] = 1; w.flags[i] = 0; w.vx[i] = w.vy[i] = 0;
+    w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    w.poreVersion++; w.touch(x, y);
+    S.recife?.semear(w, i, q.e, q.sol, K.SEMEIA);
   }
   // ---------- Corpo na grade ----------
   // Leva o conteúdo solto (grão, água, gás) da célula i para a primeira célula vazia na direção
@@ -388,10 +442,15 @@ class Endogica extends Minhoca {
   constructor(S, w) {
     super(0, true, 1);
     this.estado = CAVA; this.timer = 0; this.passos = 0; this.aterrado = 0; this.avanco = 0; this.volta = 0;
+    // C1 (B2): a endógica é um evento; na fase, fica fora até o solo molhar com a chuva (passo).
+    // chuvaVista: o número da última chuva que já teve travessia.
+    this.chuvaVista = 0; this.evento = false; this.travada = 0;
     // A primeira travessia começa do lado oposto ao da galeria da anécica (assim a anécica dá uma
     // volta antes de a endógica chegar à galeria dela).
     const a = S.anecica;
-    this.entrar(w, S, a ? (a.xBoca > w.width / 2 ? 1 : -1) : hash(w.seed, 0, 0, 233) & 1 ? 1 : -1);
+    this.dir = a ? (a.xBoca > w.width / 2 ? 1 : -1) : hash(w.seed, 0, 0, 233) & 1 ? 1 : -1;
+    if (S.porEvento) { this.estado = FORA; this.timer = K.EVENTO_CHECA; return; }
+    this.entrar(w, S, this.dir);
     // Já está dentro da fase quando a partida começa (a cabeça a INICIO células da borda).
     this.sBase += K.INICIO; this.sHead += K.INICIO;
     this.gerar(w, S, this.sHead + 2);
@@ -414,27 +473,61 @@ class Endogica extends Minhoca {
     this.desenhar(w, S);
     this.fecha();
   }
-  // Entra pela borda (sentido dir: 1 = para a direita), noutra profundidade a cada volta.
-  entrar(w, S, dir) {
-    const W = w.width, x = dir > 0 ? K.ENTRADA : W - 1 - K.ENTRADA, borda = dir > 0 ? 1 : W - 2;
-    const y = S.sup[borda] + K.FAIXA[0] + hash(w.seed, this.volta++, 1, 233) % (K.FAIXA[1] - K.FAIXA[0]);
+  // Entra pela borda (sentido dir: 1 = para a direita), noutra profundidade a cada volta. Evento (C1):
+  // começa AVISO células fora da região ativa, na altura do meio dela (dentro da faixa).
+  entrar(w, S, dir, evento = false) {
+    const W = w.width, menor = evento && this.regiaoMenor(w);
+    let x = dir > 0 ? K.ENTRADA : W - 1 - K.ENTRADA;
+    if (menor) x = dir > 0 ? Math.max(x, w.ax - K.AVISO) : Math.min(x, w.ax + w.aw + K.AVISO);
+    const borda = Math.max(1, Math.min(W - 2, Math.round(x))), h = hash(w.seed, this.volta++, 1, 233);
+    let y = S.sup[borda] + K.FAIXA[0] + h % (K.FAIXA[1] - K.FAIXA[0]);
+    if (menor) y = Math.max(S.sup[borda] + K.FAIXA[0], Math.min(S.sup[borda] + K.FAIXA[1], w.ay + (w.ah >> 1) + (h >>> 16) % 121 - 60));
+    this.evento = evento;
     this.dir = dir; this.lado = dir; this.cruza = dir > 0 ? 0 : VOLTA / 2; this.rumo = this.alvo = this.cruza;
     const pre = Math.ceil(D(0, 0)) + K.ABERTO + 8;
     this.ini = 0; this.fim = pre;
     for (let k = 0; k <= pre; k++) { this.px[k & MASK] = x - dir * (pre - k); this.py[k & MASK] = y + 0.5; }
     this.tau = 0; this.sBase = pre - G(0); this.sHead = pre;
     this.aterrado = Math.floor(this.cauda() - K.ABERTO);
-    this.passos = 0; this.n = 0; this.estado = CAVA; this.acidoT = undefined;
+    this.passos = 0; this.n = 0; this.estado = CAVA; this.acidoT = undefined; this.travada = 0;
+    // O que ficou vivo no intestino da travessia anterior sai primeiro, já no começo desta.
+    for (const q of this.mic) q.s = -K.TRANSITO;
+    this.novas.clear();
   }
+  // Está atravessando a coluna x (com meia largura r)? Da cauda até `frente` células à frente da cabeça.
+  cruzando(x, r, frente) {
+    if (this.estado !== CAVA) return false;
+    this.pos(this.sHead); const a = this.qx;
+    this.pos(this.cauda()); const b = this.qx;
+    let lo = Math.min(a, b) - K.TUNEL, hi = Math.max(a, b) + K.TUNEL;
+    if (this.dir > 0) hi += frente; else lo -= frente;
+    return x + r >= lo && x - r <= hi;
+  }
+  // A região ativa é menor que a fase (há borda de onde ela vem)?
+  regiaoMenor(w) { return w.aw < w.width - 2 * K.AVISO; }
   passo(w, S) {
     if (this.estado === FORA) {
       this.timer -= K.PERIODO;
-      if (this.timer <= 0) this.entrar(w, S, -this.dir);
+      if (this.timer > 0) return;
+      const c = w.clima;
+      if (!S.porEvento || !c) { this.entrar(w, S, -this.dir); return; }
+      // C1 (B2): só depois de uma chuva nova, com o solo molhado; no veranico, não vem.
+      this.timer = K.EVENTO_CHECA;
+      if (c.chuvasN <= this.chuvaVista || c.molhado() < K.EVENTO_UMIDO) return;
+      if (hash(w.seed, w.tick, 7, 237) % 256 >= K.EVENTO_CHANCE) return;
+      this.chuvaVista = c.chuvasN;
+      this.entrar(w, S, hash(w.seed, w.tick, 8, 237) & 1 ? 1 : -1, true);
       return;
     }
     this.pos(this.sHead);
     this.moveu = this.livre(w, S, this.qx, this.qy, cos(this.rumo), sen(this.rumo));
-    if (!this.moveu) return;
+    if (!this.moveu) {
+      // Evento travado fora da vista (a cabeça fora da região) por TRAVA tiques: some.
+      this.travada += K.PERIODO;
+      if (this.evento && this.travada >= K.TRAVA && !w.inside(Math.floor(this.qx), Math.floor(this.qy))) this.sumir(w, S);
+      return;
+    }
+    this.travada = 0;
     const antes = this.sHead;
     this.tau += K.PERIODO;
     this.sHead = this.sBase + G(this.tau);
@@ -442,10 +535,64 @@ class Endogica extends Minhoca {
     this.desenhar(w, S);
     this.aterrar(w, S);
     this.fecha();
-    this.perturbar(w, S, this.sHead - antes);
+    if (!(this.evento && this.aviso(w, S))) this.perturbar(w, S, this.sHead - antes);
     // Saiu inteira pelo outro lado (até o aterro, que vem ABERTO atrás da cauda)?
     this.pos(this.aterrado);
-    if (this.dir > 0 ? this.qx > w.width + K.MEIA : this.qx < -K.MEIA) { this.estado = FORA; this.timer = K.PAUSA; this.n = 0; }
+    if (this.dir > 0 ? this.qx > w.width + K.MEIA : this.qx < -K.MEIA) { this.estado = FORA; this.timer = S.porEvento ? K.EVENTO_CHECA : K.PAUSA; this.n = 0; return; }
+    // Evento: passou da outra borda da região (a cauda SAI células além dela): some.
+    if (this.evento && this.regiaoMenor(w)) {
+      this.pos(this.cauda());
+      if (this.dir > 0 ? this.qx > w.ax + w.aw + K.SAI : this.qx < w.ax - K.SAI) this.sumir(w, S);
+    }
+  }
+  // Some da fase (longe da câmera): o corpo vira poro e o túnel inteiro se fecha em coprólito, com o
+  // que está no intestino (o que sobrar fica nele, para a próxima travessia).
+  sumir(w, S) {
+    const W = w.width;
+    for (let k = 0; k < this.n; k++) {
+      const i = this.corpo[k];
+      if (w.mat[i] !== M.CORPO || S.carimbo[i] !== this.atual) continue;
+      w.mat[i] = M.AR; w.cr[i] = w.cg[i] = w.cb[i] = 0; w.anchor[i] = 0; w.poreVersion++;
+      w.touch(i % W, Math.floor(i / W));
+    }
+    this.n = 0;
+    for (let a = this.aterrado + 1; a <= Math.floor(this.sHead); a++) { this.fatia(w, S, a); this.aterrado = a; }
+    this.estado = FORA; this.timer = K.EVENTO_CHECA; this.evento = false;
+  }
+  // Evento (C1): ela vem de fora da região. Enquanto a cabeça está a até AVISO células da borda, a
+  // tela treme (mais forte quanto mais perto) e, na borda daquele lado, grãos pulam do chão dos poros
+  // e cai poeira do teto. Verdadeiro enquanto avisa (lá dentro, perturbar).
+  aviso(w, S) {
+    this.pos(this.sHead - K.TUNEL);
+    const borda = this.dir > 0 ? w.ax : w.ax + w.aw - 1, dist = this.dir > 0 ? borda - this.qx : this.qx - borda;
+    if (dist <= 0) return false;
+    if (dist > K.AVISO) return true;
+    const perto = 1 - dist / K.AVISO, hy = Math.floor(this.qy);
+    if (w.parts && w.tick % K.AVISO_TIQUES < K.PERIODO) {
+      w.parts.flashes.push({ x: borda, y: hy, energia: Math.round(K.TREMOR * (0.35 + 0.65 * perto)), tique: w.tick, tremor: true });
+      if (w.parts.flashes.length > 16) w.parts.flashes.shift();
+    }
+    const h = hash(w.seed, w.tick, this.fim, 238);
+    if (!w.parts || h % 256 >= K.AVISO_GRAOS * perto) return true;
+    // Uma coluna perto da borda, na altura dela: o chão de um poro (o grão pula) e o teto (cai poeira).
+    const x = borda + this.dir * (2 + (h >>> 8) % 48), y0 = Math.max(w.ay + 1, Math.min(w.ay + w.ah - 2, hy - 2 * K.TUNEL + (h >>> 14) % (4 * K.TUNEL)));
+    if (!w.inside(x, y0) || x < 1 || x > w.width - 2) return true;
+    let chao = false, teto = false;
+    for (let y = y0, i = w.index(x, y0); y < Math.min(w.ay + w.ah - 1, y0 + 60) && !(chao && teto); y++, i += w.width) {
+      const m = w.mat[i], acima = w.mat[i - w.width], abaixo = w.mat[i + w.width];
+      if (m === M.AR || m === M.CORPO || FLUIDO(m) || m === M.PEDRA) continue;
+      if (!teto && abaixo === M.AR) {
+        teto = true;
+        const r = w.cr[i], g = w.cg[i], b = w.cb[i];
+        release(w, x, y, K.SOLTA_R);
+        w.parts.esporos(w, x, y + 1, r, g, b, K.POEIRA);
+      }
+      if (!chao && acima === M.AR && !w.anchor[i]) {
+        chao = true;
+        w.parts.lift(w, x, y, ((h >>> 20) % 161) - 80, -K.PULO[0] - (h >>> 24) % K.PULO[1]);
+      }
+    }
+    return true;
   }
   // Abre o caminho até a posição `ate`: um passo de uma célula por vez, virando aos poucos para o
   // rumo escolhido; a boca come o solo à frente.
@@ -547,10 +694,12 @@ class Endogica extends Minhoca {
         if (al > 1 || al <= -1 || rx * rx + ry * ry > R2) continue;
         const i = y * W + x;
         if (!S.marca[i]) continue;
+        // A água (da chuva) que entrou no túnel aberto vai junto no coprólito (o intestino a leva).
+        if (w.mat[i] === M.AGUA && this.tripa) this.engole(w, S, i);
         if (w.mat[i] !== M.AR) { if (w.mat[i] !== M.CORPO) S.marca[i] = 0; continue; }
         if (!this.tripa) return;
         S.marca[i] = 0;
-        this.defeca(w, S, i, x, y);
+        this.defeca(w, S, i, x, y, a);
       }
     }
   }
@@ -591,7 +740,8 @@ class Endogica extends Minhoca {
 }
 
 // ---------- Anécica ----------
-const SOBE = 0, PUXA = 1, DESCE = 2, ESPERA = 3;
+// C1 (B2): BOCA = parada perto da boca no temporal; ESTIVA = enrolada no fundo, na seca.
+const SOBE = 0, PUXA = 1, DESCE = 2, ESPERA = 3, BOCA = 4, ESTIVA = 5;
 class Anecica extends Minhoca {
   constructor(S, w, trilha, raio) {
     super(1, false, 1);
@@ -618,6 +768,11 @@ class Anecica extends Minhoca {
     this.sTopo = this.fim; this.sFundo = 0;
     for (let a = 0; a <= this.fim; a++) if (this.py[a] <= topo - K.FORA) { this.sTopo = a; break; }
     for (let a = 0; a <= this.fim; a++) if (this.py[a] <= topo + K.FUNDO) { this.sFundo = a; break; }
+    // C1 (B2): onde ela fica parada de dia (REPOUSO abaixo da superfície) e no temporal (perto da boca).
+    this.sRepouso = this.sBoca = this.sTopo;
+    for (let a = 0; a <= this.fim; a++) if (this.py[a] <= topo + K.REPOUSO) { this.sRepouso = a; break; }
+    for (let a = 0; a <= this.fim; a++) if (this.py[a] <= topo + K.BOCA_FICA) { this.sBoca = a; break; }
+    this.fuga = -1;
     let s0 = this.sFundo;
     for (let a = 0; a <= this.fim; a++) if (this.py[a] <= topo + K.INICIO_ANEC) { s0 = a; break; }
     this.topo = topo;
@@ -628,39 +783,69 @@ class Anecica extends Minhoca {
     this.tufo = []; this.tufoMarca = 0; this.pedaco = null; this.tentou = new Set(); this.puxada = 0;
     this.desenhar(w, S);
   }
+  // C1 (B2): o que ela quer com o tempo que faz. 'puxar': subir e puxar palha (à noite, solo
+  // molhado); 'boca': ficar perto da boca (temporal); 'estiva': enrolar no fundo (seca); 'baixo':
+  // ficar parada no repouso. Sem clima (bancadas antigas), puxa sempre, como antes.
+  vontade(w) {
+    const c = w.clima;
+    if (this.fuga > w.tick) return 'fuga';
+    if (!c) return 'puxar';
+    // A endógica vem atravessar a galeria: desce ao fundo e espera ela passar.
+    if (this.S.endogica?.cruzando(this.xBoca, this.raio, K.FOGE)) return 'fuga';
+    if (c.chuvaEm(this.xBoca) === CHUVA.TEMPORAL) return 'boca';
+    const m = c.molhado();
+    if (m < K.ESTIVA) return 'estiva';
+    return c.sol(w) === 0 && m >= K.ANEC_UMIDO ? 'puxar' : 'baixo';
+  }
+  alvo(quer) { return quer === 'puxar' ? this.sTopo : quer === 'boca' ? this.sBoca : quer === 'estiva' || quer === 'fuga' ? this.sFundo : this.sRepouso; }
   passo(w, S) {
     this.moveu = false;
-    if (this.estado === SOBE) {
-      this.pos(this.sHead);
-      // A endógica atravessando a galeria: espera ela passar; se demorar, desce e espera lá embaixo.
-      if (!this.livre(w, S, this.qx, this.qy, 0, -1)) {
-        this.timer += K.PERIODO;
-        if (this.timer >= K.ESPERA) { this.estado = DESCE; this.sDesce = this.sHead; this.timer = 0; }
-        return;
-      }
-      this.timer = 0;
-      this.tau += K.PERIODO; this.mover(w, S);
-      if (this.sHead >= this.sTopo) { this.estado = PUXA; this.timer = K.PUXA; this.pedaco = null; this.tentou.clear(); }
-    } else if (this.estado === PUXA) {
+    const quer = this.vontade(w), semClima = !w.clima;
+    if (this.estado === PUXA) {
       this.timer -= K.PERIODO;
       this.puxar(w, S);
       this.defecarNaBoca(w, S);
       this.desenharTufo(w, S);
-      if (this.timer <= 0) { this.estado = DESCE; this.sDesce = this.sHead; this.pedaco = null; }
-    } else if (this.estado === DESCE) {
+      if (this.timer <= 0 || quer !== 'puxar') { this.estado = DESCE; this.sDesce = this.sHead; this.pedaco = null; this.puxou = true; }
+      return;
+    }
+    // Como antes (sem clima): depois de puxar, desce até o fundo e espera ESPERA tiques.
+    if (semClima && this.estado === ESPERA) {
+      this.timer -= K.PERIODO;
+      if (this.timer <= 0) { this.estado = SOBE; this.timer = 0; this.puxou = false; }
+      return;
+    }
+    // Depois de puxar, desce ao repouso (ou ao fundo, sem clima) antes de subir de novo.
+    const alvo = this.puxou && quer === 'puxar' ? (semClima ? this.sFundo : this.sRepouso) : this.alvo(quer);
+    if (this.sHead < alvo - 1) {
+      this.estado = SOBE;
+      this.pos(this.sHead);
+      // A endógica atravessando a galeria: espera ela passar; se demorar, desce e espera lá embaixo.
+      if (!this.livre(w, S, this.qx, this.qy, 0, -1)) {
+        this.timer += K.PERIODO;
+        if (this.timer >= K.ESPERA) { this.fuga = w.tick + K.ESPERA; this.sDesce = this.sHead; this.timer = 0; }
+        return;
+      }
+      this.timer = 0;
+      this.tau += K.PERIODO; this.mover(w, S);
+      if (this.sHead >= alvo - 1 && alvo === this.sTopo) { this.estado = PUXA; this.timer = K.PUXA; this.pedaco = null; this.tentou.clear(); }
+    } else if (this.sHead > alvo + 1) {
+      if (this.estado !== DESCE) { this.estado = DESCE; this.sDesce = this.sHead; }
       this.tau -= K.PERIODO; this.mover(w, S);
       if (this.carga && this.sDesce - this.sHead >= K.PALHA_SOLTA) this.largar(w, S);
-      if (this.sHead <= this.sFundo) { this.estado = ESPERA; this.timer = K.ESPERA; }
     } else {
-      this.timer -= K.PERIODO;
-      if (this.timer <= 0) { this.estado = SOBE; this.timer = 0; }
+      // Chegou: fica (no fundo, enrolada na seca; perto da boca no temporal).
+      if (this.carga) this.largar(w, S);
+      if (this.puxou) { this.puxou = false; if (semClima) { this.estado = ESPERA; this.timer = K.ESPERA; return; } }
+      this.estado = quer === 'estiva' ? ESTIVA : quer === 'boca' ? BOCA : ESPERA;
     }
   }
   raioCorpo() { return this.raio; }
-  // Recua: desce a galeria (de onde estiver subindo ou puxando).
-  recuar() {
-    if (this.estado !== SOBE && this.estado !== PUXA) return;
+  // Recua: desce a galeria (de onde estiver subindo ou puxando) e fica lá um tempo.
+  recuar(w) {
+    if (this.estado !== SOBE && this.estado !== PUXA && this.estado !== BOCA) return;
     this.estado = DESCE; this.sDesce = this.sHead; this.pedaco = null; this.timer = 0;
+    if (w) this.fuga = w.tick + K.ESPERA;
   }
   mover(w, S) {
     this.moveu = true;
@@ -828,7 +1013,11 @@ export class Minhocas {
     this.carimbo = new Int32Array(N); this.serial = 0;
     this.marca = new Uint8Array(N);
     this.sup = dados.faixas.superficie;
+    // C1 (B2): a endógica é um evento da chuva (na fase; dados.porEvento falso = como antes).
+    this.porEvento = dados.porEvento ?? true;
     this.comido = this.depositado = this.palhaEnterrada = 0;
+    // C1 (B2): micróbios que saíram vivos no coprólito; recife: o do Simulation (semear).
+    this.vivos = 0; this.recife = null;
     // J2: explosões do tique (particles.aoExplodir), reflexos, mortes e células de muco.
     this.explosoes = []; this.reflexos = 0; this.mortas = 0; this.muco = 0;
     // Galerias anécicas (as janelas de luz): x do centro e raio, por linha.
@@ -853,6 +1042,13 @@ export class Minhocas {
     return s;
   }
   explosao(x, y, e, r) { this.explosoes.push(x, y, e, r); }
+  // Depuração (ação ENDOGICA): a endógica vem agora, como evento, se está fora.
+  chamar(w) {
+    const e = this.endogica;
+    if (!e || e.estado !== 0) return;
+    e.chuvaVista = w.clima?.chuvasN ?? 0;
+    e.entrar(w, this, hash(w.seed, w.tick, 8, 237) & 1 ? 1 : -1, true);
+  }
   run(w) {
     if (w.tick % K.PERIODO) return;
     for (const m of this.lista) {

@@ -1,6 +1,8 @@
-import { M, P, CLIMA } from '../sim/params.js';
+import { M, P, CLIMA, MINHOCA as MH, RECIFE_AGUA as RA } from '../sim/params.js';
 import { NOME_CHUVA, solDaHora } from '../sim/clima.js';
 import { balance } from '../sim/water.js';
+import { tomDaAgua } from '../sim/recife.js';
+import { NOME_TOM } from '../sim/bancada-c1.js';
 
 // Depuração do C1 (clima, Parte A) no painel da fase: os botões da chuva (garoa, moderada, forte,
 // temporal; com a duração do tipo ou sem fim) e da hora do dia, que entram na simulação como ações
@@ -8,6 +10,9 @@ import { balance } from '../sim/water.js';
 // raiz, enxurrada), o nitrato que o fundo levou e a água total da fase, que sob chuva longa para de
 // crescer. O "ir" leva a câmera e o colêmbolo ao dreno do fundo, à superfície com palha e à de solo nu,
 // à boca da galeria da anécica e à zona dos pelos das raízes que bebem. Fora os botões, só lê.
+// Parte B: o roteiro, a memória da chuva (com botões de depuração que a põem molhada, normal ou seca:
+// ação UMIDADE), a endógica (o botão a chama agora: ação ENDOGICA), a anécica e o recife (o tom da
+// água e as contas; o "ir" leva aos Pilobolus).
 
 const HORAS = [['madrugada', 3], ['nascer do sol', 6.5], ['meio-dia', 12], ['pôr do sol', 17.5], ['noite', 21]];
 const POR_HORA = CLIMA.DIA / 24;
@@ -47,6 +52,14 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   }
   { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'parar'; b.onclick = () => acao({ ferramenta: 'CLIMA', tipo: 0 }); pChuva.append(b); }
   { const l = document.createElement('label'); l.append(semFim, 'sem fim'); pChuva.append(l); }
+  const pMem = linhaBotoes('Memória da chuva:');
+  for (const [nome, v] of [['molhada', 230], ['normal', 170], ['seca (veranico)', 60]]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = nome; b.title = `depuração: põe a memória da chuva em ${Math.round(v * 100 / 256)}%`;
+    b.onclick = () => acao({ ferramenta: 'UMIDADE', x: v });
+    pMem.append(b);
+  }
+  { const p = linhaBotoes('Endógica:'), b = document.createElement('button'); b.type = 'button'; b.textContent = 'chamar agora'; b.title = 'depuração: ela vem como evento, sem esperar a chuva'; b.onclick = () => acao({ ferramenta: 'ENDOGICA' }); p.append(b); }
   const pHora = linhaBotoes('Hora:');
   for (const [nome, h] of HORAS) {
     const b = document.createElement('button');
@@ -85,6 +98,12 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   }
   item('chuva', 'chuva agora');
   item('hora', 'hora');
+  // Parte B: o roteiro de safra e a memória da chuva (o que a minhoca e o recife leem).
+  item('roteiro', 'roteiro de safra');
+  item('memoria', 'memória da chuva');
+  item('endo', 'minhoca endógica (evento)', () => { const e = sim.minhocas?.endogica; if (!e || e.estado === 0) return []; e.pos(e.sHead); return [[e.qx | 0, e.qy | 0]]; });
+  item('anec', 'minhoca anécica', () => { const a = sim.minhocas?.anecica; if (!a) return []; a.pos(a.sHead); return [[a.qx | 0, Math.max(0, Math.min(H - 1, a.qy | 0))]]; });
+  item('recife', 'recife e água', () => (sim.recifeAgua?.colonias ?? []).filter(c => c.caps).map(c => [(c.x0 + c.x1) >> 1, (c.y0 + c.y1) >> 1]));
   item('agua', 'água da fase');
   item('saidas', 'por onde saiu');
   item('dreno', 'dreno do fundo', () => [[Math.round(sim.world.ax + sim.world.aw / 2), fundoY]]);
@@ -128,6 +147,19 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     }
     const h = clima.hora(w), sol = solDaHora(h, clima.dia);
     por('hora', `${relogio(h)}, ${sol ? `dia (sol ${Math.round(sol * 100 / 256)}%)` : 'noite'}; a evaporação segue o sol`);
+    const dias = clima.previsao(w), hr = x => `${String(Math.floor(x * 24 / clima.dia)).padStart(2, '0')}h`;
+    const nomeDia = x => x.tipo ? `${NOME_CHUVA[x.tipo]} às ${hr(x.inicio)}` : x.veranico ? 'sol (veranico)' : 'sol';
+    por('roteiro', clima.roteiro ? `dia ${dias[0].dia}; hoje ${nomeDia(dias[0])}; depois: ${dias.slice(1).map(nomeDia).join(', ')}` : 'desligado (só os botões)');
+    const m = clima.molhado();
+    const pc = v => `${Math.round(v * 100 / 256)}%`;
+    por('memoria', `${pc(m)} (a endógica vem depois de uma chuva acima de ${pc(MH.EVENTO_UMIDO)}; a anécica puxa palha à noite acima de ${pc(MH.ANEC_UMIDO)}; abaixo de ${pc(MH.ESTIVA)} ela enrola no fundo)`);
+    const e = sim.minhocas?.endogica, mh = sim.minhocas;
+    por('endo', !e ? 'não há' : (e.estado === 0 ? (clima.chuvasN > e.chuvaVista ? 'fora; pode vir (houve chuva nova)' : 'fora; espera a próxima chuva') : e.evento ? 'atravessando (veio com a chuva)' : 'atravessando')
+      + `; ${mh.vivos} micróbios saíram vivos no coprólito (${e?.mic.length ?? 0} ainda no intestino)`);
+    const a = mh?.anecica, NOME_A = ['subindo', 'puxando palha', 'descendo', 'parada na galeria', 'perto da boca (temporal)', 'enrolada no fundo (seca)'];
+    por('anec', a ? `${NOME_A[a.estado] ?? '—'}; ${a.vontade(w) === 'fuga' ? 'desceu para a endógica passar' : `quer ${({ puxar: 'puxar palha (noite molhada)', boca: 'ficar na boca (temporal)', estiva: 'enrolar no fundo (seca)', baixo: 'ficar parada no repouso' })[a.vontade(w)]}`}` : 'não há');
+    const ra = sim.recifeAgua, k = ra?.contas;
+    por('recife', ra ? `tom da água: ${NOME_TOM[tomDaAgua(w)]}; incharam ${k.incharam}, voltaram ${k.voltaram}, viraram pó ${k.viraramPo}; Pilobolus disparou ${k.disparos} chapéus (de dia, acima de ${pc(RA.PILO_UMIDO)}), refez ${k.refeitos}` : '—');
     const d = total - inicial;
     por('agua', `${mil(total)} (${d >= 0 ? '+' : ''}${mil(d)} desde que a página abriu); na região, ${mil(livre)} células de água livre`);
     const b = balance(w);
@@ -136,7 +168,6 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     por('dreno', `nitrato que saiu pelo fundo: ${mil(c.nDrenado)} (o amônio fica preso no solo); N na enxurrada ${mil(c.nEscoado)}`);
     por('palha', `${comPalha.length} pedaços; sob a palha o sol não seca o solo (só a palha)`);
     por('nu', 'o sol seca a primeira célula; numa chuva forte a lâmina escorre');
-    const a = sim.minhocas?.anecica;
     por('boca', a ? 'a chuva entra pela galeria aberta e molha o fundo antes' : 'não há anécica nesta fase');
     ultPontas = pontas();
     const bebendo = ultPontas.filter(p => p[2] > 0).length;

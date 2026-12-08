@@ -1,4 +1,5 @@
 import { EXPERIMENTOS } from '../sim/bancada-j2.js';
+import { faixaPrevisao } from './previsao.js';
 
 // Painel das bancadas (?cena=j2&exp=<id>; ?cena=e1 e ?cena=c1 com op.lista e op.cena delas; op.custo: o
 // tempo do tique, para a medição do C1), pensado para o celular deitado: no alto, a escolha do
@@ -62,6 +63,9 @@ export function painelBancada(exp, banc, sim, op = {}) {
   texto.append(titulo, p);
   const medida = document.createElement('p');
   medida.className = 'medida';
+  // C1 (B1): a faixa da previsão, quando a bancada tem o roteiro de safra.
+  const previsao = banc.previsao && sim.clima?.roteiro ? faixaPrevisao(sim) : null;
+  if (previsao) topo.append(previsao.el);
   // Com o colêmbolo, a medição também fica dentro do dobrável (o painel dobrado é só a linha dos botões).
   if (sim.colembolo) { texto.append(medida); caixa.append(topo, texto); } else caixa.append(topo, texto, medida);
   document.body.append(caixa);
@@ -92,6 +96,7 @@ export function painelBancada(exp, banc, sim, op = {}) {
   let quadro = 0;
   return function atualizar(w, view) {
     if (marcas.length) posicionar(view);
+    previsao?.atualizar();
     if (++quadro % 15) return;
     encaixar();
     const t = (w.tick / 30).toFixed(0);

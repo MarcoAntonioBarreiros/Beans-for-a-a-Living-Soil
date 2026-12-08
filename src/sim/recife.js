@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG } from './params.js';
+import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG, RECIFE_AGUA as RA } from './params.js';
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
 
@@ -46,6 +46,15 @@ export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermel
 // para o jardim).
 export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 5, 5, 1, 2, 7, 16, 17, 18, 19, 20];
 // Os que crescem durante a partida.
+// C1 (B3): o tom da água para a vida (recife-agua.js e aqui): 0 molhado (chovendo, ou memória da
+// chuva ≥ RECIFE_AGUA.UMIDO), 1 normal, 2 a 4 cada vez mais seco. Sem clima, 1.
+export function tomDaAgua(w) {
+  const c = w.clima;
+  if (!c) return 1;
+  const m = c.molhado();
+  if (w.rain > 0 || m >= RA.UMIDO) return 0;
+  return m >= RA.SECO[0] ? 1 : m >= RA.SECO[1] ? 2 : m >= RA.SECO[2] ? 3 : 4;
+}
 export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Os que soltam esporos quando tocados (o pó dos conídios).
 export const ESPOROS = [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -1525,11 +1534,15 @@ export class Recife {
   }
   run(w) {
     if (!this.colonias.length || w.tick % R.PERIODO) return;
+    // C1 (B3): molhadas crescem AGUA_VEZES passos (o mixomiceto rasteja mais); no seco, param.
+    const tom = tomDaAgua(w), vezes = tom === 0 ? RA.AGUA_VEZES : tom >= RA.PARA_DE ? 0 : 1;
     for (const c of this.colonias) {
       if (!c.vivo || !w.inside(c.x, c.y) || hash(w.seed, w.tick, c.id, 350) % 100 >= R.PASSO) continue;
-      if (c.especie === E.MICELIO) this.micelio(w, c);
-      else if (c.especie === E.FUSARIUM) this.fusarium(w, c);
-      else this.mixomiceto(w, c);
+      for (let v = 0; v < vezes && c.vivo; v++) {
+        if (c.especie === E.MICELIO) this.micelio(w, c);
+        else if (c.especie === E.FUSARIUM) this.fusarium(w, c);
+        else this.mixomiceto(w, c);
+      }
     }
   }
   nossa(w, c, i) { return w.mat[i] === M.VIDA && w.sol[i] === c.sol && w.solk[i] === c.especie; }

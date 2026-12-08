@@ -55,6 +55,32 @@ export function luzDaHora(h, dia = K.DIA, chovendo = false) {
   return { ceu, cena };
 }
 
+// B1: o dia d do roteiro de safra (d = 0 é o dia em que a partida começa), sorteado pela semente:
+// {tipo (0 = sem chuva), inicio (tique do dia), duracao, veranico (o dia faz parte do veranico do
+// bloco)}. Os dias vêm em blocos de ROTEIRO.DIAS: em cada bloco, um veranico e, fora dele, alguns dias
+// de chuva (params.js, CLIMA.ROTEIRO). Inteiros e hash: a mesma semente dá o mesmo roteiro.
+export function diaDoRoteiro(semente, d, dia = K.DIA) {
+  const R = K.ROTEIRO, N = R.DIAS, b = Math.floor(d / N), j = d - b * N;
+  const h = (id, canal) => hash(semente, b, id, canal);
+  const L = R.VERANICO[0] + h(0, 720) % (R.VERANICO[1] - R.VERANICO[0] + 1);
+  const v0 = h(1, 720) % (N - L + 1);
+  const veranico = j >= v0 && j < v0 + L;
+  const sem = { tipo: 0, inicio: 0, duracao: 0, veranico };
+  if (veranico || (R.PRIMEIRO && d === 0)) return sem;
+  // Os dias de chuva: os k dias fora do veranico (e fora do dia 0) com o menor sorteio.
+  const livres = [];
+  for (let k = 0; k < N; k++) if (!(k >= v0 && k < v0 + L) && !(R.PRIMEIRO && b === 0 && k === 0)) livres.push(k);
+  const k = Math.min(livres.length, R.CHUVOSOS[0] + h(2, 720) % (R.CHUVOSOS[1] - R.CHUVOSOS[0] + 1));
+  const ordem = livres.map(x => [h(x, 721), x]).sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, k).map(p => p[1]);
+  if (!ordem.includes(j)) return sem;
+  const soma = R.PESOS.reduce((a, c) => a + c, 0);
+  let r = h(j, 722) % soma, tipo = 0;
+  while (r >= R.PESOS[tipo]) r -= R.PESOS[tipo++];
+  const [a, c] = R.HORAS[tipo], inicio = Math.floor(((a * 60 + h(j, 723) % ((c - a) * 60 + 1)) * dia) / 1440);
+  // Num dia mais curto (bancada), a chuva dura a mesma parte do dia.
+  return { tipo, inicio, duracao: Math.max(P.TICK_HZ, Math.round(K.CHUVAS[tipo].duracao * dia / K.DIA)), veranico: false };
+}
+
 export class Clima {
   // op.sup: a linha da superfície do gerador por coluna (fase): acima dela é céu. Sem ela, céu é a
   // linha de cima da cena. op.fundo: [y0, y1], as linhas do dreno (fase: as FUNDO acima da pedra do
@@ -85,10 +111,27 @@ export class Clima {
     this.zonas = new Map();
     this.bebidaPor = new Map();
     this.porX = op.porColuna ? Object.fromEntries(['chuva', 'drenada', 'evaporada', 'bebida', 'escoada', 'nDrenado'].map(k => [k, new Float64Array(w.width)])) : null;
+    // B1: o roteiro de safra (op.roteiro: true na fase; a semente do roteiro é a do mundo).
+    this.roteiro = !!op.roteiro;
+    // B2/B3: a memória da chuva (0 a UMIDADE.MAX; op.umidade: a do começo, /256 do máximo) e quantas
+    // chuvas já começaram (a minhoca endógica aparece no máximo uma vez por chuva).
+    const U = K.UMIDADE;
+    this.umidade = Math.min(U.MAX, Math.floor(U.MAX * (op.umidade ?? U.INICIO) / 256));
+    this.chuvasN = 0;
   }
+  // A memória da chuva, de 0 a 256; porUmidade: põe a memória em v/256 (ação UMIDADE, depuração e bancada).
+  molhado() { return Math.floor(this.umidade * 256 / K.UMIDADE.MAX); }
+  porUmidade(v) { this.umidade = Math.floor(K.UMIDADE.MAX * Math.max(0, Math.min(256, v)) / 256); }
 
   // ---- Hora e sol ----
   hora(w) { return ((w.tick + this.desvio) % this.dia + this.dia) % this.dia; }
+  // O dia do roteiro (0 = o da partida). Pôr a hora (ação HORA) leva à próxima vez daquela hora.
+  diaDe(w) { return Math.floor((w.tick + this.desvio) / this.dia); }
+  // B1: os próximos n dias do roteiro, a partir de hoje (a faixa da previsão; só lê).
+  previsao(w, n = K.ROTEIRO.PREVISAO) {
+    const d = this.diaDe(w);
+    return Array.from({ length: n }, (_, k) => ({ dia: d + k, ...diaDoRoteiro(w.seed, d + k, this.dia) }));
+  }
   sol(w) { return solDaHora(this.hora(w), this.dia); }
   // Põe a hora do dia em h (ação HORA, depuração e bancada).
   porHora(w, h) { this.desvio = ((h - w.tick) % this.dia + this.dia) % this.dia; }
@@ -105,6 +148,7 @@ export class Clima {
     if (tipo > 0 && tipo < K.CHUVAS.length) {
       const d = a.duracao ?? K.CHUVAS[tipo].duracao;
       this.chuvas.push({ tipo, x0, x1, fim: d > 0 ? w.tick + d : -1, resto: 0, inicio: w.tick });
+      this.chuvasN++;
     }
     this.nivel(w);
   }
@@ -123,6 +167,11 @@ export class Clima {
 
   // ---- Antes dos fluidos: a chuva cai em gotas na região ativa ----
   chover(w) {
+    // B1: a chuva do roteiro começa na hora dela (a chuva da depuração por cima continua valendo).
+    if (this.roteiro) {
+      const r = diaDoRoteiro(w.seed, this.diaDe(w), this.dia);
+      if (r.tipo && this.hora(w) === r.inicio) this.comando(w, { tipo: r.tipo, duracao: r.duracao });
+    }
     if (this.chuvas.some(c => c.fim >= 0 && w.tick >= c.fim)) {
       for (const c of this.chuvas) if (c.fim >= 0 && w.tick >= c.fim) this.ultimaChuva = { tipo: c.tipo, fim: c.fim };
       this.chuvas = this.chuvas.filter(c => c.fim < 0 || w.tick < c.fim);
@@ -171,6 +220,10 @@ export class Clima {
   // ---- Depois da água: o que sai, e a fase fora da tela ----
   run(w) {
     const sol = this.sol(w);
+    // A memória da chuva: a chuva molha (o tipo mais forte que cai), o sol seca. Num dia mais curto
+    // (bancada), na mesma medida por dia.
+    const U = K.UMIDADE, f = K.DIA / this.dia;
+    this.umidade = Math.max(0, Math.min(U.MAX, this.umidade + Math.round((U.CHUVA * w.rain - (w.rain ? 0 : sol)) * f)));
     this.superficie(w, sol);
     if (this.ralos.length) this.drenar(w);
     if (this.fase) { this.piso(w); this.fora(w, sol); }
@@ -188,19 +241,23 @@ export class Clima {
       if (y >= y1 || !this.rasa(x, y)) continue;
       const chuva = this.chuvaEm(x);
       // Lâmina: a maior coluna contínua de água livre no chão (de LAMINA linhas acima da superfície do
-      // gerador até a faixa da superfície; também a que fica entre a palha). A água empoçada no alto da
-      // pilha de palha e as gotas pingando por ela não são lâmina: descem pelo fluido. A enxurrada tira
-      // da de cima da lâmina. Coberta (há palha ou colônias acima dela), escorre COBERTO/256 do que
-      // escorreria exposta ao céu (a palha segura a enxurrada).
+      // gerador até a faixa da superfície; também a que fica entre a palha). A poça que nasce no chão
+      // conta inteira, por mais funda que seja (a água junta numa baixada entre a palha e o recife; no
+      // corte 2D ela não tem por onde transbordar, no campo escorre morro abaixo). A água empoçada no
+      // alto da pilha de palha e as gotas pingando por ela não são lâmina: descem pelo fluido. A
+      // enxurrada tira da de cima da lâmina. Coberta (há palha ou colônias acima dela), escorre
+      // COBERTO/256 do que escorreria exposta ao céu (a palha segura a enxurrada).
       let d = 0, a = -1, ya = 0, run = 0, r0 = -1, ry = 0;
       const yc = this.sup ? Math.max(y, this.sup[x] - K.LAMINA) : y;
+      const livre = (yy, j) => yy < y1 && this.rasa(x, yy) && w.mat[j] === M.AGUA && !w.anchor[j];
       for (let yy = yc, j = w.index(x, yc); yy <= y1; yy++, j += w.width) {
-        const livre = yy < y1 && this.rasa(x, yy) && w.mat[j] === M.AGUA && !w.anchor[j];
-        if (livre) { if (!run) { r0 = j; ry = yy; } run++; continue; }
+        if (livre(yy, j)) { if (!run) { r0 = j; ry = yy; } run++; continue; }
         if (run > d) { d = run; a = r0; ya = ry; }
         run = 0;
         if (yy >= y1 || !this.rasa(x, yy)) break;
       }
+      // A poça que passa do alto da faixa: sobe com ela.
+      if (d && ya === yc) while (ya > y && livre(ya - 1, a - w.width)) { ya--; a -= w.width; d++; }
       if (d >= K.ESCOA_MIN) {
         const n = K.ESCOA * (d - K.ESCOA_MIN + 1);
         this.escoar(w, x, ya, a, ya === y ? n : (n * K.COBERTO + (hash(w.seed, w.tick, x, 712) & 255)) >> 8);

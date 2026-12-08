@@ -2,6 +2,7 @@ import { P, COLEMBOLO as K, CLIMA } from '../sim/params.js';
 import { NOME_CHUVA } from '../sim/clima.js';
 import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
 import { ESPECIE } from '../sim/recife.js';
+import { faixaPrevisao } from './previsao.js';
 
 // J1 — controles do colêmbolo, câmera que o segue e painel dos órgãos. E1, B2 (07/12/2026): os tubos
 // de hidratação e integridade saíram da tela; as três medidas (energia, hidratação, integridade)
@@ -72,6 +73,9 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   const escolher = o => { escolhido = escolhido === o ? 0 : o; };
   const avisarVazio = b => { b.classList.remove('vazio'); void b.offsetWidth; b.classList.add('vazio'); };
   hud.append(orgaos);
+  // C1 (B1): a previsão dos próximos dias (o roteiro de safra), no canto de cima, à esquerda.
+  const previsao = sim.clima?.roteiro ? faixaPrevisao(sim) : null;
+  if (previsao) hud.prepend(previsao.el);
   const joy = document.createElement('div'); joy.className = 'col-joy'; joy.hidden = true;
   const pino = document.createElement('div'); joy.append(pino);
   document.body.append(hud, joy);
@@ -496,6 +500,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     if (mira) previa();
     camera();
     painel();
+    previsao?.atualizar();
     if (aberto && ++quadro % 15 === 0) encaixar();
   };
 }

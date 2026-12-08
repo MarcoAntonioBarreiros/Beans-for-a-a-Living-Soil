@@ -949,6 +949,8 @@ export function faseOptions(fase, op = {}) {
     // J1: onde o colêmbolo começa (ao lado da boca de um bioporo: as galerias anécicas, que abrem na
     // superfície) e onde renasce (os abrigos que a validação garante alcançáveis).
     bocas: fase.galerias.filter(g => g.tipo === REDE.ANECICA).map(g => ({ x: g.boca[0], y: g.boca[1], r: g.raio, viva: g.ateOFundo })),
-    abrigos: fase.validacao?.abrigos ?? [] };
+    abrigos: fase.validacao?.abrigos ?? [],
+    // C1: o ponto da safra (a memória da chuva começa por ele).
+    safra: op.safra ?? null };
   return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife, g4 };
 }

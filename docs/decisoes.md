@@ -2493,6 +2493,118 @@ saída).
   nitrato, o amônio fica), `raiz` (a raiz bebe; controle ao lado; dia e noite) e `longa` (temporal sem
   fim num pedaço de 320 × 192 da fase: a água total e o custo param de subir em ~5 min).
 
+## 2026-12-07 — C1 Parte A aprovada; começa a Parte B
+
+O Marco testou a Parte A no site (a `clima-c1`, commit `fdcc656`) e aprovou: "sim siga". Os pontos
+"(confirmar)" da Parte A ficam como estão; ele não os comentou um a um.
+- Como no E1, a `main` e o site voltam juntos quando o C1 for aprovado inteiro (Partes A e B); até lá o
+  GitHub Pages continua servindo a `clima-c1`.
+- Antes da B1, o ponto em aberto da Parte A: sob temporal sem fim, a água ainda se acumula na região
+  ativa da fase (ver a seção 0). A B1 põe a chuva para rodar sozinha por vários dias, e o acúmulo
+  apareceria justamente ali.
+
+## 2026-12-07 — C1 Parte B: roteiro de safra, minhocas no tempo e recife na água (para testar)
+
+Feita a Parte B inteira, para o Marco testar; o site continua servindo a `clima-c1`. Os números ficam em
+`params.js` (`CLIMA.ROTEIRO`, `CLIMA.UMIDADE`, `MINHOCA`, `RECIFE_AGUA`), com o porquê nos comentários.
+Os pontos marcados "(confirmar)" são propostas minhas.
+
+### B1. Roteiro de safra e previsão
+- Na fase o jogador não controla a chuva: os dias vêm em blocos de 8, sorteados pela semente, cada um
+  com um veranico de 3 a 4 dias e, fora dele, 2 a 4 dias de chuva. O tipo sai por pesos (moderada a
+  mais comum, temporal raro). A hora segue as chuvas de verão do oeste do PR: garoa de madrugada ou de
+  manhã, forte e temporal à tarde. O dia 0 (o da partida) é sem chuva "(confirmar)".
+- A previsão mostra hoje e os 4 dias seguintes, no canto de cima à esquerda da fase e no topo da
+  bancada do roteiro "(confirmar)".
+- A **memória da chuva** (`clima.molhado()`, de 0 a 256) é o quanto o solo da fase está molhado pelo
+  tempo. Serve a quem responde ao tempo e não a uma célula: a endógica que aparece, a anécica, o
+  recife. A chuva soma; o sol tira cerca de 37 por dia (a moderada deixa ~2/3, que o sol leva em ~4
+  dias). A partida começa em 50% vezes o ponto da safra (`?safra=`) "(confirmar)".
+- Na bancada o dia é curto (600 tiques). A chuva do roteiro encurta na mesma proporção, e a memória
+  segue a mesma conta por dia.
+
+### B2. Minhocas no tempo e micróbios no coprólito
+- **Endógica em evento:** fica fora da fase até chover. Depois de uma chuva, com a memória acima de
+  38%, ela vem: a tela treme, grãos pulam e cai poeira na borda do lado de onde ela vem, e ela
+  atravessa a região e some do outro lado. No veranico, não vem.
+- **Água no túnel:** a água de chuva que entra no túnel aberto vai para o intestino e sai no coprólito.
+  Antes, o túnel alagado ficava sem coprólito.
+- **Anécica e o tempo:** sobe para puxar palha só à noite, com a memória acima de 70%. De dia fica
+  parada na galeria. No temporal fica perto da boca. Na seca (abaixo de 43%) desce e fica enrolada no
+  fundo até a chuva voltar "(confirmar)".
+- **Quando as duas se cruzam:** quando a endógica chega a 280 células da galeria, a anécica desce ao
+  fundo e espera. O corpo dela, parado no alto, fechava a travessia, e a endógica ficava presa. Se
+  mesmo assim a endógica do evento fica travada 900 tiques fora da região, ela some.
+- **Micróbios vivos no coprólito:** a célula de colônia engolida (até 4096 no intestino) sai viva 400
+  células adiante no túnel, junto com as da mesma colônia, num torrão (até 400 células, não em fio). A
+  carga que ainda agia sai como colônia nova e age de novo; o micélio sai com 60 células para crescer;
+  o Fusarium volta a crescer. A biomassa do solo engolida sai repartida nos coprólitos.
+- A minhoca é grande demais para uma bancada (a endógica tem ~2300 células de comprimento): ela é
+  testada na fase. O painel ganhou "Endógica: chamar agora", "ir" para a cabeça da anécica e os botões
+  da memória da chuva (molhada 90%, normal 66%, seca 23%).
+
+### B3. O recife responde à água
+- **Tom da água:** molhado (chovendo, ou memória ≥ 78%), normal (≥ 59%), secando (≥ 45%), seco (≥ 31%)
+  e muito seco "(confirmar)".
+  - Molhada, a colônia volta ao que perdeu e incha pela borda (até 16% a mais), com a cor mais viva.
+  - Secando, desincha e perde a cor.
+  - Do seco em diante, encolhe pela borda (até 35% das células), e cada célula que sai vira pó
+    (esporos).
+  - O líquen, a Cladonia e o musgo escurecem em vez de desbotar.
+- **Os que crescem durante a partida:** molhados, o micélio, o Fusarium e o mixomiceto crescem dois
+  passos por vez (o mixomiceto rasteja mais). Do seco em diante, param.
+- **Pilobolus:** de dia, com a memória ≥ 78%, dispara os chapéus na direção da vesícula para o chapéu.
+  Na primeira versão disparava a 66%, porque 150 era baixo demais; agora o limite é 200 de 256.
+  - À noite o chapéu que falta (disparado ou levado pela chuva) se refaz, se a vesícula embaixo dele
+    ainda está viva.
+  - Ele só se refaz no ar: onde há água ou detrito, o chapéu nasce falhado e é tentado de novo nas
+    noites seguintes.
+  - Com pelo menos metade das células no lugar, ele conta como inteiro e dispara.
+- **Começo da fase:** a fase começa em 50%, que já é "secando". Se o roteiro começa com veranico (a
+  semente 3 começa), o recife perde a cor no primeiro dia e encolhe no segundo, até a primeira chuva
+  "(confirmar)".
+- **Custo:** na fase, ~0,015 ms por tique.
+
+### Bancadas da Parte B
+- `roteiro` (5): um pedaço da fase com o roteiro num dia de 600 tiques e a previsão no topo. Os botões
+  "Memória molhada" e "Memória seca" mudam a memória.
+- `recife` (6): um pedaço do recife da fase com Pilobolus. Botões: Chuva forte, Veranico, Normal,
+  Meio-dia e Noite.
+- Minhocas: no painel da fase (ver B2).
+
+### Chuva longa (o ponto em aberto da Parte A)
+Com o roteiro, a chuva roda sozinha por dias. Medi de novo o temporal sem fim na fase:
+- A água total da região ativa fica estável (~24 a 26 milhões).
+- As células de água livre ainda crescem devagar.
+- O custo do fim da medida foi tomado com a máquina carregada (outros testes rodando) e não vale como
+  número: fica para medir de novo se o Marco notar lentidão na chuva longa.
+
+### Achado: a chuva forte leva parte do recife (já era assim antes do C1)
+Na bancada do recife, a chuva forte tirava ~1/3 das células vivas, mesmo sem o B3. Isso não vem do
+B3:
+- A chuva solta a matéria orgânica. Ela boia na água e, a cada passo (`Physics.swap`), desprende o
+  recife vizinho.
+- A colônia sem apoio vira detrito (`Physics.vida`), que também boia: é uma cascata.
+- Na fase (semente 3, região de 832 × 576 em volta de um Pilobolus, chuva forte de 800 tiques), o
+  recife perde ~20%. Na `main`, antes do C1, com a mesma chuva: 18.919 → 15.194 células. Na
+  `clima-c1` sem o B3: 15.267. Com o B3: 15.900 (a colônia molhada volta ao que perdeu).
+- Não mexi nessa física: fica para o Marco decidir. Por isso o teste do recife mede as contas do B3
+  (voltaram, incharam, viraram pó), não o total de células vivas, e o texto da bancada avisa.
+
+### Mudanças em coisas já aprovadas
+- **G4:** a endógica não está mais na fase desde o começo; ela vem com a chuva. O `g4.test.js` foi
+  adaptado: confere que ela não está lá antes da chuva e que, no fim, some sem deixar células do corpo.
+- **Kit de teste:** a fileira "Chuva" continua (é a depuração; o roteiro é o jogo).
+
+### Testes
+- `tests/c1b.test.js` (5 testes):
+  - o roteiro (determinístico, veranico sem chuva, dia curto);
+  - a bancada do roteiro (chove no dia da previsão; a memória sobe e cai);
+  - o recife (seco vira pó, molhado volta e incha, o Pilobolus dispara de dia e se refaz à noite);
+  - o recife determinístico;
+  - a endógica em evento (no seco não vem; chamada, engole uma carga, que sai viva adiante; conserva
+    as células; sem pedaço do corpo solto; a água fecha a conta).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

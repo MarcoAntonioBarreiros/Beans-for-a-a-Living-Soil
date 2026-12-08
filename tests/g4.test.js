@@ -22,6 +22,8 @@ const estado = (w, sim) => {
 test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo, nematoides só na água, argila', () => {
   const fase = gerarFase(3);
   const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+  // C1: a chuva vem pelo clima (forte, do tique 1 ao CHUVA), sem o roteiro de safra por cima.
+  sim.clima.roteiro = false;
   const b0 = balance(w), mh = sim.minhocas, rz = sim.raizes, nm = sim.nematoides, ar = sim.argila;
   // Os parasitas de planta (J2 e machos); os bacterívoros do E1 vêm à parte (NEMATOIDE.BACT_N).
   const parasitas = nm.lista.filter(n => n.tipo !== BACTERIVORO).length;
@@ -34,9 +36,12 @@ test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo,
   // Sem água, todo nematoide está enrolado.
   sim.step();
   for (const n of nm.lista) if (!nm.molhado(w, n.y * w.width + n.x)) assert.equal(n.estado, ENROLADO);
+  // C1 (B2): a endógica é um evento da chuva; antes dela, não está na fase.
+  const e = mh.endogica;
+  assert.equal(e.n, 0, 'sem chuva, a endógica não vem');
   for (let t = 1; t <= FIM; t++) {
-    if (t === 1) w.rain = 8;
-    if (t === CHUVA) { w.rain = 0; fechadas = ar.fechadas(); }
+    if (t === 1) sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo: 3, duracao: CHUVA - 1 });
+    if (t === CHUVA) fechadas = ar.fechadas();
     sim.step();
     if (t % 50 === 0) for (const n of nm.lista) {
       const i = n.y * w.width + n.x, m = w.mat[i];
@@ -51,7 +56,15 @@ test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo,
     }
     if (t === canal - 60) assert.equal(primeira.estado, 1, 'antes do tempo ainda é raiz morta');
   }
-  // A endógica conserva a matéria (o que comeu = coprólito + intestino) e já fechou túnel atrás dela.
+  // A endógica veio com a chuva e está atravessando. Ao sumir (o fim do evento), o túnel inteiro fecha
+  // em coprólito e não sobra corpo dela na grade; a matéria se conserva (comido = coprólito + intestino).
+  assert.ok(e.evento && e.chuvaVista === 1 && e.n > 0, 'a endógica veio com a chuva');
+  assert.ok(mh.comido > 1000, `comido: ${mh.comido}`);
+  e.sumir(w, mh);
+  const daAnecica = new Set(mh.anecica.corpo.subarray(0, mh.anecica.n));
+  let orfas = 0;
+  for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.CORPO && !daAnecica.has(i)) orfas++;
+  assert.equal(orfas, 0, 'corpo da endógica que ficou na grade');
   assert.equal(mh.comido, mh.depositado + mh.intestino(), 'comido = coprólito + intestino');
   assert.ok(mh.depositado > 1000, `coprólito depositado: ${mh.depositado}`);
   // Água: o balanço não muda (intestino, palha, micélio, chuva na fenda e evaporação entram nele).

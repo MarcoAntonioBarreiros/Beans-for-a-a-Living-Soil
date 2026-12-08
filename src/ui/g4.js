@@ -5,7 +5,7 @@ import { NOME_ESTADO_RAIZ } from '../sim/raizviva.js';
 // câmera até eles) e a conectividade da fase ao longo do tempo (área aberta e se ainda existe
 // caminho da superfície ao fundo), para ver a fase respirar. Só mede; não corrige nada.
 const G = 4, LIM = 6, AMOSTRA = 60, SERIE = 120;
-const NOME_ANEC = ['subindo', 'puxando palha', 'descendo', 'esperando no fundo'];
+const NOME_ANEC = ['subindo', 'puxando palha', 'descendo', 'parada na galeria', 'perto da boca (temporal)', 'enrolada no fundo (seca)'];
 
 export function painelG4(fase, sim, aside, ir) {
   const W = fase.width, H = fase.height, gw = Math.floor(W / G), gh = Math.floor(H / G);
@@ -83,7 +83,8 @@ export function painelG4(fase, sim, aside, ir) {
     if (mh?.endogica) {
       const e = mh.endogica; e.pos(e.sHead);
       const dentro = e.qx >= 0 && e.qx < W;
-      por('endo', `${e.estado === 0 ? 'fora da fase (volta já)' : dentro ? 'cavando' : 'entrando ou saindo'}; comeu ${mh.comido} células, devolveu ${mh.depositado} em coprólito`,
+      const fora = mh.porEvento ? 'fora da fase (vem depois de uma chuva, com o solo molhado)' : 'fora da fase (volta já)';
+      por('endo', `${e.estado === 0 ? fora : dentro ? 'cavando' : 'entrando ou saindo'}; comeu ${mh.comido} células, devolveu ${mh.depositado} em coprólito`,
         dentro ? [e.qx | 0, e.qy | 0] : null);
     }
     if (mh?.anecica) {

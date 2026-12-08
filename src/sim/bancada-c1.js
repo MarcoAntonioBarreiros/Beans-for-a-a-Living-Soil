@@ -1,11 +1,12 @@
-import { M, P, CAP, CLIMA } from './params.js';
+import { M, P, CAP, CLIMA, RECIFE_AGUA as RA } from './params.js';
 import { hash } from './rng.js';
 import { gerarFase, epsDaFase } from './fase.js';
 import { cena, pinta, caixa, moldura, copo, fechar, raiz, conta, colar, separar, deFase, PISO } from './bancada-j2.js';
 import { NOME_CHUVA } from './clima.js';
 import { TERRA } from './bancada-e1.js';
+import { ESPECIE as E, tomDaAgua } from './recife.js';
 
-// Bancada do C1 (?cena=c1&exp=<id>): o clima, Parte A (docs/clima-c1.md). Um experimento por tela, no
+// Bancada do C1 (?cena=c1&exp=<id>): o clima, Partes A e B (docs/clima-c1.md). Um experimento por tela, no
 // formato das bancadas do J2 e do E1: a cena pintada (ou recortada da fase), os botões que enfileiram
 // ações (CLIMA começa ou para uma chuva; HORA põe a hora do dia) e a medição, que só lê o mundo e as
 // contas do clima. b.clima: as opções do clima da bancada (sup = a superfície por coluna; ralos = os
@@ -22,6 +23,18 @@ const s = t => Math.round(t / P.TICK_HZ);
 const chover = (t, tipo, x0, x1, duracao) => ({ tique: t, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo, x0, x1, duracao });
 const hora = (t, h) => ({ tique: t, ferramenta: 'HORA', x: Math.round(h * CLIMA.DIA / 24), y: 0, raio: 0 });
 const solo = m => CAP[m] > 0 && m !== M.RAIZ;
+// Parte B: a memória da chuva em v/256 (ação UMIDADE) e o nome do tom da água (recife.js, tomDaAgua).
+const umidade = (t, v) => ({ tique: t, ferramenta: 'UMIDADE', x: v, y: 0, raio: 0 });
+const pct = v => `${Math.round(v * 100 / 256)}%`;
+export const NOME_TOM = ['molhado: incha', 'normal', 'secando: perde a cor', 'seco: encolhe e vira pó', 'muito seco'];
+const relogio = (h, dia) => { const m = Math.floor(h * 24 * 60 / dia); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+// O trecho de um corte da fase entre os dois primeiros colos (longe da planta): x0 e o alto y0 (a
+// superfície a `acima` linhas do alto).
+function trecho(f, jw, acima) {
+  const sup = f.faixas.superficie, colos = [...f.colos].sort((a, b) => a - b);
+  const meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : f.width >> 1;
+  return [meio - (jw >> 1), Math.max(0, sup[meio] - acima)];
+}
 
 // Perfil de solo pintado: 2 linhas de matéria orgânica por cima e agregado (nas cores de terra da fase,
 // como na bancada do E1) com manchas de orgânica, com `umido`/256 da capacidade de água.
@@ -227,6 +240,85 @@ function longa() {
   };
 }
 
+// 6. Roteiro curto (B1): um trecho da fase (semente 1, da superfície para baixo) com o roteiro de safra
+// num dia de ROT.dia tiques (20 s; a chuva dura a mesma parte do dia e a memória da chuva molha e seca
+// na mesma medida por dia que na fase). Chove e seca sozinho, pelos dias do roteiro; a previsão fica no
+// painel. Os botões só mexem na memória da chuva, para ver o tom da água mudar sem esperar.
+const ROT = { semente: 1, jw: 156, acima: 30, ralo: 3, dia: 600, hora: 0.3 };
+function roteiro() {
+  const F = ROT, f = gerarFase(F.semente), sup = f.faixas.superficie, [x0, y0] = trecho(f, F.jw, F.acima);
+  const c = cena(); caixa(c, 0, W - 1, 0, H - 1, M.PEDRA);
+  colar(c, f, epsDaFase(f), x0, y0, 2, F.jw, H);
+  separar(c, 0); separar(c, W - 2);
+  const supCena = new Int16Array(W);
+  for (let x = 0; x < F.jw; x++) supCena[2 + x] = sup[x0 + x] - y0;
+  const ini = naCena(c, 2, W - 3, 0, H - 1);
+  return {
+    scene: deFase(c, f), previsao: true,
+    clima: { sup: supCena, ralos: [{ x0: 2, x1: W - 3, y0: H - F.ralo, y1: H - 1 }], roteiro: true, dia: F.dia, hora: Math.round(F.hora * F.dia) },
+    acoes: [
+      { rotulo: 'Memória molhada', gerar: t => [umidade(t, 230)] },
+      { rotulo: 'Memória seca', gerar: t => [umidade(t, 60)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, d = cl.previsao(w), m = cl.molhado(), hr = x => `${String(Math.floor(x * 24 / cl.dia)).padStart(2, '0')}h`;
+      const nome = x => x.tipo ? `${NOME_CHUVA[x.tipo]} às ${hr(x.inicio)}` : x.veranico ? 'sol (veranico)' : 'sol';
+      const dd = noSolo(w, 2, W - 3, 0, H - 1) - ini;
+      return `dia ${d[0].dia}, ${relogio(cl.hora(w), cl.dia)}, ${chuvaAgora(sim, w)} — hoje: ${nome(d[0])}; depois: ${d.slice(1).map(nome).join(', ')}`
+        + ` · memória da chuva ${pct(m)} (tom da água: ${NOME_TOM[tomDaAgua(w)]}) · o solo guardou ${dd >= 0 ? '+' : ''}${gotas(dd)}, saiu pelo fundo ${gotas(cl.contas.drenada)}, evaporou ${gotas(cl.contas.evaporada)}`;
+    },
+  };
+}
+
+// 7. O recife e a água (B3): o pedaço do recife da fase (semente 3) perto da superfície com Pilobolus e
+// mais espécies juntas (o recorte com mais células vivas e mais espécies em volta de um Pilobolus),
+// começando de manhã, com a memória da chuva normal. "Chuva forte": as colônias incham e ficam mais
+// vivas; de dia, o Pilobolus dispara os chapéus. "Veranico": a memória vai a seca (como depois de 4
+// dias de sol): as colônias perdem a cor, encolhem e viram pó; o líquen e o musgo escurecem. À noite,
+// os chapéus se refazem.
+const REC = { semente: 3, jw: 156, linha: 48, hora: 9, umidade: 170 };
+function recifeAgua() {
+  const F = REC, f = gerarFase(F.semente), Wf = f.width, Hf = f.height, sup = f.faixas.superficie;
+  let melhor = null;
+  for (let i = 0; i < f.mat.length; i++) {
+    if (f.mat[i] !== M.VIDA || f.solk[i] !== E.PILOBOLUS_CHAPEU) continue;
+    const cx = i % Wf, cy = (i - cx) / Wf;
+    // O chapéu na linha F.linha do recorte (abaixo do painel, que cobre o alto da tela).
+    for (const ox of [-110, -80, -50]) {
+      const x0 = Math.max(0, Math.min(Wf - F.jw, cx + ox)), y0 = Math.max(0, Math.min(Hf - H, cy - F.linha));
+      if (cy < y0 + 30 || cy > y0 + H - 10 || (melhor && melhor.x0 === x0 && melhor.y0 === y0)) continue;
+      let n = 0; const esp = new Set();
+      for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + F.jw; x++) { const j = y * Wf + x; if (f.mat[j] === M.VIDA) { n++; esp.add(f.solk[j]); } }
+      const nota = n + 300 * esp.size;
+      if (!melhor || nota > melhor.nota) melhor = { nota, x0, y0 };
+    }
+  }
+  const { x0, y0 } = melhor ?? { x0: 0, y0: 0 };
+  const c = cena(); caixa(c, 0, W - 1, 0, H - 1, M.PEDRA);
+  colar(c, f, epsDaFase(f), x0, y0, 2, F.jw, H);
+  separar(c, 0); separar(c, W - 2);
+  const supCena = new Int16Array(W);
+  for (let x = 0; x < F.jw; x++) supCena[2 + x] = sup[x0 + x] - y0;
+  return {
+    scene: deFase(c, f),
+    clima: { sup: supCena, ralos: [{ x0: 2, x1: W - 3, y0: H - 2, y1: H - 1 }], hora: Math.round(F.hora * CLIMA.DIA / 24), umidade: F.umidade },
+    acoes: [
+      { rotulo: `Chuva forte (${s(CLIMA.CHUVAS[3].duracao)} s)`, gerar: t => [chover(t, 3)] },
+      { rotulo: 'Veranico', gerar: t => [chover(t, 0), umidade(t, 60)] },
+      { rotulo: 'Normal', gerar: t => [chover(t, 0), umidade(t, F.umidade)] },
+      { rotulo: 'Meio-dia', gerar: t => [hora(t, 12)] },
+      { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, ra = sim.recifeAgua, k = ra?.contas ?? {}, sol = cl.sol(w);
+      const vivas = conta(w, 0, W - 1, 0, H - 1, i => w.mat[i] === M.VIDA);
+      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
+        + ` · ${vivas} células vivas; incharam ${k.incharam ?? 0}, voltaram ${k.voltaram ?? 0}, desincharam ${k.desincharam ?? 0}, viraram pó ${k.viraramPo ?? 0}`
+        + ` · Pilobolus: ${k.disparos ?? 0} chapéus disparados, ${k.refeitos ?? 0} refeitos (dispara de dia com a memória acima de ${pct(RA.PILO_UMIDO)})`;
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'chuvas', nome: 'Quatro chuvas, o mesmo solo', montar: chuvas,
     observar: 'Toque em "Chover nas quatro". Da esquerda: garoa (gotas finas e fracas, 60 s), moderada (45 s), forte (30 s) e temporal (40 s), no mesmo solo meio seco. O solo escurece onde molha: a garoa molha só a casca de cima; a moderada desce mais; na forte e no temporal a água chega ao ralo do fundo (veja "fundo") e, no temporal, a lâmina na superfície escorre (enxurrada). Os números são em gotas cheias.' },
@@ -236,6 +328,10 @@ export const EXPERIMENTOS = [
     observar: 'Agregado poroso com nitrato (esquerda, véu verde-limão) e com amônio (direita, pontinhos), com ralo no fundo de cada copo. Toque em "Chuva moderada": a água desce pelos canais, o nitrato vai com ela e sai pelo fundo (os números de "saíram pelo fundo" sobem na esquerda); o amônio fica preso. Parado no ar, o amônio vira nitrato devagar, e aí a próxima chuva o leva.' },
   { id: 'raiz', nome: 'A raiz bebe', montar: raizBebe,
     observar: 'Dois copos de solo úmido; na esquerda, uma raiz viva. Começa de manhã. De dia a raiz bebe: o solo em volta dela clareia (seca) e a umidade em volta cai, enquanto o controle (direita) só perde um pouco pela superfície. Toque em "Noite": ela quase para. Quando o solo perto dela chega ao ponto de murcha, ela não tira mais. "Garoa" molha de novo.' },
+  { id: 'roteiro', nome: 'Roteiro curto e previsão (B)', montar: roteiro,
+    observar: 'O roteiro de safra num dia de 20 s (a chuva e a memória da chuva na mesma medida por dia que na fase). No painel, a previsão: hoje e os próximos dias (sol, garoa, moderada, forte, temporal; fundo marrom = veranico) e, embaixo de hoje, o dia passando. Espere: chove no dia e na hora que a previsão mostra, e nos dias de veranico não chove. A memória da chuva sobe com a chuva e cai com o sol (uns 37% por dia de sol); o tom da água mostra o que a vida está sentindo. Os botões só mexem na memória, para ver o tom mudar sem esperar.' },
+  { id: 'recife', nome: 'O recife e a água (B)', montar: recifeAgua,
+    observar: 'Um pedaço do recife da fase com Pilobolus (o pé de vidro com o chapéu preto), de manhã. Toque em "Chuva forte": as colônias incham pela borda e a cor fica mais viva; de dia, com a memória da chuva acima de 78% (chovendo ou logo depois), os Pilobolus disparam os chapéus (voam para cima, na direção do pé, e grudam onde batem). Depois toque em "Veranico" (a memória cai para 23%, como depois de uns 4 dias de sol): as colônias desincham, perdem a cor e encolhem pela borda, virando pó; o musgo e o líquen escurecem. "Chuva forte" de novo: voltam. "Normal" põe a memória de volta em 66%. "Noite": os chapéus se refazem. Atenção: a chuva forte também solta a matéria orgânica, que boia e leva parte do recife junto; isso já acontecia antes do C1 (não é o B3).' },
   { id: 'longa', nome: 'Chuva longa', montar: longa,
     observar: 'Um pedaço grande da fase (320 × 192). Toque em "Temporal sem fim" e espere uns 5 minutos. A água total sobe nos primeiros 3 ou 4 minutos (os poros e as galerias enchem) e depois para: a diferença dos últimos 20 s fica perto de zero, porque o que entra sai pelo fundo, pela enxurrada e pelo sol. As células de água solta param de crescer e o tempo do tique (ms) para de subir. "Parar" e a água baixa.' },
 ];
