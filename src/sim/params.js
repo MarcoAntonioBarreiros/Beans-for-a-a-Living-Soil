@@ -384,6 +384,10 @@ export const FASE = Object.freeze({
   // pé-de-grade é quase plano (a raiz não sobe); a base ondula mais.
   SUPERFICIE: 58, SUPERFICIE_ONDA: 5, PALHA_ALTURA: 30,
   PE_TOPO: 410, PE_TOPO_ONDA: 4, PE_ESPESSURA: 46, PE_BASE_ONDA: 10,
+  // C4: no manejo convencional, o pé-de-grade da grade de discos: PE_CONV linhas de solo compactado logo
+  // abaixo da camada revolvida (a camada de superfície), só na matriz (os poros e as galerias ficam
+  // abertos). O pé fundo (PE_TOPO) continua nos dois manejos "(confirmar)".
+  PE_CONV: 10,
   FUNDO_TOPO: 1056, FUNDO_ONDA: 26,
   // Palhada: pedaços por 100 colunas, comprimento, espessura e inclinação máxima (/100).
   PALHA_PECAS: 7, PALHA_MIN: 40, PALHA_VAR: 150, PALHA_ESP: 5, PALHA_ESP_VAR: 9, PALHA_INCLINA: 12,
@@ -1117,6 +1121,40 @@ export const SUPERFICIE = Uint8Array.of(0, 2, 1, 1, 0, 2, 1, 1, 1, 1, 2, 0, 2, 2
 // chuva soma CHUVA × nível do tipo por tique e o sol tira o sol do tique (0 a 256) por tique: uma
 // chuva moderada deixa ~2/3 do máximo, que o sol leva em ~4 dias (a garoa, em ~1,5). A partida começa
 // com INICIO/256 do máximo, multiplicado pelo ponto da safra (?safra=) "(confirmar)".
+// Parte C, a água que já está no solo (LENCOL):
+// - C2, o lençol. Abaixo do fundo da fase há um subsolo virtual que guarda até SUB de água por coluna;
+//   a água que sai pelo fundo (o dreno e o fim das colunas de fora da região) entra nele, e ele drena
+//   para o fundo do perfil SAI/65536 do que guarda por tique, mais SAI_LINHA por tique por linha
+//   encharcada da fase (a carga d'água empurra). O que passa do cheio encharca a fase de baixo para
+//   cima: a cada PERIODO tiques, até LINHAS linhas sobem (o solo vai ao máximo que guarda e os poros,
+//   as galerias e as câmaras viram água livre: os lagos); quando o subsolo baixa FOLGA/256 do cheio, a
+//   linha de cima volta (a água livre e o que o solo tem acima da capacidade de campo voltam para o
+//   subsolo). O dreno do fundo sobe junto (fica logo acima do lençol). PROF: a fundura do subsolo em
+//   células, só para mostrar o nível abaixo do fundo. ACAO: quantas linhas o botão de depuração sobe ou
+//   desce "(confirmar)".
+// - Fora da região, a água desce pela coluna: o solo fica só com o que cabe até a capacidade de campo
+//   (os microporos); o resto passa, até PASSA[m]/256 por tique por célula (índice = M; 0 = sem limite:
+//   os poros e as pedras). O que não passa fica em cima: encharca o solo e enche os poros de baixo para
+//   cima (o lençol suspenso sobre o pé-de-grade, C4); se chegar à superfície, escorre (enxurrada).
+// - O lençol suspenso: a água parada em cima do pé-de-grade (no direto, o pé fundo, FASE.PE_TOPO; no
+//   convencional, o raso, logo abaixo da camada revolvida). Ele não tem subsolo: guarda a água que
+//   chega em cima do pé (da coluna, fora da região; das FUNDO linhas acima dele, na região) e enche
+//   linhas como o do fundo; o pé deixa passar PE[manejo]/256 por tique por coluna (0 = direto, 1 =
+//   convencional) para o lençol do fundo. Quando o que guarda acaba, a linha de cima volta. A câmara ou a
+//   galeria que entra no pé e fecha embaixo (até BOLSO linhas) é o fundo do lago: a primeira linha
+//   enche esse bolso junto "(confirmar)".
+// - C1, o começo: a partida simula de leve os DIAS dias do roteiro antes dela (a chuva que entra, o pé
+//   que segura, o subsolo que enche e drena, a memória da chuva). Do resultado saem o subsolo e o
+//   lençol do começo (os lagos do fundo, se a semana foi de chuva), a água suspensa sobre o pé e a
+//   umidade da matriz: abaixo da camada de superfície (que nasce seca, para o torrão estourar), o solo
+//   do horizonte A fica entre A_SECO/256 da capacidade de campo (depois de muitos dias sem chuva) e a
+//   capacidade de campo (logo depois da chuva); do pé para baixo, na capacidade de campo; vezes o ponto
+//   da safra "(confirmar)".
+// - C3: nas duas colunas da borda da fase a água livre sai para os lados, LATERAL por tique por célula
+//   (a lavoura continua dos dois lados); a lâmina que escorre (ao menos EROSAO_MIN de fundura) leva, com
+//   chance EROSAO/256 por tique, a partícula fina solta embaixo dela (matéria orgânica ou argila; não
+//   a palha), só nas EROSAO_PROF primeiras linhas do solo (raspa a casca, não cava): a célula vira
+//   água, com a água que tinha "(confirmar)".
 export const CLIMA = Object.freeze({
   DIA: 1800, INICIO: 540, NUBLADO: 26,
   CHUVAS: [
@@ -1137,4 +1175,9 @@ export const CLIMA = Object.freeze({
     HORAS: [null, [3, 10], [8, 18], [13, 19], [14, 20]], PRIMEIRO: true, PREVISAO: 5,
   }),
   UMIDADE: Object.freeze({ MAX: 1 << 20, CHUVA: 128, INICIO: 128 }),
+  LENCOL: Object.freeze({
+    PASSA: Uint16Array.of(0, 2048, 384, 1024, 0, 0, 192, 0, 768, 768, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    SUB: 400, SAI: 6, SAI_LINHA: 2, PROF: 240, PERIODO: 15, LINHAS: 4, FOLGA: 48,
+    PE: [96, 32], DIAS: 8, A_SECO: 176, LATERAL: 24, EROSAO: 2, EROSAO_MIN: 3, EROSAO_PROF: 2, ACAO: 20, BOLSO: 16,
+  }),
 });

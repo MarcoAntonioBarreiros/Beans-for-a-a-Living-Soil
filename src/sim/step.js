@@ -77,7 +77,18 @@ export class Simulation {
     // devagar (clima.js). Nas bancadas do C1, pela Simulation.bancada.
     const fim = world.top + world.height - 1;
     const umidade = (CLIMA.UMIDADE.INICIO * (CLIMA.SAFRA[world.g4?.safra] ?? 256)) >> 8;
-    this.clima = world.g4 ? new Clima(world, { fase: true, roteiro: true, umidade, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1] }) : null;
+    // Parte C: o lençol do fundo sobe até a base do pé-de-grade; o suspenso fica sobre o pé (no
+    // convencional, o raso, logo abaixo da camada revolvida).
+    let suspenso = null;
+    if (world.g4) {
+      const fx = world.g4.faixas, conv = world.g4.manejo === 'convencional', piso = new Int16Array(world.width);
+      for (let x = 0; x < world.width; x++) piso[x] = conv ? fx.superficie[x] + fx.supProf[x] : fx.peTopo[x];
+      suspenso = { piso, passa: CLIMA.LENCOL.PE[conv ? 1 : 0] };
+    }
+    this.clima = world.g4 ? new Clima(world, { fase: true, roteiro: true, umidade, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1],
+      lencol: { alto: world.g4.faixas.peBase }, suspenso }) : null;
+    // Parte C: a partida começa com a semana de antes (a matriz úmida, o subsolo e o lençol).
+    this.clima?.comecar(world);
     this.ligarAlca();
     // A explosão avisa, no mesmo tique, quem reage a ela: o colêmbolo (arremessado, ferido), os
     // nematoides (arremessados) e as minhocas (recuam).
@@ -95,6 +106,8 @@ export class Simulation {
     // FERIDA (bancada do J2): a célula de raiz (x, y) ganha a ferida que o J2 do nematoide deixa.
     // C1: CLIMA (tipo, duração e colunas na ação) começa ou para uma chuva; HORA põe a hora do dia em
     // x; com o clima, a CHUVA antiga (o controle de gotas) vira chuva sem fim do tipo mais perto.
+    // Parte C (depuração e bancada): LENCOL sobe (x > 0) ou desce (x < 0) x linhas agora o lençol do
+    // fundo (y = 0) ou o suspenso (y = 1).
     // Parte B (depuração e bancada): UMIDADE põe a memória da chuva em x/256; ENDOGICA chama a
     // minhoca endógica agora (o evento, sem esperar a chuva; dir e alt: o lado e a altura da entrada).
     // B2b: MINHOCA_TESTE põe um estímulo perto da minhoca (tipo: ACIDO_CABECA, ACIDO_CAUDA, EXPLOSAO,
@@ -102,6 +115,7 @@ export class Simulation {
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action,w)
       : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
+      : tool==='LENCOL' ? (y ? this.clima?.suspenso : this.clima?.lencol)?.mexer(w,this.clima,x|0)
       : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w,action.dir|0,action.alt ?? -1,action.avanco|0)
       : tool==='MINHOCA_TESTE' ? this.minhocas?.teste(w,action.tipo)
       : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)

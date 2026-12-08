@@ -1,6 +1,7 @@
 import { M, P, CAP, CONDUCT, CLIMA as K, CARGAS as CG, LUZ } from './params.js';
 import { hash } from './rng.js';
 import { transform } from './water.js';
+import { Lencol, semanaAntes } from './lencol.js';
 
 // C1 — o clima, Parte A (docs/clima-c1.md): a água entra e sai.
 //
@@ -17,6 +18,14 @@ import { transform } from './water.js';
 //   desce pela coluna e a que chega ao fundo sai. Assim a água da fase tem saída em toda parte, e quem
 //   volta a um lugar depois da chuva encontra o solo molhado.
 // - Dia e noite: a hora do dia (o desenho escurece o céu à noite) e a evaporação seguem o sol.
+//
+// Parte C (a água que já está no solo): o fundo da fase não é o fim do solo. A água que sai pelo fundo
+// entra no subsolo virtual (lencol.js); quando ele enche, a fase encharca de baixo para cima (o lençol,
+// com os lagos do fundo). Fora da região, a água que desce pela coluna fica no solo só até a capacidade
+// de campo e passa por cada célula até LENCOL.PASSA por tique: o que não passa (o pé-de-grade segura)
+// encharca e enche os poros de baixo para cima (o lençol suspenso) e, se chegar à superfície, escorre.
+// A partida começa com a semana de antes (comecar): a matriz úmida, o subsolo e o lençol. Na borda da
+// fase a água da superfície sai para os lados, e a lâmina que escorre leva partículas finas (C3).
 //
 // Livro-caixa da água (water.js, balance): a chuva entra em `adicionada`; saem `drenada` (fundo),
 // `evaporada`, `bebida` (raiz) e `escoada` (enxurrada). O nitrato que sai pelo fundo vai para
@@ -102,7 +111,8 @@ export class Clima {
     this.raizes = null;
     // Chuvas ativas: {tipo, x0, x1, fim (tique; -1 = sem fim), resto}.
     this.chuvas = [];
-    this.contas = { chuva: 0, drenada: 0, evaporada: 0, bebida: 0, escoada: 0, fora: 0, escoadaFora: 0, nDrenado: 0, nEscoado: 0 };
+    this.contas = { chuva: 0, drenada: 0, evaporada: 0, bebida: 0, escoada: 0, fora: 0, escoadaFora: 0, nDrenado: 0, nEscoado: 0,
+      transbordou: 0, lateral: 0, erodida: 0, lagos: 0 };
     this.ultimaChuva = null;
     // Fora da região: água em trânsito vinda da borda de baixo da região (e o nitrato dela), a chuva
     // que sobrou do arredondamento, e o tique da última varredura de cada coluna.
@@ -114,7 +124,7 @@ export class Clima {
     // Raiz: células da zona dos pelos por ramo (cache) e o quanto cada ramo bebeu.
     this.zonas = new Map();
     this.bebidaPor = new Map();
-    this.porX = op.porColuna ? Object.fromEntries(['chuva', 'drenada', 'evaporada', 'bebida', 'escoada', 'nDrenado'].map(k => [k, new Float64Array(w.width)])) : null;
+    this.porX = op.porColuna ? Object.fromEntries(['chuva', 'drenada', 'evaporada', 'bebida', 'escoada', 'nDrenado', 'erodida'].map(k => [k, new Float64Array(w.width)])) : null;
     // B1: o roteiro de safra (op.roteiro: true na fase; a semente do roteiro é a do mundo).
     this.roteiro = !!op.roteiro;
     // B2/B3: a memória da chuva (0 a UMIDADE.MAX; op.umidade: a do começo, /256 do máximo) e quantas
@@ -122,6 +132,18 @@ export class Clima {
     const U = K.UMIDADE;
     this.umidade = Math.min(U.MAX, Math.floor(U.MAX * (op.umidade ?? U.INICIO) / 256));
     this.chuvasN = 0;
+    // Parte C: o lençol (na fase; na bancada, op.lencol = {sub, fim}) e os poros que a água livre deixou
+    // numa varredura (por coluna).
+    // op.lencol: {sub (capacidade do subsolo por coluna), fim (a primeira linha que ele não enche; padrão:
+    // logo abaixo do dreno), alto (a mais alta que ele enche, por coluna)}; op.suspenso: {piso (a camada
+    // de baixo, por coluna), passa (/256 por tique por coluna), x0, x1}.
+    const r = this.ralos[0], ol = op.lencol ?? {}, os = op.suspenso;
+    this.lencol = r && (op.fase || op.lencol) ? new Lencol(w, { piso: ol.fim ?? r.y1 + 1, x0: r.x0, x1: r.x1, sup: this.sup, alto: ol.alto ?? null,
+      max: (ol.sub ?? K.LENCOL.SUB) * (r.x1 - r.x0 + 1), ralo: r }) : null;
+    this.suspenso = os ? new Lencol(w, { piso: os.piso, x0: os.x0 ?? 1, x1: os.x1 ?? w.width - 2, sup: this.sup, alto: this.sup,
+      suspenso: true, passa: os.passa, abaixo: this.lencol, bolso: true }) : null;
+    this.vazias = new Int32Array(w.height + 8);
+    this.semana = null;
   }
   // A memória da chuva, de 0 a 256; porUmidade: põe a memória em v/256 (ação UMIDADE, depuração e bancada).
   molhado() { return Math.floor(this.umidade * 256 / K.UMIDADE.MAX); }
@@ -230,7 +252,9 @@ export class Clima {
     if (!this.fixa || w.rain) this.umidade = Math.max(0, Math.min(U.MAX, this.umidade + Math.round((U.CHUVA * w.rain - (w.rain ? 0 : sol)) * f)));
     this.superficie(w, sol);
     if (this.ralos.length) this.drenar(w);
-    if (this.fase) { this.piso(w); this.fora(w, sol); }
+    if (this.fase) { this.piso(w); this.fora(w, sol); this.lateral(w); }
+    this.suspenso?.run(w, this);
+    this.lencol?.run(w, this);
     if (this.raizes && w.tick % K.BEBE_PERIODO === 0) this.beber(w, sol);
   }
 
@@ -265,6 +289,8 @@ export class Clima {
       if (d >= K.ESCOA_MIN) {
         const n = K.ESCOA * (d - K.ESCOA_MIN + 1);
         this.escoar(w, x, ya, a, ya === y ? n : (n * K.COBERTO + (hash(w.seed, w.tick, x, 712) & 255)) >> 8);
+        // C3: a lâmina funda leva a partícula fina de baixo dela.
+        if (d >= K.LENCOL.EROSAO_MIN && ya + d < y1 && hash(w.seed, w.tick, x, 713) % 256 < K.LENCOL.EROSAO) this.erodir(w, x, ya + d, a + d * w.width);
       }
       if (w.mat[i] !== M.AR) this.evaporar(w, x, y, i, chuva ? (sol * K.NUBLADO) >> 8 : sol, 1);
     }
@@ -330,7 +356,8 @@ export class Clima {
           this.contas.nDrenado += n; this.marcar('nDrenado', x, n);
         }
         const t = this.tirar(w, x, y, i, sai);
-        w.ledger.drenada += t; this.contas.drenada += t; this.marcar('drenada', x, t);
+        if (this.lencol && r === this.lencol.ralo) this.lencol.receber(t);
+        else { w.ledger.drenada += t; this.contas.drenada += t; this.marcar('drenada', x, t); }
       }
     }
   }
@@ -346,6 +373,9 @@ export class Clima {
       if (m === M.AGUA) { if (w.anchor[i]) continue; sai = Math.min(w.wat[i], K.PISO_LIVRE); }
       else if (solo(m) && w.wat[i] > CC[m]) sai = Math.max(1, ((w.wat[i] - CC[m]) * K.PISO_SOLO) >> 8);
       if (!sai) continue;
+      // Embaixo encharcado (o lençol subiu até a borda): não passa.
+      const j = i + w.width, mb = w.mat[j];
+      if (mb === M.AGUA || (solo(mb) && w.wat[j] >= TETO[mb])) continue;
       const n = Math.floor(B.no3[i] * sai / w.wat[i]);
       if (n) { B.no3[i] -= n; this.pendN[x] += n; }
       this.pend[x] += this.tirar(w, x, y, i, sai);
@@ -370,14 +400,19 @@ export class Clima {
     }
   }
   coluna(w, x, dt, sol) {
-    const B = w.bio, W = w.width, H = this.altura, top = w.top;
+    const B = w.bio, W = w.width, top = w.top, lc = this.lencol, ps = this.suspenso;
+    // A coluna termina no lençol do fundo (as linhas dele são dele) ou no fim da fase.
+    const H = lc ? lc.fim - lc.n : this.altura;
+    const pt = ps && x >= ps.x0 && x <= ps.x1 ? ps.piso[x] : -1, pn = ps ? ps.n : 0, pc = pt >= 0 ? ps.chaoEm(x) : -1;
     const naRegiao = x >= w.ax && x < w.ax + w.aw;
-    const r0 = naRegiao ? w.ay : H, r1 = naRegiao ? w.ay + w.ah : H;
+    const r0 = naRegiao ? w.ay : this.altura, r1 = naRegiao ? w.ay + w.ah : this.altura;
     let carga = 0, cargaN = 0;
     // Superfície fora da região (a primeira célula que não é ar, de cima).
     let y = top;
     for (let i = x; y < r0 && (w.mat[i] === M.AR || w.mat[i] === M.GAS); y++, i += W);
     const supFora = y < r0 && this.rasa(x, y), ms = supFora ? w.mat[(y - top) * W + x] : M.AGREGADO;
+    // Até onde a água que não passa pode subir: a superfície; abaixo da região, a borda de baixo dela.
+    let alto = y;
     // Chuva: entra pelo topo da coluna onde a região não a recebe em gotas. A superfície só deixa
     // entrar INFILTRA·permeabilidade por tique; o resto escorre (enxurrada).
     const tipo = this.chuvaEm(x);
@@ -395,40 +430,105 @@ export class Clima {
     // A água que a borda de baixo da região deixou passar entra na linha logo abaixo de onde estava a
     // borda (se a região andou, ela segue de lá).
     const py = this.pend[x] ? this.pendY[x] : -1;
+    const lado = x <= 1 || x >= W - 2, vazias = this.vazias;
+    let nv = 0;
     for (y = top; y < H; y++) {
       if (y === py && (y < r0 || y >= r1)) { carga += this.pend[x]; cargaN += this.pendN[x]; this.pend[x] = this.pendN[x] = 0; }
       if (y === r0) {
         // Borda de cima da região (a região está embaixo): a água que desceu entra na primeira linha.
         if (carga) {
           [carga, cargaN] = this.entrar(w, x, y, carga, cargaN);
-          if (carga) [carga, cargaN] = this.devolver(w, x, y - 1, carga, cargaN);
+          if (carga) [carga, cargaN] = this.devolver(w, x, y - 1, carga, cargaN, alto);
         }
         // Pula a região; o que a borda de baixo dela deixou passar segue para baixo.
-        y = r1 - 1;
+        y = r1 - 1; alto = r1;
         if (py >= r0 && py <= r1) { carga += this.pend[x]; cargaN += this.pendN[x]; this.pend[x] = this.pendN[x] = 0; }
         continue;
       }
+      // O lençol suspenso: a água que chega nele (ou no pé, se ele não subiu) fica com ele; as linhas
+      // dele (e o bolso embaixo, com ele de pé) são dele.
+      if (pt >= 0 && y >= pt - pn && y <= pc) {
+        if (carga) { ps.receber(carga, cargaN); carga = cargaN = 0; }
+        if (y < pc) continue;
+      }
       const i = (y - top) * W + x, m = w.mat[i];
+      if (m === M.AGUA) {
+        // A água livre parada fora da região (os lagos) entra na carga: desce o que a camada de baixo
+        // deixar passar e o resto volta para os mesmos poros, de baixo para cima. Na borda da fase, a da
+        // superfície sai para o lado (C3).
+        if (w.anchor[i] || !w.wat[i]) continue;
+        if (lado && this.rasa(x, y)) { const a = this.contas.escoada; this.escoar(w, x, y, i, w.wat[i]); this.contas.lateral += this.contas.escoada - a; continue; }
+        carga += w.wat[i]; cargaN += B.no3[i]; B.no3[i] = 0; w.wat[i] = 0; vazias[nv++] = i;
+        continue;
+      }
       if (!solo(m)) continue;
-      // O que cabe fica (até o teto da célula), com o nitrato na proporção.
-      if (carga) {
-        const t = Math.min(carga, TETO[m] - w.wat[i]);
-        if (t > 0) {
-          const nn = cargaN ? Math.min(Math.floor(cargaN * t / carga), 255 - B.no3[i]) : 0;
-          w.wat[i] += t; carga -= t; B.no3[i] += nn; cargaN -= nn;
-        }
+      // O solo fica só com o que cabe até a capacidade de campo (os microporos), com o nitrato na
+      // proporção; o resto segue.
+      const cc = CC[m];
+      if (carga && w.wat[i] < cc) {
+        const t = Math.min(carga, cc - w.wat[i]);
+        const nn = cargaN ? Math.min(Math.floor(cargaN * t / carga), 255 - B.no3[i]) : 0;
+        w.wat[i] += t; carga -= t; B.no3[i] += nn; cargaN -= nn;
       }
       // O que passa da capacidade de campo desce (parte, pela permeabilidade do material).
-      const cc = CC[m];
       if (w.wat[i] > cc && K.PERCOLA[m]) {
         const sai = Math.max(1, ((w.wat[i] - cc) * K.PERCOLA[m]) >> 8);
         const nn = B.no3[i] ? Math.floor(B.no3[i] * sai / w.wat[i]) : 0;
         w.wat[i] -= sai; carga += sai; B.no3[i] -= nn; cargaN += nn;
       }
+      // A célula deixa passar até PASSA por tique; o resto fica em cima dela: encharca a célula e o que
+      // está acima, e enche os poros de baixo para cima (o lençol suspenso sobre o pé-de-grade).
+      const p = K.LENCOL.PASSA[m], lim = (p * dt) >> 8;
+      if (p && carga > lim) {
+        const fica = carga - lim, ficaN = cargaN ? Math.floor(cargaN * fica / carga) : 0;
+        carga = lim; cargaN -= ficaN;
+        // Abaixo do pé, a água que não passa sobe só até ele (o que sobrar fica com o lençol suspenso).
+        const sob = pt >= 0 && y > pt, [c, n] = this.encherColuna(w, x, y, sob ? Math.max(pt, alto) : alto, fica, ficaN);
+        if (sob && (c || n)) ps.receber(c, n);
+        else if (c || n) this.sobrou(w, x, c, n, naRegiao && alto === r1 ? r1 : -1);
+      }
     }
-    // Fundo: o que chegou ao fim da coluna sai.
-    if (carga) { w.ledger.drenada += carga; this.contas.drenada += carga; }
+    // A borda de baixo da região chegou ao lençol: o que ela deixou passar vai direto para o fim.
+    if (this.pend[x] && py >= H && (py < r0 || py >= r1)) { carga += this.pend[x]; cargaN += this.pendN[x]; this.pend[x] = this.pendN[x] = 0; }
+    // Fim da coluna: o subsolo (o lençol) ou, sem ele, o fundo.
+    if (carga) {
+      if (lc) lc.receber(carga);
+      else { w.ledger.drenada += carga; this.contas.drenada += carga; }
+    }
     if (cargaN) { if (w.nitro) w.nitro.lixiviado += cargaN; this.contas.nDrenado += cargaN; }
+    // Os poros que a água livre deixou e ela não voltou a encher viram ar.
+    for (let k = 0; k < nv; k++) {
+      const i = vazias[k];
+      if (!w.wat[i] && w.mat[i] === M.AGUA) { w.vx[i] = w.vy[i] = 0; transform(w, x, top + Math.floor(i / W), M.AR); }
+    }
+  }
+  // A água que não passou, de (x, y) para cima até a linha `alto`: o solo vai ao teto, a água livre
+  // completa a célula e o poro (ar) vira água livre; de baixo para cima, com o nitrato na proporção.
+  // Devolve [o que sobrou, nitrato que sobrou].
+  encherColuna(w, x, y, alto, carga, cargaN) {
+    const B = w.bio, W = w.width, top = w.top;
+    for (; y >= alto && carga > 0; y--) {
+      const i = (y - top) * W + x, m = w.mat[i];
+      let t;
+      if (solo(m)) t = TETO[m] - w.wat[i];
+      else if (m === M.AGUA) { if (w.anchor[i]) continue; t = P.W_AGUA - w.wat[i]; }
+      else if (m === M.AR) {
+        t = P.W_AGUA; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.anchor[i] = 0;
+        transform(w, x, y, M.AGUA); this.contas.lagos++;
+      } else continue;
+      if (t <= 0) continue;
+      t = Math.min(t, carga);
+      const nn = cargaN ? Math.min(Math.floor(cargaN * t / carga), 255 - B.no3[i]) : 0;
+      w.wat[i] += t; carga -= t; B.no3[i] += nn; cargaN -= nn;
+    }
+    return [carga, cargaN];
+  }
+  // O que não coube até o alto: embaixo da região (borda em r1 ≥ 0), espera na borda dela (em
+  // trânsito); senão chegou à superfície e escorre para os lados (enxurrada, C3).
+  sobrou(w, x, carga, cargaN, r1) {
+    if (r1 >= 0) { this.pend[x] += carga; this.pendN[x] += cargaN; this.pendY[x] = r1; return; }
+    if (carga) { w.ledger.escoada += carga; this.contas.escoada += carga; this.contas.transbordou += carga; }
+    if (cargaN) { if (w.nitro) w.nitro.escoado = (w.nitro.escoado ?? 0) + cargaN; this.contas.nEscoado += cargaN; }
   }
   // Água vinda de cima entrando na primeira linha da região (x, y): no solo, até o teto; no poro (ar),
   // vira água livre (pinga do teto). Devolve [o que sobrou, nitrato que sobrou].
@@ -449,21 +549,67 @@ export class Clima {
     w.touch(x, y);
     return [carga - t, cargaN - nn];
   }
-  // O que não coube volta para cima, nas células de solo fora da região, a partir de (x, y); se nem
-  // assim couber, a coluna está cheia até a superfície: escorre (enxurrada).
-  devolver(w, x, y, carga, cargaN) {
-    const B = w.bio;
-    for (; y >= w.top && carga > 0; y--) {
-      const i = w.index(x, y), m = w.mat[i];
-      if (!solo(m)) continue;
-      const t = Math.min(carga, TETO[m] - w.wat[i]);
-      if (t <= 0) continue;
-      const nn = cargaN ? Math.min(Math.floor(cargaN * t / carga), 255 - B.no3[i]) : 0;
-      w.wat[i] += t; carga -= t; B.no3[i] += nn; cargaN -= nn;
-    }
-    if (carga) { w.ledger.escoada += carga; this.contas.escoada += carga; }
-    if (cargaN) { if (w.nitro) w.nitro.escoado = (w.nitro.escoado ?? 0) + cargaN; this.contas.nEscoado += cargaN; }
+  // O que não coube volta para cima, fora da região, a partir de (x, y) até `alto` (o solo encharca, os
+  // poros enchem); se nem assim couber, a coluna está cheia até a superfície: escorre (enxurrada).
+  devolver(w, x, y, carga, cargaN, alto = w.top) {
+    [carga, cargaN] = this.encherColuna(w, x, y, alto, carga, cargaN);
+    this.sobrou(w, x, carga, cargaN, -1);
     return [0, 0];
+  }
+
+  // C3: nas duas colunas da borda da fase, na região, a água livre da superfície sai para os lados
+  // (a lavoura continua dos dois lados), LATERAL por tique por célula, com o que está dissolvido.
+  lateral(w) {
+    const W = w.width, n = K.LENCOL.LATERAL;
+    for (const x of [1, W - 2]) {
+      if (x < w.ax || x >= w.ax + w.aw) continue;
+      for (let y = w.ay, i = w.index(x, y); y < w.ay + w.ah; y++, i += W) {
+        if (w.mat[i] !== M.AGUA || w.anchor[i] || !w.wat[i] || !this.rasa(x, y)) continue;
+        const antes = this.contas.escoada;
+        this.escoar(w, x, y, i, n);
+        this.contas.lateral += this.contas.escoada - antes;
+      }
+    }
+  }
+  // C3: a lâmina que escorre leva a partícula fina solta embaixo dela (matéria orgânica ou argila, do
+  // solo; não a palha): a célula vira água livre, com a água que tinha (ou ar, se estava seca). Só nas
+  // EROSAO_PROF primeiras linhas do solo: a enxurrada raspa a casca, não cava (a água que fica no buraco
+  // aprofunda a lâmina, e sem esse limite ela comeria a camada inteira).
+  erodir(w, x, y, i) {
+    const m = w.mat[i];
+    if (!(m === M.ORGANICA || m === M.ARGILA)) return;
+    if (this.sup && (y < this.sup[x] || y >= this.sup[x] + K.LENCOL.EROSAO_PROF)) return;
+    w.vx[i] = w.vy[i] = 0;
+    transform(w, x, y, w.wat[i] ? M.AGUA : M.AR);
+    this.contas.erodida++; this.marcar('erodida', x, 1);
+  }
+
+  // C1/C2: o começo da partida na fase (Simulation chama depois de montar o clima). A semana antes da
+  // partida (lencol.js, semanaAntes) dá a umidade da matriz, a água suspensa sobre o pé-de-grade e o
+  // subsolo (com o lençol, se ele passou do cheio). O que entra aqui é água do começo (`gerada`).
+  comecar(w) {
+    const lc = this.lencol, g = w.g4;
+    if (!lc || !g?.faixas) return;
+    const L = K.LENCOL, F = g.faixas, sup = F.superficie, prof = F.supProf, pe = F.peTopo, W = w.width, top = w.top;
+    const s = this.semana = semanaAntes(w.seed, this.dia, diaDoRoteiro, this.suspenso?.passa ?? K.LENCOL.PASSA[M.COMPACTADO]);
+    const safra = K.SAFRA[g.safra] ?? 256, fA = L.A_SECO + (((256 - L.A_SECO) * s.molhado) >> 8);
+    let gerada = 0;
+    // A matriz: abaixo da camada de superfície (que nasce seca), o horizonte A entre A_SECO/256 da
+    // capacidade de campo e ela, pela semana; do pé-de-grade para baixo, na capacidade de campo; vezes
+    // o ponto da safra (até o teto). Só sobe: o que já está mais molhado (os bolsões) fica.
+    for (let x = 1; x < W - 1; x++) for (let y = sup[x] + prof[x], i = (y - top) * W + x; y < lc.fim; y++, i += W) {
+      const m = w.mat[i];
+      if (!solo(m)) continue;
+      const alvo = Math.min((((CC[m] * (y >= pe[x] ? 256 : fA)) >> 8) * safra) >> 8, TETO[m]);
+      if (w.wat[i] < alvo) { gerada += alvo - w.wat[i]; w.wat[i] = alvo; }
+    }
+    // A água suspensa sobre o pé-de-grade e o subsolo; o que passou do cheio encharca de baixo para cima.
+    const ps = this.suspenso;
+    if (ps) { ps.s = s.suspensa * ps.colunas; gerada += ps.s; ps.acomodar(w, ps.limite); }
+    lc.s = s.subsolo * lc.colunas;
+    gerada += lc.s;
+    lc.acomodar(w, lc.limite);
+    w.ledger.gerada += gerada;
   }
 
   // ---- Raiz que bebe ----
@@ -509,6 +655,7 @@ export class Clima {
 
   // Água e nitrato em trânsito (saíram pela borda de baixo da região e esperam a varredura da coluna):
   // entram nos livros (World.totalWater, Alca.nitrogenio).
-  emTransito() { let t = 0; for (const v of this.pend) t += v; return t; }
+  // O subsolo do lençol também conta (a água dele é do mundo).
+  emTransito() { let t = (this.lencol?.s ?? 0) + (this.suspenso?.s ?? 0); for (const v of this.pend) t += v; return t; }
   nEmTransito() { let t = 0; for (const v of this.pendN) t += v; return t; }
 }

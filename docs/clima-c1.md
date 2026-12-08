@@ -10,6 +10,11 @@ do mapa levando a cada coisa nova. Paradas para o Marco testar.
 
 Licença: **causa e direção verdadeiras; tempo, escala, intensidade e brilho do jogo.**
 
+**Estado (08/12/2026):** Parte A, Parte B (B1, B2, B2b e B3) e Parte C feitas e na main. A Parte C
+está em teste pelo Marco. Do handoff do B3 ficaram para depois: o micélio que murcha nas pontas, as
+leveduras e a Serratia que racham, e o arsenal que alterna brilho e fosco. As decisões e os números
+estão em `decisoes.md`.
+
 ---
 
 ## 0. Primeiro: por que a fase fica lenta com chuva longa
@@ -174,11 +179,21 @@ da fase. O que aparece de verdade é o seguinte:
   revolvida. Ela segura a água em cima: a fase encharca mais rápido e fica encharcada por mais tempo
   que no plantio direto.
 
+### Como ficou (08/12)
+- **Dois lençóis.** O do fundo (sobre a pedra, com o subsolo virtual embaixo) e o **suspenso**, em cima
+  do pé-de-grade (no direto, o pé fundo; no convencional, o raso, logo abaixo da camada revolvida).
+  Cada um enche linhas inteiras: o solo vai ao máximo que guarda e os poros, as galerias e as câmaras
+  viram **água livre (os lagos)**. O pé deixa passar devagar para o do fundo.
+- **A fase começa molhada:** a semana antes do roteiro dá a umidade da matriz, a água suspensa sobre o
+  pé e o subsolo. Na semente 1, o direto começa com uns 6 mil células de água livre em lagos sobre o pé.
+- **Painel da fase:** linhas "a semana antes", "lençol suspenso" e "lençol do fundo", com o "ir" aos
+  lagos, e botões de depuração que sobem ou descem cada lençol 20 linhas.
+
 ### Bancada da Parte C
-1. Temporal sem fim na fase inteira: o nível sobe, a fase encharca de baixo para cima, a enxurrada
-   sai pelos lados, e a água total e o custo param de crescer.
-2. Veranico depois do temporal: o nível baixa, a matriz seca de cima e a partir da raiz.
-3. Direto × convencional sob a mesma chuva: o pé-de-grade segura a água.
+- `lencol`: o fundo da fase em volta da galeria que chega ao fundo; subir, descer, chuva de cima.
+- `suspenso`: direto × convencional no mesmo trecho; o pé raso segura a água, a enxurrada sai pelos
+  lados e raspa a casca.
+- `veranico`: a matriz seca de cima para baixo e a partir da raiz.
 
 Teste: a água fecha (entrada = acumulada + subsolo + drenada para o fundo do perfil + enxurrada +
 evaporada + absorvida + o resto do livro-caixa).

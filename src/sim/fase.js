@@ -605,7 +605,11 @@ export class Gerador {
         // Superfície: agregado com manchas de matéria orgânica.
         const org = ruido(seed, x, y, F.SUP_MANCHA, 254) < manchas;
         mat[i] = org ? M.ORGANICA : M.AGREGADO; tex[i] = org ? TEX.HUMUS : TEX.AGREGADO;
-      } else if (z === ZONA.A) { mat[i] = M.AGREGADO; tex[i] = TEX.AGREGADO; }
+      } else if (z === ZONA.A) {
+        // C4: no convencional, o pé-de-grade logo abaixo da camada revolvida (só na matriz).
+        const pe = this.manejo === 'convencional' && y - this.sup[x] < this.supProf[x] + F.PE_CONV;
+        mat[i] = pe ? M.COMPACTADO : M.AGREGADO; tex[i] = pe ? TEX.COMPACTADO : TEX.AGREGADO;
+      }
       else if (z === ZONA.PE) { mat[i] = M.COMPACTADO; tex[i] = TEX.COMPACTADO; }
       else if (z === ZONA.B) { mat[i] = M.ARGILA; tex[i] = this.bolsao[i] === BOLSAO.EXPANSIVA ? TEX.EXPANSIVA : TEX.ARGILA; }
       else { mat[i] = M.ARGILA; tex[i] = this.bolsao[i] === BOLSAO.ALUMINIO ? TEX.ALUMINIO : TEX.DENSA; }
@@ -899,7 +903,7 @@ export function gerarFase(semente, opcoes = {}) {
   delete recife.arsenal;
   recife.arsenalFeito = arsenal;
   const ins = g.insumos(vivas.colos);
-  registro.push(`Manejo: plantio ${g.manejo}${g.manejo === 'convencional' ? ' (pouca palha, agregados sem EPS)' : ' (palhada inteira, agregados com EPS)'}. `
+  registro.push(`Manejo: plantio ${g.manejo}${g.manejo === 'convencional' ? ' (pouca palha, agregados sem EPS, pé-de-grade logo abaixo da camada revolvida)' : ' (palhada inteira, agregados com EPS)'}. `
     + `Arsenal do recife: ${Object.entries(arsenal).map(([k, n]) => `${n} ${k}`).join(', ')}. `
     + `Insumos: ${ins.calcario} lentes de calcário, ${ins.superfosfato} grânulos de superfosfato no sulco; ${ins.oxidos} células de óxido com Fe e P. `
     + `Bolsões anóxicos: ${ins.anoxicos.length} (${ins.anoxicos.map(b => `em (${b.x}, ${b.y}), ${b.gas} de gás${b.fosfina ? `, ${b.fosfina} de fosfina` : ''}`).join('; ')}).`);
@@ -950,7 +954,7 @@ export function faseOptions(fase, op = {}) {
     // superfície) e onde renasce (os abrigos que a validação garante alcançáveis).
     bocas: fase.galerias.filter(g => g.tipo === REDE.ANECICA).map(g => ({ x: g.boca[0], y: g.boca[1], r: g.raio, viva: g.ateOFundo })),
     abrigos: fase.validacao?.abrigos ?? [],
-    // C1: o ponto da safra (a memória da chuva começa por ele).
-    safra: op.safra ?? null };
+    // C1: o ponto da safra (a memória da chuva começa por ele) e o manejo (Parte C: onde fica o pé).
+    safra: op.safra ?? null, manejo: fase.manejo };
   return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife, g4 };
 }

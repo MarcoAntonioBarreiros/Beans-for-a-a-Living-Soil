@@ -94,15 +94,18 @@ test('G4 — com água no poro, o J2 nada até a ponta da raiz e se fixa (ferida
     if (n.alvo >= 0) { j2 = n; campo = nm.campo(w, sim.raizes.ramos[n.alvo]); break; }
   }
   assert.ok(j2, 'algum J2 sente o exsudato de uma ponta');
-  const d0 = nm.lerCampo(campo, w, j2.y * W + j2.x);
+  const d0 = nm.lerCampo(campo, w, j2.y * W + j2.x), poro = [];
   for (let j = 0; j < campo.dist.length; j++) {
     if (campo.dist[j] > d0 + 8) continue;
     const i = (campo.y0 + Math.floor(j / campo.lw)) * W + campo.x0 + j % campo.lw;
-    if (w.mat[i] === M.AR) { w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA; w.anchor[i] = 0; }
+    if (w.mat[i] === M.AR) { w.mat[i] = M.AGUA; w.wat[i] = P.W_AGUA; w.anchor[i] = 0; poro.push(i); }
   }
+  // Parte C: fora da região, o poro alagado drena pela coluna (antes a água ficava parada); aqui ele
+  // fica cheio, como numa chuva que continua.
+  const alagar = () => { for (const i of poro) { if (w.mat[i] === M.AR) { w.mat[i] = M.AGUA; w.anchor[i] = 0; } if (w.mat[i] === M.AGUA) w.wat[i] = P.W_AGUA; } };
   sim.step();
   assert.equal(j2.estado, NADANDO, 'na água, nada');
-  for (let t = 0; t < 3000 && j2.estado !== FIXO; t++) sim.step();
+  for (let t = 0; t < 3000 && j2.estado !== FIXO; t++) { alagar(); sim.step(); }
   assert.equal(j2.estado, FIXO, `o J2 chegou à ponta (distância ${d0})`);
   assert.ok(sim.raizes.feridas.has(j2.ferida), 'a raiz foi marcada como ferida');
   assert.equal(w.mat[j2.ferida], M.RAIZ);

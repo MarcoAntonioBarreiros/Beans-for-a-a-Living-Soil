@@ -2,7 +2,8 @@ import { M, P, CAP, CLIMA, RECIFE_AGUA as RA, MINHOCA } from './params.js';
 import { hash } from './rng.js';
 import { gerarFase, epsDaFase } from './fase.js';
 import { cena, pinta, caixa, moldura, copo, fechar, raiz, conta, colar, separar, deFase, PISO } from './bancada-j2.js';
-import { NOME_CHUVA } from './clima.js';
+import { NOME_CHUVA, capacidadeDeCampo } from './clima.js';
+import { balance } from './water.js';
 import { TERRA } from './bancada-e1.js';
 import { ESPECIE as E, tomDaAgua } from './recife.js';
 import { ATRAI, EVITA } from './minhoca.js';
@@ -542,6 +543,145 @@ function minhocaVibracao() {
   };
 }
 
+// ---- Parte C: a água que já está no solo ----
+const lencol = (t, n, qual) => ({ tique: t, ferramenta: 'LENCOL', x: n, y: qual, raio: 0 });
+const LA = CLIMA.LENCOL.ACAO;
+const livreEm = (w, x0, x1, y0, y1) => conta(w, x0, x1, y0, y1, i => w.mat[i] === M.AGUA && !w.anchor[i]);
+const balancoTxt = w => { const b = balance(w); return `livro-caixa ${b === 0 ? 'fechado' : `aberto em ${b}`}`; };
+
+// C2. O lençol do fundo: o fundo da fase (semente 1; 316 × 224, em volta da galeria da anécica que
+// chega ao fundo), com a matriz na capacidade de campo (C1) e um subsolo pequeno (LEN.sub por coluna,
+// para encher depressa). A chuva aqui cai no alto do recorte: é a água que desce do resto do perfil.
+// Quando o subsolo enche, a fase encharca de baixo para cima e a galeria vira um poço d'água.
+// (A largura e a altura da cena são múltiplas do pedaço de simulação, P.CHUNK.)
+const LEN = { semente: 1, jw: 316, jh: 224, sub: 40, ralo: 8 };
+function lencolFundo() {
+  const F = LEN, f = gerarFase(F.semente), fim = f.height - 1, FW = f.width;
+  // A coluna com o poro mais fundo (o fundo da galeria que desce até o fundo).
+  let gx = FW >> 1, fundo = -1;
+  for (let x = 2; x < FW - 2; x++) for (let y = fim - 1; y > fundo; y--) if (f.mat[y * FW + x] === M.AR) { fundo = y; gx = x; break; }
+  const x0 = Math.max(0, Math.min(FW - F.jw, gx - (F.jw >> 1))), y0 = fim - F.jh + 1, W2 = F.jw + 4;
+  const c = cena(W2, F.jh);
+  caixa(c, 0, W2 - 1, 0, F.jh - 1, M.PEDRA);
+  colar(c, f, epsDaFase(f), x0, y0, 2, F.jw, F.jh);
+  for (let i = 0; i < c.mat.length; i++) if (solo(c.mat[i])) c.wat[i] = Math.max(c.wat[i], capacidadeDeCampo(c.mat[i]));
+  const fimC = F.jh - 1;
+  return {
+    scene: deFase(c, f),
+    clima: { ralos: [{ x0: 2, x1: F.jw + 1, y0: fimC - F.ralo, y1: fimC - 1 }], lencol: { sub: F.sub, fim: fimC } },
+    acoes: [
+      { rotulo: 'Chuva de cima (sem fim)', gerar: t => [chover(t, 4, undefined, undefined, 0)] },
+      { rotulo: 'Parar', gerar: t => [chover(t, 0)] },
+      { rotulo: `Subir ${LA} linhas`, gerar: t => [lencol(t, LA, 0)] },
+      { rotulo: `Descer ${LA} linhas`, gerar: t => [lencol(t, -LA, 0)] },
+    ],
+    medir(sim, w) {
+      const lc = sim.clima.lencol, nv = lc.nivel(), sub = Math.round(100 * Math.min(lc.s, lc.max) / lc.max);
+      return `${chuvaAgora(sim, w)} — lençol: ${nv > 0 ? `${nv} linhas acima do fundo (a fase encharcou de baixo para cima)` : `no subsolo, ${-nv} células abaixo do fundo`}; `
+        + `subsolo ${sub}% cheio; ${livreEm(w, 2, F.jw + 1, 0, fimC)} células de água livre; chegou ao subsolo ${gotas(lc.contas.recebeu)}, `
+        + `ele drenou para o fundo do perfil ${gotas(lc.contas.profundo)}; ${balancoTxt(w)}`;
+    },
+  };
+}
+
+// C4 (e C3). O pé-de-grade segura a água: o mesmo trecho da fase (semente 1, da superfície para baixo)
+// nos dois manejos, com a matriz na capacidade de campo (C1). No convencional, o pé fica logo abaixo da
+// camada revolvida e o lençol suspenso sobe em cima dele (os poros e as galerias da camada enchem); no
+// direto, o pé está fundo (fora do recorte). A enxurrada sai pelos lados e leva partículas finas. Aqui a
+// água atravessa a matriz devagar (difusão, dentro da região): os botões sobem e descem o suspenso.
+const SUS = { semente: 1, jw: 157, jh: 160, acima: 40, ralo: 3, poro: 20 }, LS = 10;
+function suspensoManejo() {
+  const F = SUS, direto = gerarFase(F.semente), conv = gerarFase(F.semente, { manejo: 'convencional' });
+  // O recorte: as jw colunas com mais poros (ar) nas F.poro linhas logo acima do pé raso do
+  // convencional (onde o lençol suspenso faz lago).
+  const fx = conv.faixas, FW = conv.width, poros = new Int32Array(FW);
+  for (let x = 0; x < FW; x++) { const p = fx.superficie[x] + fx.supProf[x]; for (let y = p - F.poro; y < p; y++) if (conv.mat[y * FW + x] === M.AR) poros[x]++; }
+  let x0 = 1, melhor = -1, soma = 0;
+  for (let x = 1; x < FW - 1; x++) {
+    soma += poros[x]; if (x - F.jw >= 1) soma -= poros[x - F.jw];
+    if (x - F.jw + 1 >= 1 && soma > melhor) { melhor = soma; x0 = x - F.jw + 1; }
+  }
+  let topo = 1 << 14;
+  for (let x = x0; x < x0 + F.jw; x++) topo = Math.min(topo, fx.superficie[x], direto.faixas.superficie[x]);
+  const y0 = Math.max(0, topo - F.acima), W2 = 2 * F.jw + 6;
+  const c = cena(W2, F.jh);
+  caixa(c, 0, W2 - 1, 0, F.jh - 1, M.PEDRA);
+  const lados = [[2, 1 + F.jw], [4 + F.jw, 3 + 2 * F.jw]], fases = [direto, conv];
+  const supCena = new Int16Array(W2), piso = new Int16Array(W2).fill(F.jh);
+  lados.forEach(([a], k) => {
+    const f = fases[k], fx = f.faixas;
+    colar(c, f, epsDaFase(f), x0, y0, a, F.jw, F.jh - 1);
+    for (let x = 0; x < F.jw; x++) {
+      supCena[a + x] = fx.superficie[x0 + x] - y0;
+      if (k) piso[a + x] = fx.superficie[x0 + x] + fx.supProf[x0 + x] - y0;
+      // A matriz na capacidade de campo (depois de uma semana de chuva; molhado, o torrão não estoura).
+      for (let y = supCena[a + x]; y < F.jh - 1; y++) {
+        const i = y * W2 + a + x;
+        if (solo(c.mat[i])) c.wat[i] = Math.max(c.wat[i], capacidadeDeCampo(c.mat[i]));
+      }
+    }
+  });
+  const [ca, cb] = lados[1];
+  return {
+    scene: deFase(c, direto),
+    clima: { sup: supCena, ralos: lados.map(([a, b]) => ({ x0: a, x1: b, y0: F.jh - 2 - F.ralo, y1: F.jh - 2 })), porColuna: true,
+      suspenso: { piso, x0: ca, x1: cb, passa: CLIMA.LENCOL.PE[1] } },
+    acoes: [
+      { rotulo: `Chuva forte (${s(CLIMA.CHUVAS[3].duracao)} s)`, gerar: t => [chover(t, 3)] },
+      { rotulo: 'Temporal sem fim', gerar: t => [chover(t, 4, undefined, undefined, 0)] },
+      { rotulo: 'Parar', gerar: t => [chover(t, 0)] },
+      { rotulo: 'Sol a pino', gerar: t => [hora(t, 12)] },
+      { rotulo: `Suspenso: subir ${LS} linhas`, gerar: t => [lencol(t, LS, 1)] },
+      { rotulo: `Suspenso: descer ${LS} linhas`, gerar: t => [lencol(t, -LS, 1)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, ps = cl.suspenso;
+      // Água livre da superfície até o fundo da camada revolvida (no convencional, até o pé).
+      const camada = (a, b) => { let n = 0; for (let x = a; x <= b; x++) for (let y = Math.max(0, supCena[x] - 6); y < supCena[x] + 70 && y < F.jh; y++) { const i = w.index(x, y); if (w.mat[i] === M.AGUA && !w.anchor[i]) n++; } return n; };
+      return chuvaAgora(sim, w) + ' — ' + lados.map(([a, b], k) => {
+        const q = contas(cl, a, b);
+        return `${k ? 'convencional' : 'direto'}: ${camada(a, b)} células de água livre na camada de cima, `
+          + (k ? `lençol suspenso ${ps.n} linhas acima do pé (o pé deixou passar ${gotas(ps.contas.passou)}), ` : `saiu pelo fundo ${gotas(q.fundo)}, `)
+          + `enxurrada ${gotas(q.escoada)}, partículas levadas ${cl.somaX('erodida', a, b)}`;
+      }).join(' · ') + `; ${balancoTxt(w)}`;
+    },
+  };
+}
+
+// C1. O veranico seca a matriz de cima para baixo e a partir da raiz: dois copos de solo na capacidade
+// de campo (o começo depois de uma semana de chuva); à esquerda, uma raiz viva no meio da fundura. De
+// dia o sol seca a primeira camada e a secura desce; a raiz bebe em volta dela. A medição mostra a
+// umidade (em % da capacidade de campo) por fundura e em volta da raiz.
+const VER = { copos: [[8, 74], [86, 152]], topo: 24, solo: [28, 63], eixo: 46, raio: 2, h0: 11 };
+function veranico() {
+  const c = cena(), F = VER, cc = CLIMA.CC;
+  moldura(c);
+  F.copos.forEach(([x0, x1]) => { copo(c, x0, x1, F.topo, F.solo[1]); perfil(c, x0, x1, F.solo[0], F.solo[1], cc); });
+  const [x0, x1] = F.copos[0], r = raiz(c, 0, x0 + 3, x1 - 6, F.eixo, F.raio);
+  const faixas = [[0, 3], [4, 11], [12, 23], [24, 35]];
+  const umid = (w, a, b, y0, y1) => {
+    let t = 0, n = 0;
+    for (let y = y0; y <= y1; y++) for (let x = a; x <= b; x++) { const i = w.index(x, y), m = w.mat[i]; if (solo(m) && capacidadeDeCampo(m)) { t += w.wat[i] / capacidadeDeCampo(m); n++; } }
+    return n ? `${Math.round(t * 100 / n)}%` : '—';
+  };
+  return {
+    scene: fechar(c), raizes: [r],
+    clima: { sup: new Int16Array(W).fill(F.solo[0]), hora: Math.round(F.h0 * CLIMA.DIA / 24), porColuna: true },
+    acoes: [
+      { rotulo: 'Meio-dia', gerar: t => [hora(t, 12)] },
+      { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
+      { rotulo: 'Garoa', gerar: t => [chover(t, 1)] },
+    ],
+    medir(sim, w) {
+      const cl = sim.clima, sol = cl.sol(w);
+      const linha = ([a, b]) => faixas.map(([p, q]) => `${p}–${q}: ${umid(w, a, b, F.solo[0] + p, Math.min(F.solo[1], F.solo[0] + q))}`).join(', ');
+      return `${sol ? `dia (sol ${Math.round(sol * 100 / 256)}%)` : 'noite'}, ${chuvaAgora(sim, w)} — umidade por fundura (linhas abaixo da superfície, % da capacidade de campo): `
+        + `com raiz ${linha(F.copos[0])}; em volta da raiz ${umid(w, x0, x1, F.eixo - F.raio - 3, F.eixo + F.raio + 3)} · sem raiz ${linha(F.copos[1])}; `
+        + `evaporou ${gotas(cl.contas.evaporada)}, a raiz bebeu ${gotas(cl.contas.bebida)}`;
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'chuvas', nome: 'Quatro chuvas, o mesmo solo', montar: chuvas,
     observar: 'Toque em "Chover nas quatro". Da esquerda: garoa (gotas finas e fracas, 60 s), moderada (45 s), forte (30 s) e temporal (40 s), no mesmo solo meio seco. O solo escurece onde molha: a garoa molha só a casca de cima; a moderada desce mais; na forte e no temporal a água chega ao ralo do fundo (veja "fundo") e, no temporal, a lâmina na superfície escorre (enxurrada). Os números são em gotas cheias.' },
@@ -565,6 +705,12 @@ export const EXPERIMENTOS = [
     observar: 'Toque em "Chamar (cabeça à vista)" e depois em "Ácido na cabeça": ela recua (o reflexo do J2, com muco), contrai e fica parada uns 3 s, solta gotinhas amarelas de fluido celomático pelo dorso, o trecho ferido fica marcado em vermelho-escuro e ela passa a andar a 43% até sarar (2 minutos; a marca vai sumindo). Se o ácido pegar a cabeça de novo depois de 2 s, ela morre (a regra do J2: o corpo vira matéria orgânica). "Explosão no meio": uma ferida larga no meio do corpo (e ela sobe, pela vibração). "Fogo encostado": ferida de fogo. Depois toque em Recomeçar, "Chamar (cauda à vista)" (a cabeça já saiu pela direita) e "Ácido na cauda": ela perde a ponta da cauda, que fica no túnel como matéria orgânica, e a ponta volta a crescer (em uns 20 s está inteira; a medição mostra quanto falta).' },
   { id: 'minhoca-vibracao', nome: 'A minhoca sente o tiro (B2b)', montar: minhocaVibracao,
     observar: 'Toque em "Chamar a endógica": ela entra funda, 480 células abaixo da superfície. Toque em "Tiro de ar acima dela": o tiro estoura 260 células acima da cabeça, sem encostar. Ela sente a vibração e sobe: em uns 25 s está a 60 da superfície (sem vibração ela não sobe acima de 150). A vibração dura 50 s. Sem o tiro (Recomeçar e só chamar), ela segue a uns 500 da superfície.' },
+  { id: 'lencol', nome: 'O lençol do fundo sobe (C)', montar: lencolFundo,
+    observar: 'O fundo da fase (as últimas 224 linhas), em volta da galeria da anécica que chega ao fundo, com a matriz na capacidade de campo e um subsolo pequeno embaixo. Toque em "Subir 20 linhas": a fase encharca de baixo para cima e a galeria e os poros abaixo do nível viram água livre (azul), num nível plano de um lado ao outro. Depois espere: o subsolo drena para o fundo do perfil e o lençol desce devagar (uma linha a cada poucos segundos). "Chuva de cima (sem fim)" é a água que desce do resto do perfil: ela molha o alto, desce pelos poros e pela galeria, e o que chega ao fundo entra no subsolo (veja "chegou ao subsolo"); quando ele enche, o lençol sobe sozinho. "Descer 20 linhas" baixa na hora.' },
+  { id: 'suspenso', nome: 'O pé-de-grade segura a água (C)', montar: suspensoManejo,
+    observar: 'O mesmo trecho da superfície da fase (o de mais poros logo acima do pé raso do convencional) nos dois manejos, com a matriz úmida (depois de uma semana de chuva). Esquerda: direto (o pé-de-grade está fundo, fora do recorte). Direita: convencional (a faixa cinza logo abaixo da camada revolvida é o pé-de-grade). Toque em "Suspenso: subir 10 linhas": no convencional a água fica parada em cima do pé (o lençol suspenso) e os poros e as galerias logo acima dele viram água livre (azul). Depois "Temporal sem fim": no direto a água desce pelos poros até o ralo do fundo (veja "saiu pelo fundo"); no convencional ela para em cima do pé, entra no lençol suspenso e ele sobe devagar (a medição: "lençol suspenso N linhas"); a superfície alaga, a enxurrada escorre pelos lados e leva partículas finas da casca de cima (só as 2 primeiras linhas). "Parar" e "Sol a pino": o lençol suspenso só baixa depois que a água de cima acaba, e devagar (o pé deixa passar pouco: veja "o pé deixou passar"). Nesta bancada a água atravessa a matriz devagar (perto do colêmbolo ela anda pelos poros e de célula em célula), por isso o botão; na fase, longe dele, ela desce a coluna depressa. "Suspenso: descer 10 linhas" baixa na hora.' },
+  { id: 'veranico', nome: 'O veranico seca a matriz (C)', montar: veranico,
+    observar: 'Dois copos de solo na capacidade de campo (como a fase começa depois de uma semana de chuva); à esquerda, uma raiz viva no meio. Começa de manhã. De dia, a primeira faixa (0–3 linhas) seca primeiro e a secura desce aos poucos (0–3 cai mais que 4–11, que cai mais que 12–23); em volta da raiz a umidade cai mais depressa que na mesma fundura do copo sem raiz. "Noite": quase para. "Garoa" molha só em cima.' },
   { id: 'longa', nome: 'Chuva longa', montar: longa,
     observar: 'Um pedaço grande da fase (320 × 192). Toque em "Temporal sem fim" e espere uns 5 minutos. A água total sobe nos primeiros 3 ou 4 minutos (os poros e as galerias enchem) e depois para: a diferença dos últimos 20 s fica perto de zero, porque o que entra sai pelo fundo, pela enxurrada e pelo sol. As células de água solta param de crescer e o tempo do tique (ms) para de subir. "Parar" e a água baixa.' },
 ];

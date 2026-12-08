@@ -2743,6 +2743,97 @@ e pediu a Parte C agora, com tudo commitado na main. Os números da B3 ficam em 
 - O micélio que murcha nas pontas, as leveduras e a Serratia que racham, e o arsenal que alterna brilho
   e fosco não foram feitos.
 
+## 2026-12-08 — C1 Parte C: a água que já está no solo (lagos no subterrâneo)
+
+O Marco pediu a Parte C no jogo e na main, e foi claro: "A C É PRA TER ÁGUA... TIPO LAGOS NO
+SUBTERRÂNEO... NÃO UMIDADE APENAS". A primeira versão só tinha o lençol do fundo, e no fundo da fase
+quase não há poros (só a galeria da anécica chega lá): não aparecia nada. Os lagos vêm do **lençol
+suspenso** sobre o pé-de-grade, onde estão as câmaras e as galerias do horizonte A. Os números ficam em
+`CLIMA.LENCOL` (`params.js`); o código, em `lencol.js` e `clima.js`.
+
+### C2. Os dois lençóis
+- **Lençol por linhas, pelo nível.** Cada lençol guarda água num número (`s`) e enche linhas inteiras
+  quando o que guarda passa do cheio: a linha vai ao máximo que o solo guarda e os poros viram água
+  livre (os lagos). Quando o que guarda baixa (FOLGA/256 abaixo do cheio), a linha de cima volta: a
+  água livre e o que o solo tem acima da capacidade de campo voltam para ele. Até LINHAS = 4 linhas a
+  cada PERIODO = 15 tiques. Proposta: o lençol é plano e sobe por linhas, não célula a célula (custo
+  fixo, e a água fecha) "(confirmar)".
+- **O do fundo:** o subsolo virtual guarda SUB = 400 por coluna e drena SAI/65536 do que guarda por
+  tique, mais SAI_LINHA = 2 por linha encharcada "(confirmar)". O dreno do fundo sobe com ele.
+- **O suspenso:** fica em cima do pé-de-grade, sem subsolo. O pé deixa passar PE/256 por tique por
+  coluna: 96 no direto, 32 no convencional "(confirmar)". O que passa vai direto para o subsolo do
+  fundo (atalho: não atravessa o horizonte B célula a célula) "(confirmar)".
+- **Fora da região** (longe do colêmbolo), a água desce pela coluna: o solo fica só com o que cabe até
+  a capacidade de campo; o resto passa até PASSA[material]/256 por tique (o compactado, 192; o
+  agregado, 768; a orgânica, 1024; a areia, 2048) "(confirmar)". O que não passa enche os poros de
+  baixo para cima e, no pé, entra no suspenso. **Na região**, a água das FUNDO linhas logo acima do
+  suspenso entra nele (a água livre toda, o solo acima da capacidade de campo em DRENA/256).
+- **O bolso embaixo do lago:** a câmara ou a galeria que entra um pouco no pé e fecha embaixo (até
+  BOLSO = 16 linhas de ar e depois solo) é o fundo do lago: a primeira linha do suspenso enche o bolso
+  junto. Sem isso, a água ficava boiando sobre uma faixa de ar. A galeria que atravessa o pé não
+  fecha e fica aberta (por ela a água desce) "(confirmar)".
+- **Botões de depuração** (ação LENCOL, reproduzível): sobem ou descem 20 linhas (ACAO). A água que sobe
+  vem de fora (`adicionada`, a recarga da paisagem); a que desce sai pelo fundo do perfil.
+
+### C1. O começo
+- A partida simula de leve os 8 dias do roteiro antes dela (uma coluna média): a chuva que entra, o pé
+  que segura, o subsolo que enche e drena, a memória da chuva. Daí saem a água suspensa, o subsolo e a
+  memória da chuva do começo. A matriz abaixo da camada de superfície (que nasce seca, para o torrão
+  estourar): no horizonte A, entre A_SECO = 176/256 da capacidade de campo e ela, pela semana; do pé
+  para baixo, na capacidade de campo; vezes o ponto da safra "(confirmar)". A água do começo entra no
+  livro-caixa como `gerada`.
+- Na semente 1: o direto começa com o suspenso em 11 linhas (12 lagos, uns 5.900 células de água
+  livre) e o fundo em 6 linhas; o convencional, com o suspenso em 8 linhas (10 lagos, uns 3.800 células).
+
+### C3. Enxurrada pelas laterais e erosão
+- Nas duas colunas da borda, a água livre da superfície sai para os lados, LATERAL = 24 por tique.
+- A lâmina que escorre (ao menos 3 de fundura) leva, com chance EROSAO = 2/256 por tique, a partícula
+  fina embaixo dela (orgânica ou argila), **só nas 2 primeiras linhas do solo** (EROSAO_PROF). Sem esse
+  limite, a água que ficava no buraco aprofundava a lâmina e a enxurrada comia a camada inteira
+  "(confirmar)".
+
+### C4. O pé-de-grade raso no convencional
+- O gerador põe PE_CONV = 10 linhas de compactado logo abaixo da camada revolvida, só na matriz (os
+  poros e as galerias ficam abertos). O pé fundo continua nos dois manejos "(confirmar)".
+
+### Bancadas e fase
+- `?cena=c1&exp=lencol`: o fundo da fase (as últimas 224 linhas) em volta da galeria que chega ao
+  fundo, com um subsolo pequeno. "Subir 20 linhas": a galeria e os poros viram lago; depois o lençol
+  desce devagar. "Chuva de cima (sem fim)": o subsolo enche e ele sobe sozinho.
+- `?cena=c1&exp=suspenso`: o trecho com mais poros logo acima do pé raso do convencional, nos dois
+  manejos. "Suspenso: subir 10 linhas" faz o lago em cima do pé; no "Temporal sem fim", o direto manda
+  a água para o ralo do fundo e o convencional segura em cima do pé. Na bancada a água atravessa a
+  matriz devagar (na região ela anda pelos poros e por difusão), por isso o botão.
+- `?cena=c1&exp=veranico`: a matriz seca de cima para baixo e a partir da raiz.
+- **Fase** (`?cena=fase&semente=N`, Tab): o painel do C1 ganhou "a semana antes", "lençol suspenso" e
+  "lençol do fundo", com o "ir" aos lagos (os maiores primeiro) e os botões "fundo ±20" e "suspenso
+  ±20". "Por onde saiu" mostra a enxurrada pelos lados, a de coluna cheia e as partículas levadas.
+- Conferido na fase (semente 1, temporal sem fim, 2.400 tiques): livro-caixa fechado; o fundo sobe até
+  70 linhas no direto; o suspenso do convencional enche até a camada revolvida.
+- **Como aparece:** lá embaixo a fase é escura, e o lago também: ele aparece na luz do colêmbolo (o "ir"
+  o leva até a beira). Na semente 1, o maior fica em x ≈ 1900, sobre o pé (uma câmara de umas 140
+  células de largura cheia d'água). Um brilho próprio da água, para ver o lago de longe, fica para o
+  Marco decidir.
+
+### Consertos no caminho
+- A ação LENCOL entrava pelo laço do pincel (só dentro da região) e, na fase, não fazia nada: agora
+  chega uma vez por ação, como CLIMA e HORA.
+- As cenas das bancadas novas têm largura e altura múltiplas de P.CHUNK (32); com outra medida, a água
+  não andava em parte da cena.
+
+### Mudanças em coisas já aprovadas
+- **Fora da região, o poro alagado drena** pela coluna (antes a água livre longe do colêmbolo ficava
+  parada). O teste do J2 da G4 alagava um poro fora da região e esperava a água ficar; agora ele mantém
+  o poro cheio, como numa chuva que continua.
+- **Bancada `manejo` do J2:** "o mesmo trecho" passa a contar agregado e compactado juntos (o pé raso do
+  convencional troca um pelo outro).
+
+### Testes
+- `tests/c1c.test.js`: a fase começa com a matriz na capacidade de campo do pé para baixo, o suspenso com
+  lagos entre a superfície e o pé, os botões sobem e descem, o livro-caixa fecha sob temporal; o
+  convencional tem o pé raso e o direto não; a semana antes é reproduzível; as bancadas lencol e
+  suspenso; a casca raspada só em cima; mesma bancada, mesma grade.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

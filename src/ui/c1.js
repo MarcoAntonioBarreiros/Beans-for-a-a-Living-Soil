@@ -15,6 +15,8 @@ import { ATRAI, EVITA } from '../sim/minhoca.js';
 // ação UMIDADE), a endógica (o botão a chama agora: ação ENDOGICA), a anécica e o recife (o tom da
 // água e as contas; o "ir" leva aos Pilobolus). B3 por família: uma linha por família, com o "ir" às
 // colônias dela (as maiores primeiro; as redes do mixomiceto, as mais rasas primeiro: as que frutificam).
+// Parte C: o começo (a semana antes), o lençol suspenso sobre o pé-de-grade e o do fundo, com o "ir" aos
+// lagos (a água livre nas linhas encharcadas) e botões que sobem ou descem cada um (ação LENCOL).
 
 const HORAS = [['madrugada', 3], ['nascer do sol', 6.5], ['meio-dia', 12], ['pôr do sol', 17.5], ['noite', 21]];
 const POR_HORA = CLIMA.DIA / 24;
@@ -72,6 +74,17 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   };
   escolha('Estímulo à frente dela:', [...ATRAI.map(t => [t, `${NOME_ESTIMULO[t]} (embaixo)`]), ...EVITA.map(t => [t, `${NOME_ESTIMULO[t]} (no caminho)`]), ['NADA', NOME_ESTIMULO.NADA]], 'pôr');
   escolha('Ferir:', [['ACIDO_CABECA', 'ácido na cabeça'], ['ACIDO_CAUDA', 'ácido na cauda'], ['EXPLOSAO', 'explosão no meio'], ['FERIR_FOGO', 'fogo encostado'], ['VIBRA', 'tiro de ar acima (vibração)']], 'aplicar');
+  // Parte C: sobe ou desce o lençol do fundo e o suspenso (sobre o pé-de-grade) agora (ação LENCOL;
+  // a água que sobe vem de fora, a que desce sai pelo fundo do perfil).
+  { const p = linhaBotoes('Lençol (depuração):'), L = CLIMA.LENCOL.ACAO;
+    for (const [nome, d, qual] of [[`fundo +${L}`, L, 0], [`fundo −${L}`, -L, 0], [`suspenso +${L}`, L, 1], [`suspenso −${L}`, -L, 1]]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = nome;
+      b.title = `depuração: ${d > 0 ? 'sobe' : 'desce'} ${L} linhas ${qual ? 'o lençol suspenso (sobre o pé-de-grade)' : 'o lençol do fundo'}`;
+      b.onclick = () => acao({ ferramenta: 'LENCOL', x: d, y: qual });
+      p.append(b);
+    }
+  }
   const pHora = linhaBotoes('Hora:');
   for (const [nome, h] of HORAS) {
     const b = document.createElement('button');
@@ -121,6 +134,11 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   const redes = () => (sim.recife?.colonias ?? []).filter(c => c.vivo && c.especie === E.MIXOMICETO)
     .sort((a, b) => (a.y - sup[a.x]) - (b.y - sup[b.x]) || a.id - b.id).slice(0, 12).map(c => [c.x, c.y]);
   for (const q of Object.keys(NOME_FAMILIA)) item(`fam-${q}`, NOME_FAMILIA[q], q === 'rede' ? redes : daFamilia(q));
+  // Parte C: a água que já está no solo. O "ir" leva aos lagos (a água livre nas linhas encharcadas).
+  let lagosFundo = [], lagosSusp = [];
+  item('matriz', 'a semana antes (o começo)');
+  item('suspenso', 'lençol suspenso (sobre o pé-de-grade)', () => lagosSusp);
+  item('lencol', 'lençol do fundo', () => lagosFundo);
   item('agua', 'água da fase');
   item('saidas', 'por onde saiu');
   item('dreno', 'dreno do fundo', () => [[Math.round(sim.world.ax + sim.world.aw / 2), fundoY]]);
@@ -183,10 +201,18 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
       rede: ` (esclerócio do tom seco em diante; frutifica secando, de dia, a até ${RA.FRUTO_LUZ} da superfície)`, esporangio: ' (ao secar)',
       actino: ' (lufada na primeira chuva depois da seca)', aspergillus: ' (no seco)' };
     for (const q of Object.keys(NOME_FAMILIA)) por(`fam-${q}`, fam ? fam[q] + quando[q] : '—');
+    const lc = clima.lencol, ps = clima.suspenso, sem = clima.semana;
+    lagosFundo = lc ? lc.lagos(w) : []; lagosSusp = ps ? ps.lagos(w) : [];
+    const cel = l => l.reduce((t, q) => t + q[2], 0);
+    por('matriz', sem ? `a memória da chuva começou em ${pc(sem.molhado)}; o horizonte A, de ${pc(CLIMA.LENCOL.A_SECO)} a 100% da capacidade de campo pela semana; do pé-de-grade para baixo, na capacidade de campo; a camada de cima, seca` : '—');
+    por('suspenso', ps ? `${ps.n} linhas encharcadas em cima do pé (até ${ps.limite}); ${lagosSusp.length ? `${lagosSusp.length} lagos, ${mil(cel(lagosSusp))} células de água livre` : 'sem lago'}; o pé deixou passar ${mil(ps.contas.passou)}` : '—');
+    const nv = lc ? lc.nivel() : 0;
+    por('lencol', lc ? `${nv > 0 ? `${nv} linhas acima da pedra do fundo` : `no subsolo, ${-nv} abaixo da pedra (${Math.round(100 * Math.min(lc.s, lc.max) / lc.max)}% cheio)`}; `
+      + `${lagosFundo.length ? `${lagosFundo.length} lagos, ${mil(cel(lagosFundo))} células de água livre` : 'sem lago'}; recebeu ${mil(lc.contas.recebeu)}, drenou para o fundo do perfil ${mil(lc.contas.profundo)}` : '—');
     const d = total - inicial;
     por('agua', `${mil(total)} (${d >= 0 ? '+' : ''}${mil(d)} desde que a página abriu); na região, ${mil(livre)} células de água livre`);
     const b = balance(w);
-    por('saidas', `choveu ${mil(c.chuva)}; saiu pelo fundo ${mil(c.drenada)}, evaporou ${mil(c.evaporada)}, a raiz bebeu ${mil(c.bebida)}, escorreu ${mil(c.escoada)} (enxurrada)`
+    por('saidas', `choveu ${mil(c.chuva)}; saiu pelo fundo ${mil(c.drenada)}, evaporou ${mil(c.evaporada)}, a raiz bebeu ${mil(c.bebida)}, escorreu ${mil(c.escoada)} (enxurrada; ${mil(c.lateral)} pelos lados, ${mil(c.transbordou)} de coluna cheia), partículas levadas ${c.erodida}`
       + `; livro-caixa ${b === 0 ? 'fechado' : `aberto em ${b}`}`);
     por('dreno', `nitrato que saiu pelo fundo: ${mil(c.nDrenado)} (o amônio fica preso no solo); N na enxurrada ${mil(c.nEscoado)}`);
     por('palha', `${comPalha.length} pedaços; sob a palha o sol não seca o solo (só a palha)`);

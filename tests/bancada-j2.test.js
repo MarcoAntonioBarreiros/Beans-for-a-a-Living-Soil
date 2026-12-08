@@ -95,7 +95,9 @@ test('bancada J2 — manejo: na chuva forte o convencional empoça e perde agreg
   const c = montar('manejo'), { w } = c;
   const lados = [[2, 78], [81, 157]], ag = ([a, b]) => conta(w, a, b, i => w.mat[i] === M.AGREGADO);
   const ag0 = lados.map(ag);
-  assert.equal(ag0[0], ag0[1], 'o mesmo trecho da fase');
+  // O mesmo trecho da fase (no convencional, o pé-de-grade raso troca agregado por compactado: C4).
+  const matriz = ([a, b]) => conta(w, a, b, i => w.mat[i] === M.AGREGADO || w.mat[i] === M.COMPACTADO);
+  assert.equal(matriz(lados[0]), matriz(lados[1]), 'o mesmo trecho da fase');
   roda(c, 900, [[30, 0]]);
   const poca = ([a, b]) => conta(w, a, b, i => w.mat[i] === M.AGUA);
   assert.ok(poca(lados[1]) > 3 * poca(lados[0]), `água solta: direto ${poca(lados[0])}, convencional ${poca(lados[1])}`);
