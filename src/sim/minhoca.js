@@ -3,10 +3,11 @@ import { hash } from './rng.js';
 import { SENO } from './texturas.js';
 import { TIRA } from './minhoca-tira.js';
 import { release } from './materials.js';
-import { paint } from './water.js';
+import { paint, transform } from './water.js';
 import { CHUVA } from './clima.js';
 import { recolorir } from './recife.js';
 import { dona } from './colembolo.js';
+import { ESPECIE as E } from './recife.js';
 
 // Minhocas vivas do G4 (docs/gerador-fase-g4.md, seção 1), em escala real: o corpo é material CORPO
 // na grade, uma célula por pixel da arte aprovada (lote 18b), deformada ao longo de uma linha (a
@@ -25,6 +26,13 @@ import { dona } from './colembolo.js';
 // caminho e vira para o outro lado; a anécica desce a galeria); atingida de novo depois de
 // CARGAS.DE_NOVO tiques, morre (o corpo vira matéria orgânica). Explosão perto da cabeça: só recua.
 // A endógica também evita a água ácida que vê à frente (avaliar).
+// C1 (B2b): ela reage. A endógica pesa o campo em volta da cabeça (avaliar e campo): vai para a
+// matéria orgânica, o coprólito, a umidade e os fungos que come; evita ácido, seco, luz, compactado,
+// grânulo de adubo (o sal em volta), bolsão sem ar, fogo e calor. A anécica não sobe com adubo, fogo
+// ou ácido na boca. Ácido, calor ou explosão encostados no corpo ferem (sentir): ela contrai, solta
+// fluido celomático pelos poros dorsais (gotinhas amareladas, só desenho), o segmento fica marcado e
+// ela anda mais devagar até sarar; ferida na cauda, perde a ponta (que fica, morta) e a ponta volta a
+// crescer devagar. Explosão mais longe (o tiro de ar do colêmbolo estoura) é vibração: ela sobe.
 
 // ---------- Textura: a tira reta (cauda em u = 0, cabeça em u = TW), índices da paleta ----------
 const TW = TIRA.largura, TH = TIRA.altura, EIXO = TIRA.eixo;
@@ -58,13 +66,23 @@ const D = (u, tau) => K.ANEIS * ((TW - u) + AK * (cos(u * FU + OMEGA * tau) - co
 const grossura = (u, tau) => 1 - K.ENGROSSA * K.CONTRACAO * sen(u * FU + OMEGA * tau);
 
 const DU = K.VERTICE / K.ANEIS, NV = Math.ceil(TW / DU), RING = 8192, MASK = RING - 1, MAXC = 1 << 18;
-const GIRO = K.CURVA / 360 * VOLTA / 100, DESVIO = K.DESVIO / 360 * VOLTA;
+const GIRO = K.CURVA / 360 * VOLTA / 100, DESVIO = K.DESVIO / 360 * VOLTA, LEQUE = K.FARO.LEQUE / 360 * VOLTA;
 const FLUIDO = m => m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
 const ACIDA = (w, i) => w.mat[i] === M.AGUA && w.solk[i] === SOL.ACIDO && w.sol[i] > 0;
 // Morta (as duas minhocas): não anda mais.
 const MORTA = 9;
 const MINERAL = m => m === M.QUARTZO || m === M.OXIDO || m === M.GESSO || m === M.CALCARIO;
 const CRUZ = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]];
+// C1 (B2b): os estímulos da bancada e da depuração (ação MINHOCA_TESTE) à frente da cabeça.
+export const ATRAI = ['PALHA', 'COPROLITO', 'MICELIO', 'UMIDO'];
+export const EVITA = ['ADUBO', 'ACIDO', 'SECO', 'COMPACTADO', 'ANOXICO', 'FOGO', 'LUZ'];
+// O faro da endógica (campo): [peso, raio] de cada tipo de fonte, na ordem do campo. Repele: químico
+// (adubo, ácido), calor, sem ar, seco, compactado. Atrai: comida, fungo, encharcado.
+const Z_ = K.FARO;
+const FARO = [[-Z_.QUIMICO, Z_.FARO_R], [-Z_.CALOR, Z_.CALOR_R], [-Z_.ANOXICO, Z_.FARO_R], [-Z_.SECO, Z_.FARO_R], [-Z_.DURO, Z_.FARO_R],
+  [Z_.COMIDA, Z_.CHEIRO_R], [Z_.FUNGO, Z_.CHEIRO_R], [Z_.ENCHARCADO, Z_.CHEIRO_R]];
+// C1 (B2b): os fungos do recife que a endógica come (micélio e leveduras).
+const COME = new Set([E.MICELIO, E.LEVEDURA, E.LEVEDURA_PAREDE]);
 // Vértices da linha do corpo (reaproveitados por todas as minhocas).
 const VX = new Float64Array(NV + 1), VY = new Float64Array(NV + 1), VU = new Float64Array(NV + 1), VK = new Float64Array(NV + 1);
 // Volta do tufo de palha: deslocamentos de um disco, do centro para fora.
@@ -90,6 +108,102 @@ class Minhoca {
     // C1 (B2): micróbios engolidos vivos (célula de colônia: espécie, cor, a carga que agia e onde
     // foi comida, na ordem) e a biomassa do solo engolida; novas: carga engolida → a colônia que sai.
     this.mic = []; this.biomassa = 0; this.novas = new Map();
+    // C1 (B2b): feridas ({u no corpo, tique}); a ponta da cauda perdida (u abaixo de corte não existe;
+    // solta: o próximo desenho deixa o pedaço como matéria orgânica); contraída e subindo até o tique.
+    this.feridas = []; this.corte = 0; this.solta = false; this.contraiAte = 0; this.vibraAte = 0;
+  }
+  // ---------- Reação (C1, B2b) ----------
+  // u do corpo (0 = ponta da cauda, TW = cabeça) no ponto s do caminho.
+  uDe(s) { return Math.max(0, Math.min(TW, TW - (this.sHead - s) / K.ANEIS)); }
+  // Ritmo do passo: com ferida aberta, LENTO/256; as saradas (SARA tiques) saem da lista. A ponta
+  // perdida volta a crescer REGENERA de u por passo.
+  ritmo(w) {
+    if (this.feridas.length) this.feridas = this.feridas.filter(f => w.tick - f.t < K.SARA);
+    if (this.corte > 0) this.corte = Math.max(0, this.corte - K.REGENERA);
+    return this.feridas.length ? K.LENTO / 256 : 1;
+  }
+  // Ferida no ponto s do caminho: contrai, solta fluido, marca o segmento; na cauda, perde a ponta.
+  // O trecho [s1, s] do caminho (s1 = s: um ponto) ferido: uma ferida de meia largura l (em u, no
+  // mínimo FERIDA_U); junta com a que já encosta.
+  ferir(w, S, s, causa, s1 = s) {
+    const u = this.uDe((s + s1) / 2), l = Math.max(K.FERIDA_U, (s - s1) / 2 / K.ANEIS + K.FERIDA_U / 2);
+    const f = this.feridas.find(o => Math.abs(o.u - u) < o.l + l);
+    if (f) { if (w.tick - f.t < K.REFERE) return; f.t = w.tick; }
+    else this.feridas.push({ u, l, t: w.tick });
+    this.contraiAte = w.tick + K.CONTRAI; this.contagem = 0;
+    S.feridas++; S.causa = causa;
+    this.fluido(w, (s + s1) / 2);
+    const zona = TW * K.CAUDA / 100;
+    if (u - l < zona && u + l > this.corte) { this.corte = Math.min(u + l, zona); this.solta = true; S.pontas++; }
+  }
+  // Fluido celomático pelos poros dorsais (o lado de cima do corpo): gotinhas amareladas que saem
+  // da pele e caem (poeira do M3: só desenho, não é matéria).
+  fluido(w, s) {
+    if (!w.parts) return;
+    this.pos(s); const x0 = this.qx, y0 = this.qy;
+    this.tangente(Math.round(s));
+    let nx = -this.ty, ny = this.tx;
+    if (ny > 0) { nx = -nx; ny = -ny; }
+    const [r, g, b] = K.FLUIDO_COR;
+    for (let q = 0; q < K.FLUIDO; q++) {
+      const h = hash(w.seed, w.tick, q, 241), ao = ((h % 61) - 30) * 0.6;
+      let x = -1, y = -1;
+      for (let d = this.raioCorpo() - 12; d <= this.raioCorpo() + 14; d++) {
+        const cx = Math.floor(x0 + this.tx * ao + nx * d), cy = Math.floor(y0 + this.ty * ao + ny * d);
+        if (!w.inside(cx, cy)) break;
+        const m = w.mat[w.index(cx, cy)];
+        if (m === M.AR || m === M.AGUA) { x = cx; y = cy; break; }
+      }
+      if (x >= 0) w.parts.esporos(w, x, y, r, g + (h >>> 8) % 24, b, 1, -K.FLUIDO_V);
+    }
+  }
+  // Sente o que encosta no corpo (a cada SENTE células do caminho, dos dois lados, só na região):
+  // ácido, calor ou explosão ferem. Explosão a até VIBRA_R da cabeça, sem encostar: vibração (sobe).
+  sentir(w, S) {
+    if (!this.n || this.estado === MORTA) return;
+    const r = this.raioCorpo(), ex = S.explosoes, fogo = w.fire, RE = CG.EXPLO_R + r;
+    this.cabeca();
+    const hx = this.qx, hy = this.qy;
+    for (let k = 0; k < ex.length; k += 4) if ((ex[k] - hx) ** 2 + (ex[k + 1] - hy) ** 2 <= K.VIBRA_R * K.VIBRA_R) {
+      if (this.vibraAte <= w.tick) S.vibracoes++;
+      this.vibraAte = w.tick + K.VIBRA_T; break;
+    }
+    const s0 = Math.max(this.ini, this.cauda() + this.corte * K.ANEIS);
+    // A explosão fere o trecho inteiro que alcança (uma ferida só, do primeiro ao último ponto).
+    let ea = -1, eb = -1;
+    for (let s = this.sHead - r; s >= s0; s -= K.SENTE) {
+      this.pos(s);
+      const x = this.qx, y = this.qy;
+      if (x < w.ax - RE || x >= w.ax + w.aw + RE || y < w.ay - RE || y >= w.ay + w.ah + RE) continue;
+      let ferida = null;
+      for (let k = 0; k < ex.length && !ferida; k += 4) if ((ex[k] - x) ** 2 + (ex[k + 1] - y) ** 2 <= RE * RE) ferida = 'explosão';
+      if (ferida) { if (ea < 0) ea = s; eb = s; continue; }
+      {
+        this.tangente(Math.floor(s));
+        for (const d of K.SENTE_D) for (const lado of [-1, 1]) {
+          const px = Math.floor(x - this.ty * lado * (r + d)), py = Math.floor(y + this.tx * lado * (r + d));
+          if (!w.inside(px, py)) continue;
+          const i = w.index(px, py);
+          if (ACIDA(w, i)) { ferida = 'ácido'; break; }
+          if (fogo && fogo.heat[i] >= K.CALOR_FERE) { ferida = 'fogo'; break; }
+        }
+      }
+      if (ferida) this.ferir(w, S, s, ferida);
+    }
+    if (ea >= 0) this.ferir(w, S, ea, 'explosão', eb);
+  }
+  // Cor da célula do corpo em u com as feridas: puxa para FERIDA_COR, menos com a distância da
+  // ferida e com o tempo (some ao sarar).
+  tingirFerida(w, u, i) {
+    let a = 0;
+    for (const f of this.feridas) {
+      const d = Math.abs(u - f.u);
+      if (d >= f.l) continue;
+      a = Math.max(a, (1 - d / f.l) * (1 - (w.tick - f.t) / K.SARA));
+    }
+    if (a <= 0) return;
+    const c = K.FERIDA_COR, k = Math.round(a * K.FERIDA_MIX);
+    w.cr[i] += ((c[0] - w.cr[i]) * k) >> 8; w.cg[i] += ((c[1] - w.cg[i]) * k) >> 8; w.cb[i] += ((c[2] - w.cb[i]) * k) >> 8;
   }
   pos(s) {
     if (s <= this.ini) s = this.ini; else if (s >= this.fim) s = this.fim;
@@ -290,6 +404,7 @@ class Minhoca {
     }
     const t = this.corpo; this.corpo = this.troca; this.troca = t;
     this.n = n; this.atual = novo;
+    if (this.cheio) this.solta = false;
   }
   trecho(w, S, j, novo, n) {
     const W = w.width, H = w.height, ax = VX[j + 1], ay = VY[j + 1], bx = VX[j], by = VY[j];
@@ -342,10 +457,21 @@ class Minhoca {
         if (!c) continue;
         const i = y * W + x, ci = S.carimbo[i];
         const ja = ci === novo;
+        // C1 (B2b): a ponta perdida não é mais corpo; logo depois do corte, o pedaço fica como matéria
+        // orgânica (morta) onde estava.
+        if (u < this.corte) {
+          if (this.solta && !ja && ci === this.atual && w.mat[i] === M.CORPO) {
+            const h = humificar(w.cr[i], w.cg[i], w.cb[i]);
+            w.mat[i] = M.ORGANICA; w.anchor[i] = 1; w.wat[i] = 0; w.cr[i] = h[0]; w.cg[i] = h[1]; w.cb[i] = h[2];
+            w.poreVersion++; w.touch(x, y);
+          }
+          continue;
+        }
         if (!ja && !(ci === this.atual && w.mat[i] === M.CORPO) && !this.por(w, S, i, x, y, novo, v < 0 ? -mx : mx, v < 0 ? -my : my, hx, hy)) continue;
         const borda = !texel(u + du, row) || !texel(u - du, row) || !texel(u, row + dr) || !texel(u, row - dr);
         if (borda) { w.cr[i] = CONTORNO[0]; w.cg[i] = CONTORNO[1]; w.cb[i] = CONTORNO[2]; }
         else { w.cr[i] = COR[c * 3]; w.cg[i] = COR[c * 3 + 1]; w.cb[i] = COR[c * 3 + 2]; }
+        if (this.feridas.length) this.tingirFerida(w, u, i);
         if (!ja) { S.carimbo[i] = novo; if (n < MAXC) this.troca[n++] = i; }
       }
     }
@@ -475,13 +601,14 @@ class Endogica extends Minhoca {
   }
   // Entra pela borda (sentido dir: 1 = para a direita), noutra profundidade a cada volta. Evento (C1):
   // começa AVISO células fora da região ativa, na altura do meio dela (dentro da faixa).
-  entrar(w, S, dir, evento = false) {
+  entrar(w, S, dir, evento = false, yPedido = -1) {
     const W = w.width, menor = evento && this.regiaoMenor(w);
     let x = dir > 0 ? K.ENTRADA : W - 1 - K.ENTRADA;
     if (menor) x = dir > 0 ? Math.max(x, w.ax - K.AVISO) : Math.min(x, w.ax + w.aw + K.AVISO);
     const borda = Math.max(1, Math.min(W - 2, Math.round(x))), h = hash(w.seed, this.volta++, 1, 233);
     let y = S.sup[borda] + K.FAIXA[0] + h % (K.FAIXA[1] - K.FAIXA[0]);
     if (menor) y = Math.max(S.sup[borda] + K.FAIXA[0], Math.min(S.sup[borda] + K.FAIXA[1], w.ay + (w.ah >> 1) + (h >>> 16) % 121 - 60));
+    if (yPedido >= 0) y = yPedido;
     this.evento = evento;
     this.dir = dir; this.lado = dir; this.cruza = dir > 0 ? 0 : VOLTA / 2; this.rumo = this.alvo = this.cruza;
     const pre = Math.ceil(D(0, 0)) + K.ABERTO + 8;
@@ -490,6 +617,7 @@ class Endogica extends Minhoca {
     this.tau = 0; this.sBase = pre - G(0); this.sHead = pre;
     this.aterrado = Math.floor(this.cauda() - K.ABERTO);
     this.passos = 0; this.n = 0; this.estado = CAVA; this.acidoT = undefined; this.travada = 0;
+    this.feridas = []; this.corte = 0; this.solta = false; this.contraiAte = this.vibraAte = 0; this.campoT = undefined;
     // O que ficou vivo no intestino da travessia anterior sai primeiro, já no começo desta.
     for (const q of this.mic) q.s = -K.TRANSITO;
     this.novas.clear();
@@ -528,8 +656,11 @@ class Endogica extends Minhoca {
       return;
     }
     this.travada = 0;
+    // C1 (B2b): contraída (ferida), fica parada; ferida, anda mais devagar.
+    const ritmo = this.ritmo(w);
+    if (this.contraiAte > w.tick) return;
     const antes = this.sHead;
-    this.tau += K.PERIODO;
+    this.tau += K.PERIODO * ritmo;
     this.sHead = this.sBase + G(this.tau);
     this.gerar(w, S, this.sHead + 2);
     this.desenhar(w, S);
@@ -637,7 +768,8 @@ class Endogica extends Minhoca {
   // travessia, e pesa matéria orgânica, umidade, luz, pedra e raiz.
   escolher(w, S) {
     const x0 = this.px[this.fim & MASK], y0 = this.py[this.fim & MASK];
-    if (x0 < 1 || x0 > w.width - 2) { this.alvo = this.cruza; return; }
+    if (this.reto || x0 < 1 || x0 > w.width - 2) { this.alvo = this.cruza; return; }
+    this.campo(w, S, x0, y0);
     const passo = GIRO * K.RUMO / 2;
     let melhor = -Infinity, alvo = this.rumo;
     for (let k = -2; k <= 2; k++) {
@@ -645,6 +777,10 @@ class Endogica extends Minhoca {
       if (Math.abs(angdif(r, this.cruza)) > DESVIO) continue;
       let v = k ? 0 : K.PESOS.RETO;
       for (const d of K.OLHA) v += this.avaliar(w, S, x0 + cos(r) * d, y0 + sen(r) * d);
+      // C1 (B2b): o faro olha num leque mais aberto (LEQUE por passo do rumo) para decidir o lado; a
+      // curva continua a mesma (o rumo escolhido é r).
+      const rf = this.rumo + k * LEQUE;
+      for (const d of K.OLHA) v += this.faro(Math.floor(x0 + cos(rf) * d), Math.floor(y0 + sen(rf) * d), S, w);
       v += (hash(w.seed, this.fim, k + 2, 234) % 100) * K.PESOS.ACASO / 100;
       if (v > melhor) { melhor = v; alvo = r; }
     }
@@ -657,7 +793,8 @@ class Endogica extends Minhoca {
     for (const [dx, dy] of CRUZ) {
       const xx = Math.min(W - 2, Math.max(1, ix + dx)), yy = Math.min(H - 2, Math.max(1, iy + dy)), i = yy * W + xx, m = w.mat[i];
       if (m === M.ORGANICA) v += Q.ORGANICA;
-      else if (m === M.VIDA) v += Q.ORGANICA / 2;
+      else if (m === M.COPROLITO) v += Q.COPROLITO;
+      else if (m === M.VIDA) v += COME.has(dona(w.solk[i])) ? Q.FUNGO : Q.ORGANICA / 2;
       else if (ACIDA(w, i)) v -= Q.BLOQUEIO;
       else if (m === M.AR || m === M.GAS) v -= Q.ABERTO;
       else if (m === M.COMPACTADO) v -= Q.DURO;
@@ -666,10 +803,77 @@ class Endogica extends Minhoca {
       else if (m === M.PEDRA || (m === M.CORPO && S.carimbo[i] !== this.atual)) v -= Q.BLOQUEIO;
       if (CAP[m]) { const f = w.wat[i] / CAP[m]; v += Q.UMIDO * f; if (f < K.SECO / 100) v -= Q.SECO; }
     }
-    const fundo = iy - S.sup[ix];
-    if (fundo < K.FAIXA[0]) v -= Q.FAIXA * (K.FAIXA[0] - fundo) / 50;
+    const fundo = iy - S.sup[ix], vibra = this.vibraAte > w.tick, topo = vibra ? K.VIBRA_FAIXA : K.FAIXA[0];
+    if (fundo < topo) v -= Q.FAIXA * (topo - fundo) / 50;
     if (fundo > K.FAIXA[1]) v -= Q.FAIXA * (fundo - K.FAIXA[1]) / 50;
-    return v - Q.LUZ * S.luz(ix, iy);
+    // Vibração: sobe (a luz pesa menos: ela foge do que vibra embaixo).
+    if (vibra) v += Q.SOBE * (K.FAIXA[1] - fundo) / K.FAIXA[1];
+    return v - Q.LUZ * S.luz(ix, iy) * (vibra ? K.VIBRA_LUZ / 100 : 1);
+  }
+  // C1 (B2b): o campo em volta da cabeça (o faro), em blocos de CAMPO células até CAMPO_R dela, refeito
+  // a cada CAMPO_T tiques (amostra a cada CAMPO_PASSO). Cada bloco pode ser fonte de um ou mais tipos
+  // (FARO): o que repele (químico: grânulo de adubo ou água ácida; calor: chama ou brasa; sem ar; seco;
+  // compactado) e o que atrai (comida: matéria orgânica, palha, coprólito; fungo que ela come; solo
+  // encharcado). this.fontes[k]: os centros dos blocos do tipo k.
+  campo(w, S, x0, y0) {
+    if (this.campoT !== undefined && w.tick - this.campoT < K.CAMPO_T) return;
+    this.campoT = w.tick;
+    const B = K.CAMPO, nb = Math.ceil(K.CAMPO_R / B), W = w.width, H = w.height, an = S.anoxia, Z = K.FARO;
+    const topo = this.vibraAte > w.tick ? K.VIBRA_FAIXA : K.FAIXA[0];
+    const bx0 = Math.floor(x0 / B) - nb, by0 = Math.floor(y0 / B) - nb, n = 2 * nb + 1;
+    const fontes = this.fontes = FARO.map(() => []);
+    for (let by = 0; by < n; by++) for (let bx = 0; bx < n; bx++) {
+      let quim = 0, calor = 0, anox = 0, comida = 0, fungo = 0, duro = 0, solo = 0, amostras = 0, umido = 0;
+      const xa = (bx0 + bx) * B, ya = (by0 + by) * B;
+      for (let y = ya; y < ya + B; y += K.CAMPO_PASSO) {
+        if (y < 1 || y > H - 2) continue;
+        for (let x = xa; x < xa + B; x += K.CAMPO_PASSO) {
+          if (x < 1 || x > W - 2) continue;
+          const i = y * W + x, m = w.mat[i];
+          amostras++;
+          if (m === M.SUPERFOSFATO || m === M.CALCARIO || ACIDA(w, i)) quim++;
+          else if (w.fire?.heat[i] || w.fire?.fuel[i]) calor++;
+          else if (an && an.visitas[i] >= P.ANOX_VISITAS) { anox++; continue; }
+          if (m === M.ORGANICA || m === M.COPROLITO) comida++;
+          else if (m === M.VIDA && COME.has(dona(w.solk[i]))) fungo++;
+          else if (m === M.COMPACTADO) duro++;
+          else if (CAP[m] && m !== M.CORPO && m !== M.VIDA) { solo++; umido += w.wat[i] / CAP[m]; }
+        }
+      }
+      if (!amostras) continue;
+      const cx = xa + (B >> 1), cy = ya + (B >> 1), u = solo ? umido / solo : 1;
+      // O que atrai só conta dentro da faixa dela (a palha da superfície é da anécica).
+      const naFaixa = cy - S.sup[Math.max(0, Math.min(W - 1, cx))] >= topo;
+      if (quim) fontes[0].push(cx, cy);
+      if (calor) fontes[1].push(cx, cy);
+      if (anox) fontes[2].push(cx, cy);
+      if (2 * solo >= amostras && u * 100 < K.SECO) fontes[3].push(cx, cy);
+      if (2 * duro >= amostras) fontes[4].push(cx, cy);
+      if (!naFaixa) continue;
+      if (comida * 100 >= amostras * Z.COMIDA_MIN) fontes[5].push(cx, cy);
+      if (fungo) fontes[6].push(cx, cy);
+      if (2 * solo >= amostras && u * 100 >= Z.UMIDO_MIN) fontes[7].push(cx, cy);
+    }
+  }
+  // O faro no ponto (x, y): para cada tipo, a fonte mais perto, com peso que cai até zero no raio do
+  // tipo (FARO_R para o que repele, CALOR_R para o calor, CHEIRO_R para o que atrai); repele negativo,
+  // atrai positivo.
+  faro(x, y, S, w) {
+    const F = this.fontes;
+    if (!F) return 0;
+    // Acima do topo da faixa, só o que repele (a comida não a tira da faixa).
+    const acima = y - S.sup[Math.max(0, Math.min(w.width - 1, x))] < (this.vibraAte > w.tick ? K.VIBRA_FAIXA : K.FAIXA[0]);
+    let v = 0;
+    for (let k = 0; k < FARO.length; k++) {
+      const f = F[k];
+      if (!f.length) continue;
+      const [peso, R] = FARO[k];
+      if (acima && peso > 0) continue;
+      let d2 = R * R;
+      for (let j = 0; j < f.length; j += 2) { const dx = f[j] - x, dy = f[j + 1] - y, q = dx * dx + dy * dy; if (q < d2) d2 = q; }
+      if (d2 < R * R) v += peso * (1 - Math.sqrt(d2) / R);
+    }
+    return v;
   }
   // Atrás da cauda (ABERTO células depois dela), o túnel se fecha: cada célula que ela comeu, ainda
   // vazia, recebe uma bolota de coprólito tirada do intestino.
@@ -792,14 +996,32 @@ class Anecica extends Minhoca {
     if (!c) return 'puxar';
     // A endógica vem atravessar a galeria: desce ao fundo e espera ela passar.
     if (this.S.endogica?.cruzando(this.xBoca, this.raio, K.FOGE)) return 'fuga';
-    if (c.chuvaEm(this.xBoca) === CHUVA.TEMPORAL) return 'boca';
     const m = c.molhado();
     if (m < K.ESTIVA) return 'estiva';
+    // C1 (B2b): adubo, fogo ou ácido na boca: não sobe. Vibração: sobe para perto da boca.
+    if (this.evita(w)) return 'baixo';
+    if (this.vibraAte > w.tick) return 'boca';
+    if (c.chuvaEm(this.xBoca) === CHUVA.TEMPORAL) return 'boca';
     return c.sol(w) === 0 && m >= K.ANEC_UMIDO ? 'puxar' : 'baixo';
+  }
+  // Grânulo de adubo, calor ou água ácida a até EVITA_R da boca (refeito a cada CAMPO_T tiques).
+  evita(w) {
+    if (this.evitaT !== undefined && w.tick - this.evitaT < K.CAMPO_T) return this.evitou;
+    this.evitaT = w.tick; this.evitou = false;
+    const R = K.EVITA_R, x0 = this.xBoca, y0 = this.topo, W = w.width;
+    for (let y = y0 - R; y <= y0 + R && !this.evitou; y += 2) for (let x = x0 - R; x <= x0 + R; x += 2) {
+      if (x < 1 || x > W - 2 || y < 1 || y > w.height - 2) continue;
+      const i = y * W + x, m = w.mat[i];
+      if (m === M.SUPERFOSFATO || m === M.CALCARIO || w.fire?.heat[i] || ACIDA(w, i)) { this.evitou = true; break; }
+    }
+    return this.evitou;
   }
   alvo(quer) { return quer === 'puxar' ? this.sTopo : quer === 'boca' ? this.sBoca : quer === 'estiva' || quer === 'fuga' ? this.sFundo : this.sRepouso; }
   passo(w, S) {
     this.moveu = false;
+    // C1 (B2b): contraída (ferida), fica parada; ferida, anda mais devagar.
+    const ritmo = this.ritmo(w);
+    if (this.contraiAte > w.tick) return;
     const quer = this.vontade(w), semClima = !w.clima;
     if (this.estado === PUXA) {
       this.timer -= K.PERIODO;
@@ -827,11 +1049,11 @@ class Anecica extends Minhoca {
         return;
       }
       this.timer = 0;
-      this.tau += K.PERIODO; this.mover(w, S);
+      this.tau += K.PERIODO * ritmo; this.mover(w, S);
       if (this.sHead >= alvo - 1 && alvo === this.sTopo) { this.estado = PUXA; this.timer = K.PUXA; this.pedaco = null; this.tentou.clear(); }
     } else if (this.sHead > alvo + 1) {
       if (this.estado !== DESCE) { this.estado = DESCE; this.sDesce = this.sHead; }
-      this.tau -= K.PERIODO; this.mover(w, S);
+      this.tau -= K.PERIODO * ritmo; this.mover(w, S);
       if (this.carga && this.sDesce - this.sHead >= K.PALHA_SOLTA) this.largar(w, S);
     } else {
       // Chegou: fica (no fundo, enrolada na seca; perto da boca no temporal).
@@ -1020,6 +1242,9 @@ export class Minhocas {
     this.vivos = 0; this.recife = null;
     // J2: explosões do tique (particles.aoExplodir), reflexos, mortes e células de muco.
     this.explosoes = []; this.reflexos = 0; this.mortas = 0; this.muco = 0;
+    // C1 (B2b): feridas, pontas de cauda perdidas, vibrações sentidas, a última causa; o bolsão sem
+    // ar (anoxia.js, do Simulation).
+    this.feridas = 0; this.pontas = 0; this.vibracoes = 0; this.causa = ''; this.anoxia = null;
     // Galerias anécicas (as janelas de luz): x do centro e raio, por linha.
     this.luzes = (dados.galerias ?? []).filter(g => g.tipo === 2).map(g => g.pontos);
     this.lista = [];
@@ -1043,19 +1268,125 @@ export class Minhocas {
   }
   explosao(x, y, e, r) { this.explosoes.push(x, y, e, r); }
   // Depuração (ação ENDOGICA): a endógica vem agora, como evento, se está fora.
-  chamar(w) {
+  // dir (bancada): 1 entra pela esquerda, -1 pela direita; y: a altura da entrada; avanco: já entra
+  // avanco células adiante (na bancada, para a cauda caber na cena); com avanco, a que está passando
+  // some antes.
+  chamar(w, dir = 0, y = -1, avanco = 0) {
     const e = this.endogica;
-    if (!e || e.estado !== 0) return;
+    if (!e) return;
+    if (e.estado !== 0) { if (!avanco) return; e.sumir(w, this); }
     e.chuvaVista = w.clima?.chuvasN ?? 0;
-    e.entrar(w, this, hash(w.seed, w.tick, 8, 237) & 1 ? 1 : -1, true);
+    e.entrar(w, this, dir || (hash(w.seed, w.tick, 8, 237) & 1 ? 1 : -1), true, y);
+    if (avanco > 0) {
+      // O trecho adiantado vem reto (na bancada, o estímulo fica à frente na mesma altura).
+      e.sBase += avanco; e.sHead += avanco; e.reto = true;
+      e.gerar(w, this, e.sHead + 2); e.reto = false; e.fecha(); e.desenhar(w, this); e.aterrar(w, this);
+    }
   }
   run(w) {
     if (w.tick % K.PERIODO) return;
     for (const m of this.lista) {
       if (m.estado === MORTA) continue;
+      m.sentir(w, this);
       if (!m.estimulo(w, this)) m.passo(w, this);
     }
+    this.acompanhar(w);
     this.explosoes.length = 0;
+  }
+  // C1 (B2b), depuração e bancada (ação MINHOCA_TESTE): o estímulo perto da endógica (ou da anécica, se a
+  // endógica está fora). ACIDO_CABECA e ACIDO_CAUDA: água ácida encostada; EXPLOSAO: no meio do
+  // corpo; FERIR_FOGO: chama encostada no meio do corpo; VIBRA: explosão a VIBRA_LONGE da cabeça,
+  // acima; os de ATRAI e EVITA (e NADA, o controle): à frente da cabeça (estimulo).
+  teste(w, tipo) {
+    const e = this.endogica?.estado === CAVA ? this.endogica : this.anecica, mh = e;
+    if (!mh || !mh.n) return;
+    const r = mh.raioCorpo(), W = w.width;
+    const ponto = (s, lado, d) => {
+      mh.pos(s); mh.tangente(Math.floor(s));
+      return [Math.floor(mh.qx - mh.ty * lado * (r + d)), Math.floor(mh.qy + mh.tx * lado * (r + d))];
+    };
+    const ar = (x, y) => w.inside(x, y) && w.mat[w.index(x, y)] === M.AR;
+    const pingar = (cx, cy) => {
+      for (let dy = -K.TESTE_R; dy <= K.TESTE_R; dy++) for (let dx = -K.TESTE_R; dx <= K.TESTE_R; dx++)
+        if (dx * dx + dy * dy <= K.TESTE_R * K.TESTE_R && ar(cx + dx, cy + dy)) paint(w, 'ACIDO', cx + dx, cy + dy);
+    };
+    // O meio do trecho do corpo que está na região (na bancada, a minhoca é maior que a cena).
+    const dentro = s => { mh.pos(s); return mh.qx >= w.ax && mh.qx < w.ax + w.aw && mh.qy >= w.ay && mh.qy < w.ay + w.ah; };
+    let s0 = mh.sHead;
+    for (let s = mh.sHead, fimS = Math.max(mh.ini, mh.cauda()); s >= fimS; s -= K.SENTE) { if (dentro(s)) s0 = s; else if (s0 < mh.sHead) break; }
+    const meio = (mh.sHead + s0) / 2;
+    if (tipo === 'ACIDO_CABECA') { const [x, y] = ponto(mh.sHead - r, 1, 3); pingar(x, y); }
+    else if (tipo === 'ACIDO_CAUDA') { const [x, y] = ponto(Math.max(mh.ini, mh.cauda()) + K.TESTE_CAUDA, 1, 3); pingar(x, y); }
+    else if (tipo === 'EXPLOSAO') { const [x, y] = ponto(meio, -1, 6); w.parts?.explode(w, x, y); }
+    else if (tipo === 'FERIR_FOGO') {
+      const [x, y] = ponto(meio, 1, 2);
+      for (let dy = -K.TESTE_R; dy <= K.TESTE_R; dy++) for (let dx = -K.TESTE_R; dx <= K.TESTE_R; dx++)
+        if (ar(x + dx, y + dy)) w.fire?.put(w, w.index(x + dx, y + dy), 255, 0);
+    } else if (tipo === 'VIBRA') {
+      mh.cabeca();
+      const x = Math.floor(mh.qx), y = Math.max(1, Math.floor(mh.qy - K.VIBRA_LONGE));
+      w.parts?.explode(w, x, y);
+    } else if (ATRAI.includes(tipo) || EVITA.includes(tipo) || tipo === 'NADA') this.estimulo(w, mh, tipo);
+  }
+  // Um estímulo à frente da cabeça (TESTE_FRENTE adiante, na direção em que ela vai): o que atrai numa
+  // mancha de TESTE_MANCHA de lado, TESTE_LADO abaixo do caminho; o que ela evita num disco de raio
+  // TESTE_EVITA em cima do caminho (NADA: só a marca, o controle). this.ensaio guarda o caminho reto e
+  // a mancha; run() acompanha a cabeça: o desvio quando passa pela mancha e se entrou nela.
+  estimulo(w, mh, tipo) {
+    const W = w.width, H = w.height;
+    mh.pos(mh.sHead); mh.tangente(Math.floor(mh.sHead));
+    const x0 = mh.qx, y0 = mh.qy, tx = mh.tx, ty = mh.ty, fx = x0 + tx * K.TESTE_FRENTE, fy = y0 + ty * K.TESTE_FRENTE;
+    const atrai = ATRAI.includes(tipo), cx = Math.floor(fx), cy = Math.floor(fy + (atrai ? K.TESTE_LADO : 0));
+    const r = atrai ? K.TESTE_MANCHA : K.TESTE_EVITA;
+    const livre = (x, y) => x > 0 && x < W - 1 && y > 0 && y < H - 1 && w.inside(x, y) && w.mat[w.index(x, y)] !== M.CORPO && w.mat[w.index(x, y)] !== M.PEDRA;
+    const disco = (rr, f, quadrado = false) => {
+      for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++)
+        if ((quadrado || dx * dx + dy * dy <= rr * rr) && livre(cx + dx, cy + dy)) f(cx + dx, cy + dy, w.index(cx + dx, cy + dy), dx, dy);
+    };
+    const colonia = (x, y, i, especie) => {
+      w.ledger.removida += w.wat[i]; w.wat[i] = 0;
+      transform(w, x, y, M.VIDA); w.solk[i] = especie; w.sol[i] = 255; w.anchor[i] = 1; w.flags[i] = 0;
+      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, H, i);
+    };
+    if (tipo === 'PALHA' || tipo === 'COPROLITO') disco(r, (x, y) => paint(w, tipo, x, y), true);
+    else if (tipo === 'MICELIO') {
+      disco(r, (x, y) => paint(w, 'PALHA', x, y), true);
+      disco(r >> 1, (x, y, i, dx, dy) => { if (hash(w.seed, x, y, 241) % 3) colonia(x, y, i, E.MICELIO); });
+    } else if (tipo === 'UMIDO') disco(r, (x, y, i) => { const c = CAP[w.mat[i]]; if (c && w.wat[i] < c) { w.ledger.adicionada += c - w.wat[i]; w.wat[i] = c; } }, true);
+    else if (tipo === 'SECO') disco(r, (x, y, i) => { if (CAP[w.mat[i]]) { w.ledger.removida += w.wat[i]; w.wat[i] = 0; } });
+    else if (tipo === 'COMPACTADO') disco(r, (x, y) => paint(w, 'COMPACTADO', x, y));
+    else if (tipo === 'ADUBO') {
+      const d = r >> 1;
+      for (const [gx, gy] of [[-d, -d], [d, -d], [-d, d], [d, d], [0, 0]])
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (livre(cx + gx + dx, cy + gy + dy)) paint(w, 'SUPERFOSFATO', cx + gx + dx, cy + gy + dy);
+    } else if (tipo === 'ACIDO') disco(K.TESTE_POCO, (x, y) => paint(w, 'ACIDO', x, y));
+    else if (tipo === 'ANOXICO') disco(r, (x, y, i) => { paint(w, 'ANOXICO', x, y); if (this.anoxia) this.anoxia.visitas[i] = P.ANOX_VISITAS; });
+    else if (tipo === 'FOGO') {
+      // Um ninho de palha seca em brasa: a cova de ar no meio com a chama, a palha em volta.
+      disco(r, (x, y, i, dx, dy) => paint(w, dx * dx + dy * dy > K.TESTE_POCO * K.TESTE_POCO ? 'PALHA' : 'AR', x, y));
+      disco(K.TESTE_POCO, (x, y, i) => w.fire?.put(w, i, 255, 1));
+    } else if (tipo === 'LUZ') {
+      // Uma janela de luz: um canal aberto da superfície até TESTE_EVITA acima do caminho (como a boca
+      // de uma galeria anécica: a luz entra por ele).
+      const p = [];
+      for (let y = Math.max(1, this.sup[cx] ?? 1); y <= cy - r; y++) {
+        for (let dx = -K.TESTE_LUZ; dx <= K.TESTE_LUZ; dx++) if (livre(cx + dx, y)) paint(w, 'AR', cx + dx, y);
+        if (y % 10 === 0) p.push(cx, y, K.TESTE_LUZ);
+      }
+      if (p.length) this.luzes.push(p);
+    }
+    mh.campoT = undefined;
+    this.ensaio = { tipo, m: mh, x0, y0, tx, ty, cx, cy, r, linha: Math.round(fy), desvio: null, perto: Infinity, t: w.tick };
+  }
+  // O ensaio (run): a cabeça em relação ao caminho reto e à mancha.
+  acompanhar(w) {
+    const e = this.ensaio;
+    if (!e || e.m.estado === MORTA || !e.m.n) return;
+    e.m.cabeca();
+    const qx = e.m.qx, qy = e.m.qy, ao = (qx - e.x0) * e.tx + (qy - e.y0) * e.ty;
+    if (e.desvio === null && ao >= K.TESTE_FRENTE) e.desvio = Math.round(qy - e.linha);
+    const d = Math.hypot(qx - e.cx, qy - e.cy);
+    if (d < e.perto) e.perto = Math.round(d);
   }
   // Para o painel: a minhoca está morta?
   morta(m) { return m?.estado === MORTA; }

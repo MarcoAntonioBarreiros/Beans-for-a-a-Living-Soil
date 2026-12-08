@@ -88,20 +88,100 @@ A minhoca tem ~2300 células: para o colêmbolo, é um fenômeno geológico.
   verdade).
 - Ela só pesa no processamento enquanto passa.
 
-### B3. O recife responde à água
-- **Chuva:** as colônias crescem e incham; o **mixomiceto rasteja** mais; o **Pilobolus dispara os
-  esporângios em direção à luz** (real).
-- **Seca:** as colônias encolhem, perdem a cor e viram pó (esporos e detrito); o **líquen** e o
-  **musgo** param e escurecem, e voltam com a água.
-- Os pastadores e nematoides já respondem (encistam e enrolam no seco).
+### B2b. A minhoca reage (pedido do Marco, 07/12: "mais que comendo, quero ela reagindo")
+Vale para a endógica no evento e para a anécica. A agenda dela pesa estes estímulos pelo campo em
+volta da cabeça:
+- **Atraída por:** matéria orgânica, palha e coprólitos frescos; umidade; os fungos que ela come
+  (micélio, leveduras do recife).
+- **Evita:**
+  - **ácido** (já existe: muco e recuo);
+  - **seco** e **luz** (a pele sente a luz);
+  - **solo compactado**;
+  - **grânulos de adubo** (superfosfato, calcário: o sal concentrado em volta do grânulo afasta);
+  - **encharcado sem ar** (bolsões anóxicos);
+  - **fogo e calor**.
+- **Sente lesão:** ferida por ácido, explosão ou fogo:
+  - contrai e solta **fluido celomático** pelos poros dorsais (gotinhas amareladas; defesa real);
+  - os **segmentos feridos ficam marcados** no corpo, e ela anda mais devagar até sarar;
+  - lesão na cauda: perde a ponta e **regenera** devagar (real).
+- **Sente vibração:** explosões e disparos perto fazem a minhoca **subir** (é o que ela faz quando
+  uma toupeira cava perto). O colêmbolo pode atraí-la ou espantá-la com o ar comprimido.
+
+Bancada: uma cena com a minhoca entre estímulos (matéria orgânica de um lado, grânulo de adubo e
+luz do outro), outra com lesão (ácido e explosão) e outra com vibração.
+
+### B3. O recife responde à água e à seca (pedido do Marco, 07/12)
+Cada família reage do seu jeito, e tudo é verdadeiro na direção:
+- **Micélio:** cresce com umidade; no seco, para e as pontas murcham.
+- **Mixomiceto:** na água, o plasmódio rasteja e se espalha; na seca, **vira esclerócio** (uma crosta
+  dura, encolhida) e volta a rastejar com a chuva; seco e com luz, **frutifica** (os esporângios
+  aparecem).
+- **Esporângios** (Stemonitis e parentes): **soltam os esporos quando secam** (nuvem de pó escuro).
+- **Pilobolus:** depois da chuva, de manhã, **dispara os esporângios em direção à luz**.
+- **Leveduras e Serratia** (colônias úmidas): incham e brilham com a água; no seco, perdem o
+  brilho, encolhem e racham.
+- **Actinomiceto:** na **primeira chuva depois da seca**, solta uma lufada de esporos: é o cheiro de
+  terra molhada (geosmina), mostrado como pó claro subindo.
+- **Aspergillus:** no seco, as cabeças soltam conídios em pó.
+- **Líquen:** seco, fica cinza e quebradiço; molhado, **fica verde e vivo em segundos** (a alga
+  aparece através do fungo).
+- **Musgo:** seco, as folhinhas **se enrolam**; molhado, **se abrem**.
+- **Fusarium:** cresce com umidade e se espalha pelo respingo da chuva (já existe).
+- **Colônias do arsenal:** molhadas, brilhantes; secas, foscas (prepara a aparência úmida anotada no
+  `ecossistema.md`, seção 6).
+- Tudo que encolhe ou vira pó **conserva a matéria** (esporos e detrito saem como partículas).
 
 ### Bancada da Parte B
 1. **Roteiro curto:** alguns dias com chuva e veranico, com a previsão na tela.
 2. **Minhoca evento:** o aviso, a passagem e o túnel novo com coprólitos que voltam a crescer.
 3. **Anécica:** noite depois da chuva puxando palha; seca, enrolada no fundo.
-4. **Recife:** a mesma parede na chuva e no veranico (Pilobolus disparando, colônias encolhendo).
+4. **Recife:** a mesma parede na chuva e no veranico, com uma faixa de cada família (líquen ficando verde, musgo abrindo, mixomiceto virando esclerócio, Pilobolus disparando, actinomiceto soltando a lufada na primeira chuva).
+5. **Minhoca reagindo:** estímulos, lesão e vibração (B2b).
 
 ---
+
+## Parte C: a água que já está no solo (pedido do Marco, 07/12, depois da Parte A)
+
+Achado do Code na Parte A: na bancada `longa` a água total para de crescer, mas na fase inteira, sob
+temporal sem fim, ainda sobe devagar. O Marco quer também **encharcamento** e **água sempre presente**.
+Ciência: num Latossolo profundo e bem drenado, o lençol freático fica a metros; não aparece nos 4 cm
+da fase. O que aparece de verdade é o seguinte:
+
+### C1. Água retida na matriz
+- A matriz nunca começa seca: os microporos guardam água (capacidade de campo). A fase começa com a
+  matriz úmida conforme o ponto da safra e a chuva dos dias anteriores do roteiro.
+- O veranico seca aos poucos, de cima para baixo e a partir da raiz.
+
+### C2. Subsolo virtual e lençol suspenso temporário
+- O fundo da fase não é o fim do solo. Abaixo dela há um **subsolo virtual** com um **nível de
+  saturação** (estado do roteiro, em células abaixo do fundo).
+- A água que sai pelo fundo entra nesse subsolo; ele drena para o fundo do perfil **devagar**
+  (parâmetro).
+- Numa chuva longa, a água chega mais rápido do que ele drena: o nível sobe e, quando passa do fundo
+  da fase, **a fase encharca de baixo para cima** (as células do fundo ficam saturadas e a frente
+  sobe).
+- No veranico o nível baixa devagar e a fase volta a drenar.
+- Os bolsões anóxicos, a desnitrificante e a gleização (E3) passam a ter onde acontecer
+  naturalmente.
+
+### C3. Enxurrada pelas laterais
+- Com o solo saturado, a água que sobra **empoça** na superfície e **escorre para fora pelas
+  laterais** da fase (a lavoura continua dos dois lados), levando o que está dissolvido e partículas
+  finas (erosão). É por isso que, sob temporal sem fim, a água total para de crescer.
+
+### C4. Camada compactada no convencional
+- No manejo convencional, o gerador põe uma **camada compactada** (pé-de-grade) logo abaixo da camada
+  revolvida. Ela segura a água em cima: a fase encharca mais rápido e fica encharcada por mais tempo
+  que no plantio direto.
+
+### Bancada da Parte C
+1. Temporal sem fim na fase inteira: o nível sobe, a fase encharca de baixo para cima, a enxurrada
+   sai pelos lados, e a água total e o custo param de crescer.
+2. Veranico depois do temporal: o nível baixa, a matriz seca de cima e a partir da raiz.
+3. Direto × convencional sob a mesma chuva: o pé-de-grade segura a água.
+
+Teste: a água fecha (entrada = acumulada + subsolo + drenada para o fundo do perfil + enxurrada +
+evaporada + absorvida + o resto do livro-caixa).
 
 ## Fora do C1
 - **Queimada** (evento do agricultor antes do plantio): fica para depois.

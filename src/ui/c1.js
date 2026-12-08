@@ -2,7 +2,8 @@ import { M, P, CLIMA, MINHOCA as MH, RECIFE_AGUA as RA } from '../sim/params.js'
 import { NOME_CHUVA, solDaHora } from '../sim/clima.js';
 import { balance } from '../sim/water.js';
 import { tomDaAgua } from '../sim/recife.js';
-import { NOME_TOM } from '../sim/bancada-c1.js';
+import { NOME_TOM, NOME_ESTIMULO, ensaio } from '../sim/bancada-c1.js';
+import { ATRAI, EVITA } from '../sim/minhoca.js';
 
 // Depuração do C1 (clima, Parte A) no painel da fase: os botões da chuva (garoa, moderada, forte,
 // temporal; com a duração do tipo ou sem fim) e da hora do dia, que entram na simulação como ações
@@ -60,6 +61,16 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     pMem.append(b);
   }
   { const p = linhaBotoes('Endógica:'), b = document.createElement('button'); b.type = 'button'; b.textContent = 'chamar agora'; b.title = 'depuração: ela vem como evento, sem esperar a chuva'; b.onclick = () => acao({ ferramenta: 'ENDOGICA' }); p.append(b); }
+  // B2b: estímulos à frente da cabeça (o que atrai embaixo do caminho, o que ela evita no caminho), as
+  // lesões e o tiro de ar acima dela (ação MINHOCA_TESTE; na endógica se está cavando, senão na anécica).
+  const escolha = (rotulo, opcoes, botao) => {
+    const p = linhaBotoes(rotulo), sel = document.createElement('select'), b = document.createElement('button');
+    for (const [v, t] of opcoes) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); }
+    b.type = 'button'; b.textContent = botao; b.onclick = () => acao({ ferramenta: 'MINHOCA_TESTE', tipo: sel.value });
+    p.append(sel, ' ', b);
+  };
+  escolha('Estímulo à frente dela:', [...ATRAI.map(t => [t, `${NOME_ESTIMULO[t]} (embaixo)`]), ...EVITA.map(t => [t, `${NOME_ESTIMULO[t]} (no caminho)`]), ['NADA', NOME_ESTIMULO.NADA]], 'pôr');
+  escolha('Ferir:', [['ACIDO_CABECA', 'ácido na cabeça'], ['ACIDO_CAUDA', 'ácido na cauda'], ['EXPLOSAO', 'explosão no meio'], ['FERIR_FOGO', 'fogo encostado'], ['VIBRA', 'tiro de ar acima (vibração)']], 'aplicar');
   const pHora = linhaBotoes('Hora:');
   for (const [nome, h] of HORAS) {
     const b = document.createElement('button');
@@ -155,7 +166,9 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     por('memoria', `${pc(m)} (a endógica vem depois de uma chuva acima de ${pc(MH.EVENTO_UMIDO)}; a anécica puxa palha à noite acima de ${pc(MH.ANEC_UMIDO)}; abaixo de ${pc(MH.ESTIVA)} ela enrola no fundo)`);
     const e = sim.minhocas?.endogica, mh = sim.minhocas;
     por('endo', !e ? 'não há' : (e.estado === 0 ? (clima.chuvasN > e.chuvaVista ? 'fora; pode vir (houve chuva nova)' : 'fora; espera a próxima chuva') : e.evento ? 'atravessando (veio com a chuva)' : 'atravessando')
-      + `; ${mh.vivos} micróbios saíram vivos no coprólito (${e?.mic.length ?? 0} ainda no intestino)`);
+      + `; ${mh.vivos} micróbios saíram vivos no coprólito (${e?.mic.length ?? 0} ainda no intestino)`
+      + (e?.estado === 1 ? `; ${e.contraiAte > w.tick ? 'contraída, ' : ''}${e.feridas.length ? `${e.feridas.length} trecho(s) ferido(s), mais lenta` : 'sem ferida'}${e.corte > 0 ? ', a ponta da cauda crescendo' : ''}${e.vibraAte > w.tick ? ', subindo pela vibração' : ''}` : '')
+      + `; feridas ${mh.feridas}${mh.causa ? ` (a última: ${mh.causa})` : ''}, pontas de cauda perdidas ${mh.pontas}, vibrações ${mh.vibracoes}; ${ensaio(sim)}`);
     const a = mh?.anecica, NOME_A = ['subindo', 'puxando palha', 'descendo', 'parada na galeria', 'perto da boca (temporal)', 'enrolada no fundo (seca)'];
     por('anec', a ? `${NOME_A[a.estado] ?? '—'}; ${a.vontade(w) === 'fuga' ? 'desceu para a endógica passar' : `quer ${({ puxar: 'puxar palha (noite molhada)', boca: 'ficar na boca (temporal)', estiva: 'enrolar no fundo (seca)', baixo: 'ficar parada no repouso' })[a.vontade(w)]}`}` : 'não há');
     const ra = sim.recifeAgua, k = ra?.contas;

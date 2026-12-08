@@ -703,12 +703,35 @@ export const RECIFE = Object.freeze({
 // carga que ainda agia sai como colônia nova dela e age de novo; o micélio sai com SEMEIA células
 // para crescer e o Fusarium volta a crescer; o resto fica como no recife. A biomassa do solo engolida
 // sai repartida nas bolotas. Os da mesma colônia saem juntos, num torrão (até TORRAO células).
+// C1, Parte B (B2b) — a minhoca reage. A endógica pesa no caminho, além do que já pesava, o coprólito
+// (PESOS.COPROLITO) e os fungos que come (micélio e leveduras, PESOS.FUNGO). E tem faro (FARO): o campo
+// em volta da cabeça, em blocos de CAMPO células até CAMPO_R dela, refeito a cada CAMPO_T tiques
+// (amostra a cada CAMPO_PASSO). Cada tipo de fonte pesa a fonte mais perto, caindo até zero no raio:
+// repele até FARO_R (QUIMICO: adubo, calcário, ácido; ANOXICO; SECO: abaixo de SECO% da capacidade;
+// DURO: metade do bloco compactado) e CALOR até CALOR_R (chama ou brasa); atrai até CHEIRO_R, só dentro
+// da faixa (COMIDA: COMIDA_MIN% do bloco orgânica, palha ou coprólito; FUNGO; ENCHARCADO: UMIDO_MIN% da
+// capacidade). O faro olha num leque de LEQUE graus por passo do rumo; a curva é a de sempre. A anécica
+// não sobe com adubo, calor ou ácido a até EVITA_R da boca. Explosão a até VIBRA_R da cabeça (sem
+// encostar) é vibração: por VIBRA_T tiques a endógica sobe até VIBRA_FAIXA da superfície (SOBE; a luz
+// pesa VIBRA_LUZ%) e a anécica vai para perto da boca. Lesão: o corpo é amostrado a cada SENTE células
+// do caminho, a r + SENTE_D da linha do meio; ácido, calor ≥ CALOR_FERE ou explosão a até
+// CARGAS.EXPLO_R ferem (a explosão, o trecho inteiro que alcança, numa ferida só). A ferida contrai a
+// minhoca (CONTRAI tiques parada), solta FLUIDO gotinhas de FLUIDO_COR (poeira, a FLUIDO_V para baixo)
+// e marca o corpo a até FERIDA_U (em u da tira; FERIDA_MIX/256 de FERIDA_COR), que some em SARA tiques;
+// ferida anda LENTO/256; a mesma ferida só conta de novo depois de REFERE tiques. Ferida nos últimos
+// CAUDA% do corpo: a ponta solta e volta REGENERA de u por passo (~2 dias de jogo para a ponta
+// inteira). TESTE_*: os estímulos da depuração e da bancada (ação
+// MINHOCA_TESTE): gota ácida de raio TESTE_R, TESTE_CAUDA de u da ponta; os estímulos a TESTE_FRENTE à
+// frente da cabeça: o que atrai numa mancha de TESTE_MANCHA de lado, TESTE_LADO abaixo do caminho; o que
+// ela evita num disco de raio TESTE_EVITA no caminho (a poça ácida e a cova do fogo, raio TESTE_POCO; a
+// janela de luz, um canal de meia largura TESTE_LUZ da superfície até o disco).
 export const MINHOCA = Object.freeze({
   ANEIS: 1.6, ESPESSURA: 0.75, VERTICE: 16, PERIODO: 2, CONTRACAO: 0.12, ONDA: 240, RITMO: 0.6, ENGROSSA: 0.7,
   MEIA: 44, CUNHA: 16, REDESENHO: 64, CHEIO: 8,
   TUNEL: 36, ALARGA: 10, EMPURRA: 8, GRUDA: 70,
   ENTRADA: -40, FAIXA: [150, 520], INICIO: 700, RUMO: 24, OLHA: [70, 120, 170], DESVIO: 50, CURVA: 30,
-  PESOS: Object.freeze({ ORGANICA: 3, UMIDO: 2, SECO: 2, ABERTO: 1, DURO: 1, MINERAL: 4, RAIZ: 6, BLOQUEIO: 20, FAIXA: 8, LUZ: 12, RETO: 1, ACASO: 2 }),
+  PESOS: Object.freeze({ ORGANICA: 3, UMIDO: 2, SECO: 2, ABERTO: 1, DURO: 1, MINERAL: 4, RAIZ: 6, BLOQUEIO: 20, FAIXA: 8, LUZ: 12, RETO: 1, ACASO: 2,
+    COPROLITO: 3, FUNGO: 5, SOBE: 14 }),
   SECO: 30, LUZ_DIST: 120, LUZ_FUNDO: 300, PAUSA: 600,
   ABERTO: 90, BOLOTA: 7, SOLTA: 26, SOLTA_R: 3, POEIRA: 4, TREMOR: 22, TREMOR_TIQUES: 45,
   INICIO_ANEC: 300, FORA: 40, PUXA: 150, PALHA_N: 300, PALHA_R: 110, TUFO_R: 16, FUNDO: 1000, PALHA_SOLTA: 260, ESPERA: 450,
@@ -716,6 +739,14 @@ export const MINHOCA = Object.freeze({
   EVENTO_CHECA: 90, EVENTO_UMIDO: 96, EVENTO_CHANCE: 96, AVISO: 280, AVISO_TIQUES: 24, AVISO_GRAOS: 200, SAI: 160,
   ANEC_UMIDO: 180, ESTIVA: 110, BOCA_FICA: 24, REPOUSO: 280, FOGE: 280, TRAVA: 900,
   MICROBIOS: 4096, TRANSITO: 400, SEMEIA: 60, TORRAO: 400, PULO: [600, 400],
+  CAMPO: 16, CAMPO_R: 240, CAMPO_T: 60, CAMPO_PASSO: 4, EVITA_R: 60,
+  FARO: Object.freeze({ QUIMICO: 24, CALOR: 30, ANOXICO: 24, SECO: 16, DURO: 16, FARO_R: 72, CALOR_R: 120,
+    COMIDA: 32, FUNGO: 32, ENCHARCADO: 24, CHEIRO_R: 160, COMIDA_MIN: 50, UMIDO_MIN: 92, LEQUE: 15 }),
+  VIBRA_R: 520, VIBRA_T: 1500, VIBRA_FAIXA: 50, VIBRA_LUZ: 25, VIBRA_LONGE: 260,
+  SENTE: 20, SENTE_D: [-4, -2, 0, 2, 4, 6], CALOR_FERE: 60,
+  FERIDA_U: 16, FERIDA_COR: [150, 54, 58], FERIDA_MIX: 170, SARA: 3600, REFERE: 120, LENTO: 110, CONTRAI: 90,
+  FLUIDO: 18, FLUIDO_COR: [222, 196, 92], FLUIDO_V: 60, CAUDA: 15, REGENERA: 0.12,
+  TESTE_R: 5, TESTE_CAUDA: 30, TESTE_FRENTE: 220, TESTE_MANCHA: 40, TESTE_LADO: 90, TESTE_EVITA: 40, TESTE_POCO: 12, TESTE_LUZ: 5,
 });
 
 // C1, Parte B (B3) — o recife responde à água (recife-agua.js). Tom da água (recife.js, tomDaAgua): 0

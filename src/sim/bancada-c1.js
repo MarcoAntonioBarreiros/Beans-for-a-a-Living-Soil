@@ -1,10 +1,11 @@
-import { M, P, CAP, CLIMA, RECIFE_AGUA as RA } from './params.js';
+import { M, P, CAP, CLIMA, RECIFE_AGUA as RA, MINHOCA } from './params.js';
 import { hash } from './rng.js';
 import { gerarFase, epsDaFase } from './fase.js';
 import { cena, pinta, caixa, moldura, copo, fechar, raiz, conta, colar, separar, deFase, PISO } from './bancada-j2.js';
 import { NOME_CHUVA } from './clima.js';
 import { TERRA } from './bancada-e1.js';
 import { ESPECIE as E, tomDaAgua } from './recife.js';
+import { ATRAI, EVITA } from './minhoca.js';
 
 // Bancada do C1 (?cena=c1&exp=<id>): o clima, Partes A e B (docs/clima-c1.md). Um experimento por tela, no
 // formato das bancadas do J2 e do E1: a cena pintada (ou recortada da fase), os botões que enfileiram
@@ -19,6 +20,7 @@ import { ESPECIE as E, tomDaAgua } from './recife.js';
 const W = 160, H = 96;
 const gotas = v => Math.round(v / P.W_AGUA);
 const s = t => Math.round(t / P.TICK_HZ);
+const K_LENTO = MINHOCA.LENTO;
 // Ações dos botões (t = primeiro tique livre).
 const chover = (t, tipo, x0, x1, duracao) => ({ tique: t, ferramenta: 'CLIMA', x: 0, y: 0, raio: 0, tipo, x0, x1, duracao });
 const hora = (t, h) => ({ tique: t, ferramenta: 'HORA', x: Math.round(h * CLIMA.DIA / 24), y: 0, raio: 0 });
@@ -38,9 +40,9 @@ function trecho(f, jw, acima) {
 
 // Perfil de solo pintado: 2 linhas de matéria orgânica por cima e agregado (nas cores de terra da fase,
 // como na bancada do E1) com manchas de orgânica, com `umido`/256 da capacidade de água.
-function perfil(c, x0, x1, y0, y1, umido) {
+function perfil(c, x0, x1, y0, y1, umido, pontos = true) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const m = y < y0 + 2 || hash(5, x, y, 31) % 9 === 0 ? M.ORGANICA : M.AGREGADO;
+    const m = y < y0 + 2 || (pontos && hash(5, x, y, 31) % 9 === 0) ? M.ORGANICA : M.AGREGADO;
     pinta(c, x, y, m, m === M.AGREGADO ? { agua: (CAP[m] * umido) >> 8, eps: 200, cores: TERRA } : { agua: (CAP[m] * umido) >> 8 });
   }
 }
@@ -319,6 +321,99 @@ function recifeAgua() {
   };
 }
 
+// B2b. A minhoca reagindo: um perfil largo de solo úmido e uniforme (sem os pontos de matéria orgânica,
+// para o controle ir quase reto; a endógica tem ~2300 células e cava de 150 a
+// 520 abaixo da superfície), MINH.w × MINH.h, céu nas MINH.ceu linhas de cima. A endógica vem pela ação
+// ENDOGICA, pela esquerda, na altura `alt` (y da cena); avanco: já entra adiante (a cabeça à vista, ou
+// a cauda à vista com a cabeça fora, à direita). Os estímulos (ação MINHOCA_TESTE) vão à frente da
+// cabeça, onde ela estiver (minhoca.js, estimulo), e a simulação acompanha a resposta (ensaio).
+const MINH = { w: 1152, h: 640, ceu: 40, umido: 170, avanco: 300 };
+const chamar = (t, alt, avanco = 0) => ({ tique: t, ferramenta: 'ENDOGICA', x: 0, y: 0, raio: 0, dir: 1, alt, avanco });
+const testar = (t, tipo) => ({ tique: t, ferramenta: 'MINHOCA_TESTE', x: 0, y: 0, raio: 0, tipo });
+function perfilMinhoca() {
+  const F = MINH, c = cena(F.w, F.h);
+  caixa(c, 0, F.w - 1, 0, F.h - 1, M.AR);
+  caixa(c, 0, F.w - 1, F.h - 3, F.h - 1, M.PEDRA);
+  perfil(c, 1, F.w - 2, F.ceu, F.h - 4, F.umido, false);
+  const sup = new Int16Array(F.w).fill(F.ceu);
+  return { scene: fechar(c), clima: { sup, semRaiz: true }, minhocas: { faixas: { superficie: sup }, porEvento: true } };
+}
+// O estado da endógica para os textos: onde está a cabeça, feridas, cauda, vibração.
+function estadoMinhoca(sim, w) {
+  const e = sim.minhocas?.endogica;
+  if (e && sim.minhocas.morta(e)) return 'a endógica morreu (o corpo virou matéria orgânica)';
+  if (!e || e.estado !== 1) return 'endógica fora da cena';
+  e.cabeca();
+  const x = Math.round(e.qx), fundo = Math.round(e.qy) - MINH.ceu;
+  const onde = x >= MINH.w ? 'cabeça já saiu pela direita' : `cabeça em x ${x}, ${fundo} células abaixo da superfície`;
+  const ferida = e.feridas.length ? `${e.feridas.length} trecho(s) ferido(s), anda a ${Math.round(K_LENTO * 100 / 256)}%` : 'sem ferida';
+  return `${onde}; ${e.contraiAte > w.tick ? 'contraída; ' : ''}${ferida}`
+    + (e.corte > 0 ? `; a ponta da cauda está crescendo de novo (faltam ${Math.round(e.corte * MINHOCA.ANEIS)} células)` : '')
+    + (e.vibraAte > w.tick ? `; subindo pela vibração (mais ${s(e.vibraAte - w.tick)} s)` : '');
+}
+// O ensaio do último estímulo: o desvio da cabeça (+ abaixo, − acima do caminho reto) ao passar pela
+// mancha e a menor distância dela até o centro da mancha.
+export const NOME_ESTIMULO = {
+  NADA: 'nada (controle)', PALHA: 'palha', COPROLITO: 'coprólito fresco', MICELIO: 'micélio', UMIDO: 'solo encharcado',
+  ADUBO: 'grânulos de adubo', ACIDO: 'poça ácida', SECO: 'solo seco', COMPACTADO: 'solo compactado', ANOXICO: 'bolsão sem ar', FOGO: 'fogo', LUZ: 'janela de luz',
+};
+export function ensaio(sim) {
+  const e = sim.minhocas?.ensaio;
+  if (!e) return 'nenhum estímulo ainda';
+  const atrai = ATRAI.includes(e.tipo), lado = d => d === 0 ? 'no caminho reto' : `${Math.abs(d)} células ${d > 0 ? 'abaixo' : 'acima'} do caminho reto`;
+  const passou = e.desvio === null ? 'ainda não chegou à mancha' : `ao passar ${e.tipo === 'NADA' ? 'pelo ponto' : 'pela mancha'}, a cabeça estava ${lado(e.desvio)}`;
+  const alvo = e.tipo === 'NADA' ? '' : atrai ? ` (a mancha: ${MINHOCA.TESTE_LADO} abaixo, ${e.r} de lado)` : ` (o disco: no caminho, raio ${e.r})`;
+  const dentro = e.tipo === 'NADA' ? `; chegou a ${e.perto} células do ponto do caminho reto (o disco do que ela evita tem raio ${e.r}: ${e.perto <= e.r ? 'teria entrado' : 'não teria entrado'})`
+    : `; chegou a ${e.perto} células do centro${e.perto <= e.r ? ', entrou' : ', não entrou'}`;
+  return `${NOME_ESTIMULO[e.tipo]}: ${passou}${alvo}${dentro}`;
+}
+const estimulos = (tipos, rot) => tipos.map(t => ({ rotulo: rot(t), gerar: tt => [testar(tt, t)] }));
+function bancadaMinhoca(tipos, rot, alt) {
+  return { ...perfilMinhoca(),
+    acoes: [{ rotulo: 'Chamar a endógica', gerar: t => [chamar(t, MINH.ceu + alt, MINH.avanco)] }, ...estimulos(tipos, rot),
+      { rotulo: 'Nada (controle)', gerar: t => [testar(t, 'NADA')] }],
+    medir(sim, w) { return `${estadoMinhoca(sim, w)} — ${ensaio(sim)}`; },
+  };
+}
+// 6. O que atrai, numa mancha abaixo do caminho, à frente da cabeça. 7. O que ela evita, no caminho
+// (a janela de luz: um canal aberto da superfície até perto do caminho; por isso ela vem mais rasa).
+const minhocaAtrai = () => bancadaMinhoca(ATRAI, t => `${NOME_ESTIMULO[t][0].toUpperCase()}${NOME_ESTIMULO[t].slice(1)} embaixo`, 300);
+const minhocaEvita = () => bancadaMinhoca(EVITA, t => `${NOME_ESTIMULO[t][0].toUpperCase()}${NOME_ESTIMULO[t].slice(1)} à frente`, 200);
+// 8. Lesão: a endógica entra a LES.alt da superfície, com a cabeça à vista ou com a cauda à vista (a
+// cabeça já saiu pela direita). Ácido, explosão e fogo encostados nela.
+const LES = { alt: 290, cabeca: 700, cauda: 2950 };
+function minhocaLesao() {
+  return { ...perfilMinhoca(),
+    acoes: [
+      { rotulo: 'Chamar (cabeça à vista)', gerar: t => [chamar(t, MINH.ceu + LES.alt, LES.cabeca)] },
+      { rotulo: 'Chamar (cauda à vista)', gerar: t => [chamar(t, MINH.ceu + LES.alt, LES.cauda)] },
+      { rotulo: 'Ácido na cabeça', gerar: t => [testar(t, 'ACIDO_CABECA')] },
+      { rotulo: 'Ácido na cauda', gerar: t => [testar(t, 'ACIDO_CAUDA')] },
+      { rotulo: 'Explosão no meio', gerar: t => [testar(t, 'EXPLOSAO')] },
+      { rotulo: 'Fogo encostado', gerar: t => [testar(t, 'FERIR_FOGO')] },
+    ],
+    medir(sim, w) {
+      const S = sim.minhocas;
+      return `${estadoMinhoca(sim, w)} — ${S.feridas} ferida(s) (a última: ${S.causa || 'nenhuma'}), ${S.pontas} ponta(s) de cauda perdida(s), ${S.reflexos} reflexo(s), ${S.mortas ? 'morreu' : 'viva'}`;
+    },
+  };
+}
+// 9. Vibração: a endógica entra funda (VIB.alt da superfície); o tiro de ar estoura VIBRA_LONGE acima
+// da cabeça (perto, sem encostar). Ela sobe até VIBRA_FAIXA da superfície e depois volta à faixa.
+const VIB = { alt: 480 };
+function minhocaVibracao() {
+  return { ...perfilMinhoca(),
+    acoes: [
+      { rotulo: 'Chamar a endógica', gerar: t => [chamar(t, MINH.ceu + VIB.alt, MINH.avanco)] },
+      { rotulo: 'Tiro de ar acima dela', gerar: t => [testar(t, 'VIBRA')] },
+    ],
+    medir(sim, w) {
+      const S = sim.minhocas;
+      return `${estadoMinhoca(sim, w)} — ${S.vibracoes} vibração(ões) sentida(s), ${S.feridas} ferida(s)`;
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'chuvas', nome: 'Quatro chuvas, o mesmo solo', montar: chuvas,
     observar: 'Toque em "Chover nas quatro". Da esquerda: garoa (gotas finas e fracas, 60 s), moderada (45 s), forte (30 s) e temporal (40 s), no mesmo solo meio seco. O solo escurece onde molha: a garoa molha só a casca de cima; a moderada desce mais; na forte e no temporal a água chega ao ralo do fundo (veja "fundo") e, no temporal, a lâmina na superfície escorre (enxurrada). Os números são em gotas cheias.' },
@@ -332,6 +427,14 @@ export const EXPERIMENTOS = [
     observar: 'O roteiro de safra num dia de 20 s (a chuva e a memória da chuva na mesma medida por dia que na fase). No painel, a previsão: hoje e os próximos dias (sol, garoa, moderada, forte, temporal; fundo marrom = veranico) e, embaixo de hoje, o dia passando. Espere: chove no dia e na hora que a previsão mostra, e nos dias de veranico não chove. A memória da chuva sobe com a chuva e cai com o sol (uns 37% por dia de sol); o tom da água mostra o que a vida está sentindo. Os botões só mexem na memória, para ver o tom mudar sem esperar.' },
   { id: 'recife', nome: 'O recife e a água (B)', montar: recifeAgua,
     observar: 'Um pedaço do recife da fase com Pilobolus (o pé de vidro com o chapéu preto), de manhã. Toque em "Chuva forte": as colônias incham pela borda e a cor fica mais viva; de dia, com a memória da chuva acima de 78% (chovendo ou logo depois), os Pilobolus disparam os chapéus (voam para cima, na direção do pé, e grudam onde batem). Depois toque em "Veranico" (a memória cai para 23%, como depois de uns 4 dias de sol): as colônias desincham, perdem a cor e encolhem pela borda, virando pó; o musgo e o líquen escurecem. "Chuva forte" de novo: voltam. "Normal" põe a memória de volta em 66%. "Noite": os chapéus se refazem.' },
+  { id: 'minhoca-atrai', nome: 'O que atrai a minhoca (B2b)', montar: minhocaAtrai,
+    observar: 'O perfil de solo úmido e uniforme. Toque em "Chamar a endógica": ela entra pela esquerda já com a cabeça à vista, reta, 300 células abaixo da superfície. Logo depois toque num estímulo: a mancha aparece 220 células à frente da cabeça e 90 abaixo do caminho (palha, coprólito fresco, micélio branco sobre palha, ou solo encharcado, que só escurece). Ela sente de longe e vai descendo: em uns 10 s a cabeça entra na mancha (na medição: o desvio quando passa por ela, 70 a 100 abaixo do caminho reto, e "entrou"). Para comparar, toque em Recomeçar, chame de novo e toque em "Nada (controle)": sem a mancha ela passa só 27 abaixo do caminho reto, longe de onde a mancha estaria (de 50 a 130 abaixo).' },
+  { id: 'minhoca-evita', nome: 'O que a minhoca evita (B2b)', montar: minhocaEvita,
+    observar: 'O mesmo perfil, com a endógica 200 células abaixo da superfície. Toque em "Chamar a endógica" e logo num estímulo: um disco de raio 40 aparece no caminho, 220 à frente da cabeça: grânulos de adubo, poça ácida, solo seco, solo compactado, bolsão sem ar (matéria orgânica encharcada), fogo (um ninho de palha seca em brasa) ou janela de luz (um canal aberto até a superfície, por onde a luz entra). Ela sente de longe e contorna: na medição, passa a 70 a 95 células do centro e "não entrou"; no fogo, passa sem se queimar. Para comparar, Recomeçar e "Nada (controle)": sem nada ela passaria a 27 do ponto, dentro do disco.' },
+  { id: 'minhoca-lesao', nome: 'A minhoca ferida (B2b)', montar: minhocaLesao,
+    observar: 'Toque em "Chamar (cabeça à vista)" e depois em "Ácido na cabeça": ela recua (o reflexo do J2, com muco), contrai e fica parada uns 3 s, solta gotinhas amarelas de fluido celomático pelo dorso, o trecho ferido fica marcado em vermelho-escuro e ela passa a andar a 43% até sarar (2 minutos; a marca vai sumindo). Se o ácido pegar a cabeça de novo depois de 2 s, ela morre (a regra do J2: o corpo vira matéria orgânica). "Explosão no meio": uma ferida larga no meio do corpo (e ela sobe, pela vibração). "Fogo encostado": ferida de fogo. Depois toque em Recomeçar, "Chamar (cauda à vista)" (a cabeça já saiu pela direita) e "Ácido na cauda": ela perde a ponta da cauda, que fica no túnel como matéria orgânica, e a ponta volta a crescer (em uns 20 s está inteira; a medição mostra quanto falta).' },
+  { id: 'minhoca-vibracao', nome: 'A minhoca sente o tiro (B2b)', montar: minhocaVibracao,
+    observar: 'Toque em "Chamar a endógica": ela entra funda, 480 células abaixo da superfície. Toque em "Tiro de ar acima dela": o tiro estoura 260 células acima da cabeça, sem encostar. Ela sente a vibração e sobe: em uns 25 s está a 60 da superfície (sem vibração ela não sobe acima de 150). A vibração dura 50 s. Sem o tiro (Recomeçar e só chamar), ela segue a uns 500 da superfície.' },
   { id: 'longa', nome: 'Chuva longa', montar: longa,
     observar: 'Um pedaço grande da fase (320 × 192). Toque em "Temporal sem fim" e espere uns 5 minutos. A água total sobe nos primeiros 3 ou 4 minutos (os poros e as galerias enchem) e depois para: a diferença dos últimos 20 s fica perto de zero, porque o que entra sai pelo fundo, pela enxurrada e pelo sol. As células de água solta param de crescer e o tempo do tique (ms) para de subir. "Parar" e a água baixa.' },
 ];

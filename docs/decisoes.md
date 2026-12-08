@@ -2618,6 +2618,84 @@ antes do C1, 18.919 → 15.194 células.
   - a endógica em evento (no seco não vem; chamada, engole uma carga, que sai viva adiante; conserva
     as células; sem pedaço do corpo solto; a água fecha a conta).
 
+## 2026-12-07 — C1 Parte B, B2b: a minhoca reage (para testar)
+
+O `docs/clima-c1.md` foi copiado de novo do handoff: a cópia antiga não tinha a B2b, a B3 por família
+nem a Parte C. O Marco pediu as três, nesta ordem, com bancada e fase para cada uma, e parar para ele
+testar no fim. Os números ficam em `MINHOCA` (`params.js`): `FARO`, `SENTE`, `FERIDA_*`, `VIBRA_*` e
+`TESTE_*`.
+
+### O faro da endógica
+- Antes ela só pesava o que estava a ±7° do rumo, nos três pontos que olha à frente. Por isso não via
+  uma mancha 90 células ao lado do caminho, nem desviava de um obstáculo centrado nele.
+- Agora, a cada 2 s, ela lê em volta da cabeça (até 240 células, em blocos de 16) o que atrai e o que
+  repele. O peso cai com a distância até zero:
+  - **repele** (até 72 células): químico (grânulo de adubo, calcário, água ácida), bolsão sem ar, solo
+    seco (abaixo de 30% da capacidade) e compactado. O calor (chama ou brasa) repele até 120;
+  - **atrai** (até 160 células): comida (bloco com metade ou mais de matéria orgânica, palha ou
+    coprólito), os fungos que ela come (micélio e leveduras) e solo encharcado (92% da capacidade).
+- Para escolher o lado, o faro olha num leque mais aberto (±30°). A curva máxima continua a de antes
+  (30° por 100 células).
+- O que atrai só conta dentro da faixa dela (de 150 a 520 abaixo da superfície). Sem isso, na fase, a
+  palha da superfície a puxava para fora do solo. A matéria orgânica sem ar não conta como comida.
+- A luz ela já sentia de longe (G4).
+- Pesos "(confirmar)": químico 24, calor 30, sem ar 24, seco 16, compactado 16; comida 32, fungo 32,
+  encharcado 24. Com esses, na bancada, ela entra em toda mancha de comida e passa longe de todo disco
+  que evita.
+
+### Ferida
+- Ácido, calor (60 ou mais) ou explosão encostados no corpo ferem. O corpo é sentido a cada 20 células
+  do caminho, dos dois lados, na região ativa.
+- Ela contrai (3 s parada), solta gotinhas amarelas de fluido celomático pelos poros do dorso (só
+  desenho, como a poeira) e o trecho ferido fica marcado em vermelho-escuro. Anda a 43% até sarar, em
+  2 minutos; a marca some aos poucos "(confirmar)".
+- A explosão fere o trecho inteiro que alcança, como uma ferida só.
+- Nos últimos 15% do corpo, a ferida solta a ponta da cauda. A ponta fica no túnel como matéria
+  orgânica e volta a crescer: a cauda inteira em ~2 dias de jogo, um pedaço pequeno em ~20 s
+  "(confirmar)".
+- O reflexo do J2 continua: ácido na cabeça a faz recuar com muco; atingida de novo depois de 2 s,
+  morre.
+- A anécica também se fere do mesmo jeito. Ela não sobe para puxar palha se há adubo, calor ou ácido a
+  até 60 células da boca.
+
+### Vibração
+- Explosão a até 520 células da cabeça, sem encostar, é vibração. Por 50 s a endógica sobe até 50
+  células da superfície (a luz pesa só 25%) e depois volta à faixa. A anécica vai para perto da boca
+  "(confirmar)".
+- Na fase, o tiro de ar do colêmbolo estoura no fim e conta como explosão.
+
+### Bancadas (7 a 10)
+- A minhoca é maior que a cena (a endógica tem ~2300 células), então ela entra já adiantada: a ação
+  ENDOGICA aceita a altura e o avanço, e o trecho adiantado vem reto. O perfil tem 1152 × 640 células,
+  com solo úmido e uniforme (sem os pontinhos de orgânica), para o controle ir quase reto.
+- O estímulo vai 220 células à frente da cabeça (ação MINHOCA_TESTE). A simulação acompanha a
+  resposta: o desvio quando a cabeça passa pela mancha e quão perto chegou do centro.
+- `minhoca-atrai` (7): palha, coprólito fresco, micélio sobre palha ou solo encharcado, numa mancha 90
+  células abaixo do caminho. Nas quatro ela entra (passa 70 a 100 abaixo do caminho reto); no
+  controle passa 27 abaixo.
+- `minhoca-evita` (8): adubo, poça ácida, seco, compactado, bolsão sem ar, fogo ou janela de luz, num
+  disco de raio 40 no caminho. Em todos ela passa a 70–95 células do centro, e no fogo não se queima.
+  O controle passaria a 27 do ponto, dentro do disco.
+- `minhoca-lesao` (9): cabeça ou cauda à vista; ácido na cabeça, ácido na cauda, explosão no meio e
+  fogo encostado.
+- `minhoca-vibracao` (10): o tiro estoura 260 células acima da cabeça. Ela sobe de 480 para ~60 da
+  superfície em ~25 s; sem o tiro, fica a ~500.
+- **Na fase:** no painel do C1, "Estímulo à frente dela" e "Ferir" (escolha e botão). O "ir" da
+  endógica leva a câmera à cabeça; o estímulo e a ferida só agem na região ativa.
+
+### Mudanças em coisas já aprovadas
+- **G4:** na fase, a endógica agora segue a matéria orgânica da faixa. Na semente 3 ela atravessou
+  entre 200 e 300 células abaixo da superfície; antes descia até ~500 "(confirmar)".
+- **B2** (ainda em teste): a minhoca agora tem bancada; antes era testada só na fase.
+- **Custo:** na fase, 12 a 14 ms por tique, igual ao de antes.
+
+### Testes
+- `tests/c1b2.test.js` (4 testes):
+  - o que atrai a leva para a mancha; o controle não vai;
+  - o que ela evita a desvia; o controle passaria por dentro; no fogo, sem ferida;
+  - a ferida (ácido na cabeça, explosão larga, cauda que perde a ponta e regenera);
+  - a vibração (sobe mais de 300 células, acima da faixa de sempre, sem ferida).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

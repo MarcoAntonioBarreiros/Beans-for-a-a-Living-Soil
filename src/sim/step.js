@@ -96,11 +96,14 @@ export class Simulation {
     // C1: CLIMA (tipo, duração e colunas na ação) começa ou para uma chuva; HORA põe a hora do dia em
     // x; com o clima, a CHUVA antiga (o controle de gotas) vira chuva sem fim do tipo mais perto.
     // Parte B (depuração e bancada): UMIDADE põe a memória da chuva em x/256; ENDOGICA chama a
-    // minhoca endógica agora (o evento, sem esperar a chuva).
+    // minhoca endógica agora (o evento, sem esperar a chuva; dir e alt: o lado e a altura da entrada).
+    // B2b: MINHOCA_TESTE põe um estímulo perto da minhoca (tipo: ACIDO_CABECA, ACIDO_CAUDA, EXPLOSAO,
+    // FOGO, VIBRA, ESTIMULOS; minhoca.js, Minhocas.teste).
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action,w)
       : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
-      : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w)
+      : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w,action.dir|0,action.alt ?? -1,action.avanco|0)
+      : tool==='MINHOCA_TESTE' ? this.minhocas?.teste(w,action.tipo)
       : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
@@ -123,7 +126,7 @@ export class Simulation {
     if (this.clima) this.clima.raizes = this.clima.semRaiz ? null : this.raizes;
     // B2: o pontinho de colônia que cai do colêmbolo começa colônia no recife.
     if (this.colembolo) this.colembolo.recife = this.recife;
-    if (this.minhocas) this.minhocas.recife = this.recife;
+    if (this.minhocas) { this.minhocas.recife = this.recife; this.minhocas.anoxia = this.anoxia; }
     if (this.fezes) {
       this.fezes.corpos = () => this.acaros ? (this.colembolo ? [this.colembolo, ...this.acaros.corpos()] : this.acaros.corpos()) : this.colembolo ? [this.colembolo] : [];
       if (this.colembolo) this.colembolo.fezes = this.fezes;
@@ -185,6 +188,8 @@ export class Simulation {
     if (b.drenos && this.alca) this.alca.drenos = b.drenos.map(d => ({ ...d, n: 0, agua: 0 }));
     // C1: b.clima = opções do clima da bancada (ralos, hora, sup; semRaiz: a raiz não bebe).
     if (b.clima) { this.clima = new Clima(w, b.clima); this.clima.semRaiz = !!b.clima.semRaiz; }
+    // C1 (B2b): a minhoca reagindo (b.minhocas: os dados do G4 da cena; a endógica vem pela ação ENDOGICA).
+    if (b.minhocas) { this.minhocas = new Minhocas(w, b.minhocas); this.minhocas.recife = this.recife; this.minhocas.anoxia = this.anoxia; }
     if (b.depositadas && this.cargas) for (const d of b.depositadas) {
       const c = this.cargas.nova(w, d.especie, d.sol ?? 255, 'descarga');
       c.lado = d.lado;
