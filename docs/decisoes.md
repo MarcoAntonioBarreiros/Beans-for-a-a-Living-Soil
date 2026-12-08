@@ -2579,37 +2579,47 @@ Com o roteiro, a chuva roda sozinha por dias. Medi de novo o temporal sem fim na
 - O custo do fim da medida foi tomado com a máquina carregada (outros testes rodando) e não vale como
   número: fica para medir de novo se o Marco notar lentidão na chuva longa.
 
-### Achado: a chuva forte leva parte do recife (já era assim antes do C1)
-Na bancada do recife, a chuva forte tirava ~1/3 das células vivas, mesmo sem o B3. Isso não vem do
-B3:
-- A chuva solta a matéria orgânica. Ela boia na água e, a cada passo (`Physics.swap`), desprende o
-  recife vizinho.
-- A colônia sem apoio vira detrito (`Physics.vida`), que também boia: é uma cascata.
-- Na fase (semente 3, região de 832 × 576 em volta de um Pilobolus, chuva forte de 800 tiques), o
-  recife perde ~20%. Na `main`, antes do C1, com a mesma chuva: 18.919 → 15.194 células. Na
-  `clima-c1` sem o B3: 15.267. Com o B3: 15.900 (a colônia molhada volta ao que perdeu).
-- Não mexi nessa física: fica para o Marco decidir. Por isso o teste do recife mede as contas do B3
-  (voltaram, incharam, viraram pó), não o total de células vivas, e o texto da bancada avisa.
-- Decisão do Marco (07/12/2026): **fica para depois**, fora do C1. Anotado em "Em aberto".
+### Corrigido: a chuva forte levava parte do recife (já era assim antes do C1)
+Na bancada do recife, a chuva forte tirava ~1/3 das células vivas, mesmo sem o B3. Na fase (semente
+3, região de 832 × 576 em volta de um Pilobolus, chuva forte de 800 tiques), tirava ~20%: na `main`,
+antes do C1, 18.919 → 15.194 células.
+- **A causa:** os pingos soltam alguma matéria orgânica. Cada célula que se mexe (`Physics.swap`)
+  solta as 8 vizinhas pintadas. Por isso a orgânica que caía soltava a do lado e o recife preso nela,
+  e o teto orgânico dos poros descascava em cadeia. A colônia sem apoio virava detrito
+  (`Physics.vida`), que também caía. Medido na fase: quase tudo o que se soltou foi solto por
+  orgânica que caía. Boiar pesava pouco.
+- O Marco primeiro deixou para depois e, em seguida, pediu para fazer dentro do C1.
+- **A correção:** a matéria orgânica (e o detrito) é leve. Quando cai ou boia, só solta fluido em
+  volta, como a água; a areia e os outros grãos continuam derrubando como antes. Os pingos ainda
+  soltam o recife exposto na superfície.
+- **Na fase, com a mesma chuva:** o recife fica em 18.223 de 18.919 no fim. Ele chega a 19.746
+  durante a chuva, porque incha. A orgânica solta é ~1.100 células, contra ~9.900 antes.
+- **Na bancada, sem o B3:** 1.477 → 1.471.
+- A água livre na região sobe mais, porque os poros não se enchem mais de orgânica solta: na fase,
+  2.283 células no fim, contra 1.559.
+- O texto da bancada não precisa mais avisar, e o teste do recife volta a conferir que o molhado tem
+  mais células vivas que o seco.
 
 ### Mudanças em coisas já aprovadas
 - **G4:** a endógica não está mais na fase desde o começo; ela vem com a chuva. O `g4.test.js` foi
   adaptado: confere que ela não está lá antes da chuva e que, no fim, some sem deixar células do corpo.
 - **Kit de teste:** a fileira "Chuva" continua (é a depuração; o roteiro é o jogo).
+- **Desabamento da cena pintada (M1):** o grão que se mexe continua soltando os vizinhos pintados,
+  menos a matéria orgânica e o detrito: estes agora só soltam fluido, como a água (ver "Corrigido"
+  acima).
 
 ### Testes
-- `tests/c1b.test.js` (5 testes):
+- `tests/c1b.test.js` (6 testes):
   - o roteiro (determinístico, veranico sem chuva, dia curto);
   - a bancada do roteiro (chove no dia da previsão; a memória sobe e cai);
   - o recife (seco vira pó, molhado volta e incha, o Pilobolus dispara de dia e se refaz à noite);
+  - a chuva forte não leva o recife (sem o B3, fica pelo menos 97%);
   - o recife determinístico;
   - a endógica em evento (no seco não vem; chamada, engole uma carga, que sai viva adiante; conserva
     as células; sem pedaço do corpo solto; a água fecha a conta).
 
 ## Em aberto
 
-- A chuva forte leva ~20% do recife da região: a matéria orgânica que boia desprende o recife vizinho,
-  em cascata (ver "C1 Parte B", achado). O Marco deixou para depois do C1.
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
 - ~~Partida com fim (ciclo da cultura) ou descida infinita.~~ Decidido no plano v2: safra com fim.
 - Parte aérea na primeira versão: só visual ou com a ação da palhada.

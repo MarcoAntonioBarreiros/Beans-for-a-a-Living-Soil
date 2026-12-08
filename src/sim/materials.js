@@ -63,8 +63,10 @@ export class Physics {
     t = w.sol[i]; w.sol[i] = w.sol[j]; w.sol[j] = t;
     t = w.solk[i]; w.solk[i] = w.solk[j]; w.solk[j] = t;
     // Grão que se mexe perturba os vizinhos pintados: o desabamento se propaga. A água que escorre
-    // só solta a água vizinha (o filme drena), sem desestabilizar o solo.
-    if (w.palette) { const only = fluid(m); release(w, x, y, 1, only); release(w, nx, ny, 1, only); }
+    // só solta a água vizinha (o filme drena), sem desestabilizar o solo. A matéria orgânica (e o
+    // detrito) é leve: quando cai ou boia, também só solta fluido; sem isso, na chuva o teto
+    // orgânico dos poros descascava em cadeia e levava o recife preso nele (C1, Parte B).
+    if (w.palette) { const only = fluid(m) || m === M.ORGANICA; release(w, x, y, 1, only); release(w, nx, ny, 1, only); }
     const stamp = 2 | (w.tick & 1);
     w.flags[i] = (w.flags[j] & ~3) | stamp;
     w.flags[j] = (flags & ~3) | stamp;

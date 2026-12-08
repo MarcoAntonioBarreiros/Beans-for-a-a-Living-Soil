@@ -87,15 +87,25 @@ test('recife e água: seco encolhe e vira pó, molhado volta e incha; o Pilobolu
   roda(c, CLIMA.CHUVAS[3].duracao + 300);
   const molhado = vivas(w);
   assert.ok(ra.contas.voltaram > 0 && ra.contas.incharam > 0, JSON.stringify(ra.contas));
-  // O total de células vivas não é a medida do B3: a chuva forte solta a matéria orgânica, que boia e
-  // desprende parte do recife (física anterior ao C1; na main a mesma chuva tira ~20% do recife da fase).
-  assert.ok(molhado > 0, `molhado: ${seco} → ${molhado}`);
+  assert.ok(molhado > seco, `molhado: ${seco} → ${molhado}`);
   assert.ok(ra.contas.disparos > 0, 'de dia e molhado, o Pilobolus disparou');
   botao(c, 4); // Noite
   roda(c, 400);
   assert.ok(ra.contas.refeitos > 0, 'à noite os chapéus se refazem');
   // Nada fica dentro de sólido: toda célula viva que voltou ou inchou está no lugar de ar.
   for (const col of ra.colonias) for (const i of col.extra) assert.ok(w.mat[i] === M.VIDA || w.mat[i] === M.AR || w.mat[i] === M.AGUA);
+});
+
+test('chuva forte não leva o recife: a matéria orgânica que cai ou boia não derruba o que está em volta', () => {
+  // Sem o B3, só a física: antes, o teto orgânico dos poros descascava em cadeia e levava ~1/3 do recife.
+  const c = montar('recife'), { w } = c;
+  c.sim.recifeAgua = null;
+  roda(c, 30);
+  const n0 = vivas(w);
+  botao(c, 0);
+  roda(c, CLIMA.CHUVAS[3].duracao + 300);
+  const n1 = vivas(w);
+  assert.ok(n1 >= n0 * 0.97, `recife: ${n0} → ${n1} células vivas`);
 });
 
 test('recife e água: determinístico (as mesmas ações, o mesmo mundo)', () => {
