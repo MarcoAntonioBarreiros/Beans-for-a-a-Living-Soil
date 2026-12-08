@@ -1537,7 +1537,8 @@ export class Recife {
     // C1 (B3): molhadas crescem AGUA_VEZES passos (o mixomiceto rasteja mais); no seco, param.
     const tom = tomDaAgua(w), vezes = tom === 0 ? RA.AGUA_VEZES : tom >= RA.PARA_DE ? 0 : 1;
     for (const c of this.colonias) {
-      if (!c.vivo || !w.inside(c.x, c.y) || hash(w.seed, w.tick, c.id, 350) % 100 >= R.PASSO) continue;
+      // C1 (B3): a rede em esclerócio (recife-agua.js) fica parada até a chuva.
+      if (!c.vivo || c.duro || !w.inside(c.x, c.y) || hash(w.seed, w.tick, c.id, 350) % 100 >= R.PASSO) continue;
       for (let v = 0; v < vezes && c.vivo; v++) {
         if (c.especie === E.MICELIO) this.micelio(w, c);
         else if (c.especie === E.FUSARIUM) this.fusarium(w, c);

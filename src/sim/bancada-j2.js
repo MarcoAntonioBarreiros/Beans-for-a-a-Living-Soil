@@ -285,12 +285,13 @@ function anoxico() {
 }
 
 // Recortes da fase gerada: janelas de largura jw coladas lado a lado na cena, separadas por pedra.
-// Cada janela vem com material, água, cor, âncora, solutos e o EPS do manejo da fase.
-export function colar(s, f, eps, x0, y0, sx, jw, jh) {
+// Cada janela vem com material, água, cor, âncora, solutos e o EPS do manejo da fase. sy: a linha da
+// cena onde a janela começa (fileiras de recortes).
+export function colar(s, f, eps, x0, y0, sx, jw, jh, sy = 0) {
   for (let y = 0; y < jh; y++) for (let x = 0; x < jw; x++) {
     const fx = x0 + x, fy = y0 + y;
     if (fx < 0 || fy < 0 || fx >= f.width || fy >= f.height) continue;
-    const j = fy * f.width + fx, i = y * s.width + sx + x;
+    const j = fy * f.width + fx, i = (sy + y) * s.width + sx + x;
     s.mat[i] = f.mat[j]; s.wat[i] = f.wat[j]; s.anchor[i] = f.anchor[j];
     s.sol[i] = f.sol[j]; s.solk[i] = f.solk[j]; s.eps[i] = eps[j];
     s.rgb[i * 3] = f.rgb[j * 3]; s.rgb[i * 3 + 1] = f.rgb[j * 3 + 1]; s.rgb[i * 3 + 2] = f.rgb[j * 3 + 2];

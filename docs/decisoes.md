@@ -2696,6 +2696,53 @@ testar no fim. Os números ficam em `MINHOCA` (`params.js`): `FARO`, `SENTE`, `F
   - a ferida (ácido na cabeça, explosão larga, cauda que perde a ponta e regenera);
   - a vibração (sobe mais de 300 células, acima da faixa de sempre, sem ferida).
 
+## 2026-12-07 — C1 Parte B, B3 por família: cada recife responde à água do seu jeito
+
+O Marco testou a B2b ("está funcionando... talvez vamos ter que melhorar algumas coisas, mas está bom")
+e pediu a Parte C agora, com tudo commitado na main. Os números da B3 ficam em `RECIFE_AGUA`
+(`params.js`); o código, em `recife-agua.js`.
+
+### O que cada família faz
+- **Líquen e Cladonia.** Molhados, em 1 ou 2 s, o talo vai para o verde da alga (70% de mistura,
+  mantendo o claro e o escuro de cada célula). Do tom "secando" em diante, vão para o cinza claro
+  (150, 148, 140), qualquer que seja a cor de origem. A ponta vermelha da Cladonia não fica verde nem
+  cinza claro: acinzenta como o resto do recife (confirmar). No seco forte, encolhem e viram pó, como
+  antes.
+- **Musgo.** Do tom "secando" em diante, escurece e enrola as folhinhas da ponta (as células da borda
+  com até 3 vizinhas saem do desenho, sem pó), até 25% da colônia. Nos tons molhado e normal, abre
+  depressa (6 por vez). A folhinha com água no lugar espera a água sair. O musgo não encolhe em pó.
+- **Esporângios e Stemonitis.** Quando secam (o tom passa a "secando"), as cabeças soltam os esporos
+  (nuvem escura), até metade da cabeça, 2 células por vez. Voltam com a água.
+- **Actinomiceto.** Na primeira chuva depois de o tom passar de "secando" sem chuva, solta a lufada
+  (geosmina): 5 células da borda viram pó claro subindo. Só uma vez por seca.
+- **Aspergillus.** Do tom "secando" em diante, as cabeças soltam conídios aos poucos (uma célula por vez,
+  com chance de 1 em 4), até 40% da cabeça.
+- **Mixomiceto (a rede que rasteja).** Do tom "seco" em diante vira esclerócio: os fios finos (até 2
+  vizinhas) recolhem, até 47% da rede. O resto fica marrom-alaranjado e para de crescer. Molhado, volta
+  e rasteja de novo. Secando, de dia, a até 50 células da superfície (luz), frutifica uma vez por seca:
+  até 2 esporângios de pé de 2 × 4 e cabeça redonda de 4 de largura (16 células), cada um pago com
+  células da rede (proposta: a matéria passa da rede para o esporângio; confirmar). Maduro 10 s depois,
+  se ainda seco, solta os esporos. A rede funda não frutifica (sem luz) (confirmar a fundura de 50).
+
+### A bancada e a fase
+- **Bancada** `?cena=c1&exp=recife-familias`: dez recortes da fase (semente 1) em duas fileiras, em volta
+  da maior colônia de cada família (a rede: a maior rasa e a maior funda). A luz de cada recorte segue a
+  fundura dele na fase (`clima.fundura`). Botões: Chuva (4 s), Secando, Veranico, Normal, Meio-dia,
+  Noite.
+- Nesta bancada o sol **não** seca a memória da chuva (`clima.fixa`): ela fica onde os botões a põem. Sem
+  isso, o dia curto da bancada secava tudo em uns 6 s, e a rede frutificava antes de qualquer botão.
+- A chuva da bancada é curta (4 s) e põe a memória em 94%. A chuva forte de 30 s alagava os recortes,
+  que não têm por onde escorrer.
+- **Fase**: o painel do C1 ganhou uma linha por família (líquen, musgo, mixomiceto, esporângios,
+  actinomiceto, Aspergillus), com o estado e o "ir" às colônias dela (as maiores primeiro; as redes,
+  as mais rasas primeiro, que são as que frutificam). Os botões da memória ganharam "secando" (51%).
+- Conferido na fase (semente 1, cada família em foco): todas respondem, a água fecha, e o tique custa o
+  mesmo que antes do B3.
+
+### Do handoff, fica para depois
+- O micélio que murcha nas pontas, as leveduras e a Serratia que racham, e o arsenal que alterna brilho
+  e fosco não foram feitos.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

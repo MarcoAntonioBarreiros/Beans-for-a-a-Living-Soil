@@ -216,7 +216,7 @@ export class Simulation {
     this.colony.run(w,this.root,this.swarm,this.fungus);
     this.worms.run(w);
     this.recife?.run(w);
-    this.recifeAgua?.run(w);
+    this.recifeAgua?.run(w, this.recife);
     this.minhocas?.run(w);
     this.raizes?.run(w);
     this.argila?.run(w);

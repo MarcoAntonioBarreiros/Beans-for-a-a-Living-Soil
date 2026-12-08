@@ -85,13 +85,17 @@ export class Clima {
   // op.sup: a linha da superfície do gerador por coluna (fase): acima dela é céu. Sem ela, céu é a
   // linha de cima da cena. op.fundo: [y0, y1], as linhas do dreno (fase: as FUNDO acima da pedra do
   // fundo); op.ralos: retângulos {x0, x1, y0, y1} de dreno (bancada). op.hora: o tique do dia em que a
-  // partida começa. op.raizes: true = a raiz viva bebe.
+  // partida começa. op.raizes: true = a raiz viva bebe. op.fundura(x, y): quantas linhas abaixo da
+  // superfície a célula está, para a luz (bancada de recortes em fileiras; sem ela, y − sup[x]).
   constructor(w, op = {}) {
     w.clima = this;
     this.dia = op.dia ?? K.DIA;
     // Hora = (tique + desvio) mod dia.
     this.desvio = op.hora ?? K.INICIO;
     this.sup = op.sup ?? null;
+    this.fundura = op.fundura ?? null;
+    // op.fixa (bancada): o sol não seca a memória da chuva; ela fica onde os botões a põem (a chuva sobe).
+    this.fixa = !!op.fixa;
     const H = w.top + w.height;
     this.ralos = op.ralos ?? (op.fundo ? [{ x0: 1, x1: w.width - 2, y0: op.fundo[0], y1: op.fundo[1] }] : []);
     this.fase = !!op.fase;
@@ -223,7 +227,7 @@ export class Clima {
     // A memória da chuva: a chuva molha (o tipo mais forte que cai), o sol seca. Num dia mais curto
     // (bancada), na mesma medida por dia.
     const U = K.UMIDADE, f = K.DIA / this.dia;
-    this.umidade = Math.max(0, Math.min(U.MAX, this.umidade + Math.round((U.CHUVA * w.rain - (w.rain ? 0 : sol)) * f)));
+    if (!this.fixa || w.rain) this.umidade = Math.max(0, Math.min(U.MAX, this.umidade + Math.round((U.CHUVA * w.rain - (w.rain ? 0 : sol)) * f)));
     this.superficie(w, sol);
     if (this.ralos.length) this.drenar(w);
     if (this.fase) { this.piso(w); this.fora(w, sol); }

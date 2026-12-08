@@ -756,16 +756,48 @@ export const MINHOCA = Object.freeze({
 // CHANCE/256 até PASSO células: molhada, volta o que perdeu e incha (até INCHA/256 a mais); no tom 1 e
 // acima, desincha; do tom ENCOLHE_DE, encolhe (até ENCOLHE/256 das células), e cada célula que sai vira
 // PO esporos. Cor por tom (em %): BRILHO e CINZA (quanto vai para o cinza; negativo = mais viva); o
-// líquen, a Cladonia e o musgo escurecem (BRILHO_LIQUEN, CINZA_LIQUEN). Pilobolus: de dia, com a
+// líquen e o musgo têm as suas (abaixo). Pilobolus: de dia, com a
 // memória ≥ PILO_UMIDO, chance PILO_CHANCE/256 por vez de disparar um chapéu a PILO_V (+ até
 // PILO_V_VAR) em 1/256 de célula por tique, na direção da vesícula (a até PILO_R células) para o
 // chapéu; à noite o chapéu se refaz. Micélio, Fusarium e mixomiceto (recife.js): molhados crescem
 // AGUA_VEZES passos por vez (o mixomiceto rasteja mais); do tom PARA_DE, param.
+// B3 por família (docs/clima-c1.md, B3):
+// - Líquen (e Cladonia): do tom 2 em diante, cinza claro (vai CINZA_LIQUEN% para CINZA_ALVO, qualquer
+//   que seja a cor dele; BRILHO_LIQUEN); molhado, a
+//   alga aparece: o talo vai para VERDE_LIQUEN (VERDE_MIX% no máximo) em VERDE_PASSO% por vez (em
+//   segundos); a ponta vermelha da Cladonia não fica verde nem cinza claro (acinzenta como o resto).
+//   Seco, encolhe e vira pó (quebradiço).
+// - Musgo: do tom 2 em diante, as folhinhas da borda (pontas, com até 3 vizinhas) se enrolam: saem do
+//   desenho (sem pó) até ENROLA/256 das células, e o musgo escurece (BRILHO_MUSGO, CINZA_MUSGO); nos
+//   tons 0 e 1 se abrem, ABRE por vez (voltam onde estavam).
+// - Esporângios (Stemonitis e os esporângios de mixomiceto): quando secam (o tom passa a SOLTA_DE ou
+//   mais), as cabeças soltam os esporos: até SOLTA/256 das células da cabeça, SOLTA_PASSO por vez, cada
+//   uma vira ESPORO_N grãos de pó de ESPORO_COR (a nuvem escura). A água traz de volta.
+// - Actinomiceto: na primeira chuva depois de o tom passar de LUFADA_DE (seca), cada colônia solta a
+//   lufada (geosmina): LUFADA_CEL células da borda viram LUFADA_N grãos de pó de LUFADA_COR subindo a
+//   LUFADA_V. Voltam com a água.
+// - Aspergillus: do tom CONIDIO_DE em diante, as cabeças soltam conídios: com chance CONIDIO_CHANCE/256
+//   por vez, uma célula da cabeça vira CONIDIO_N grãos (da cor dela, subindo a CONIDIO_V), até
+//   CONIDIO/256 das cabeças. Voltam com a água.
+// - Mixomiceto (a rede que rasteja): do tom ESCLEROCIO_DE em diante vira esclerócio: os fios finos
+//   (até 2 vizinhas) se recolhem, ESCLERO_PASSO por vez, até ESCLERO/256 das células, e o resto fica
+//   crosta dura (ESCLERO_MIX% de ESCLERO_COR), parada. Molhado (tom 0), volta, ESCLERO_VOLTA por vez, e
+//   rasteja de novo. Seco (tom FRUTO_DE ou mais), de dia e com luz (a até FRUTO_LUZ da superfície),
+//   frutifica uma vez por seca: até FRUTOS esporângios (pé de 2 × FRUTO_PE células e cabeça redonda de 4),
+//   feitos com células da própria rede (a matéria passa da rede para os esporângios); maduros depois de
+//   MATURA tiques, soltam os esporos se ainda estão secos.
 export const RECIFE_AGUA = Object.freeze({
   PERIODO: 20, CHANCE: 96, PASSO: 1,
   UMIDO: 200, SECO: [150, 115, 80], ENCOLHE_DE: 3, INCHA: 40, ENCOLHE: 90, PO: 3,
   BRILHO: [108, 100, 94, 88, 80], CINZA: [-14, 0, 30, 55, 75],
-  BRILHO_LIQUEN: [106, 100, 80, 66, 55], CINZA_LIQUEN: [-10, 0, 10, 20, 30],
+  BRILHO_LIQUEN: [104, 100, 102, 104, 106], CINZA_LIQUEN: [-10, 0, 60, 78, 90], CINZA_ALVO: [150, 148, 140],
+  VERDE_LIQUEN: [92, 156, 70], VERDE_MIX: 70, VERDE_PASSO: 34,
+  BRILHO_MUSGO: [106, 100, 88, 80, 74], CINZA_MUSGO: [-10, 0, 15, 25, 35], ENROLA: 64, ABRE: 6,
+  SOLTA_DE: 2, SOLTA: 128, SOLTA_PASSO: 2, ESPORO_N: 5, ESPORO_COR: [62, 44, 34],
+  LUFADA_DE: 2, LUFADA_CEL: 5, LUFADA_N: 8, LUFADA_COR: [228, 222, 204], LUFADA_V: 200,
+  CONIDIO_DE: 2, CONIDIO: 100, CONIDIO_CHANCE: 64, CONIDIO_N: 4, CONIDIO_V: 120,
+  ESCLEROCIO_DE: 3, ESCLERO: 120, ESCLERO_PASSO: 2, ESCLERO_VOLTA: 4, ESCLERO_COR: [146, 82, 22], ESCLERO_MIX: 60,
+  FRUTO_DE: 2, FRUTO_LUZ: 50, FRUTOS: 2, FRUTO_PE: 4, MATURA: 600,
   PILO_UMIDO: 200, PILO_CHANCE: 24, PILO_V: 2400, PILO_V_VAR: 600, PILO_R: 12,
   AGUA_VEZES: 2, PARA_DE: 3,
 });

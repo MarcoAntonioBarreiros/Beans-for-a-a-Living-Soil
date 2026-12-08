@@ -1,8 +1,8 @@
 import { M, P, CLIMA, MINHOCA as MH, RECIFE_AGUA as RA } from '../sim/params.js';
 import { NOME_CHUVA, solDaHora } from '../sim/clima.js';
 import { balance } from '../sim/water.js';
-import { tomDaAgua } from '../sim/recife.js';
-import { NOME_TOM, NOME_ESTIMULO, ensaio } from '../sim/bancada-c1.js';
+import { tomDaAgua, ESPECIE as E } from '../sim/recife.js';
+import { NOME_TOM, NOME_ESTIMULO, ensaio, familias, NOME_FAMILIA } from '../sim/bancada-c1.js';
 import { ATRAI, EVITA } from '../sim/minhoca.js';
 
 // Depuração do C1 (clima, Parte A) no painel da fase: os botões da chuva (garoa, moderada, forte,
@@ -13,7 +13,8 @@ import { ATRAI, EVITA } from '../sim/minhoca.js';
 // à boca da galeria da anécica e à zona dos pelos das raízes que bebem. Fora os botões, só lê.
 // Parte B: o roteiro, a memória da chuva (com botões de depuração que a põem molhada, normal ou seca:
 // ação UMIDADE), a endógica (o botão a chama agora: ação ENDOGICA), a anécica e o recife (o tom da
-// água e as contas; o "ir" leva aos Pilobolus).
+// água e as contas; o "ir" leva aos Pilobolus). B3 por família: uma linha por família, com o "ir" às
+// colônias dela (as maiores primeiro; as redes do mixomiceto, as mais rasas primeiro: as que frutificam).
 
 const HORAS = [['madrugada', 3], ['nascer do sol', 6.5], ['meio-dia', 12], ['pôr do sol', 17.5], ['noite', 21]];
 const POR_HORA = CLIMA.DIA / 24;
@@ -54,7 +55,7 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'parar'; b.onclick = () => acao({ ferramenta: 'CLIMA', tipo: 0 }); pChuva.append(b); }
   { const l = document.createElement('label'); l.append(semFim, 'sem fim'); pChuva.append(l); }
   const pMem = linhaBotoes('Memória da chuva:');
-  for (const [nome, v] of [['molhada', 230], ['normal', 170], ['seca (veranico)', 60]]) {
+  for (const [nome, v] of [['molhada', 230], ['normal', 170], ['secando', 130], ['seca (veranico)', 60]]) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = nome; b.title = `depuração: põe a memória da chuva em ${Math.round(v * 100 / 256)}%`;
     b.onclick = () => acao({ ferramenta: 'UMIDADE', x: v });
@@ -115,6 +116,11 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
   item('endo', 'minhoca endógica (evento)', () => { const e = sim.minhocas?.endogica; if (!e || e.estado === 0) return []; e.pos(e.sHead); return [[e.qx | 0, e.qy | 0]]; });
   item('anec', 'minhoca anécica', () => { const a = sim.minhocas?.anecica; if (!a) return []; a.pos(a.sHead); return [[a.qx | 0, Math.max(0, Math.min(H - 1, a.qy | 0))]]; });
   item('recife', 'recife e água', () => (sim.recifeAgua?.colonias ?? []).filter(c => c.caps).map(c => [(c.x0 + c.x1) >> 1, (c.y0 + c.y1) >> 1]));
+  const daFamilia = tipo => () => (sim.recifeAgua?.colonias ?? []).filter(c => c.tipo === tipo && !c.matura)
+    .sort((a, b) => b.cel.length - a.cel.length || a.id - b.id).slice(0, 12).map(c => [(c.x0 + c.x1) >> 1, (c.y0 + c.y1) >> 1]);
+  const redes = () => (sim.recife?.colonias ?? []).filter(c => c.vivo && c.especie === E.MIXOMICETO)
+    .sort((a, b) => (a.y - sup[a.x]) - (b.y - sup[b.x]) || a.id - b.id).slice(0, 12).map(c => [c.x, c.y]);
+  for (const q of Object.keys(NOME_FAMILIA)) item(`fam-${q}`, NOME_FAMILIA[q], q === 'rede' ? redes : daFamilia(q));
   item('agua', 'água da fase');
   item('saidas', 'por onde saiu');
   item('dreno', 'dreno do fundo', () => [[Math.round(sim.world.ax + sim.world.aw / 2), fundoY]]);
@@ -173,6 +179,10 @@ export function painelC1(fase, sim, aside, ir, custo = null) {
     por('anec', a ? `${NOME_A[a.estado] ?? '—'}; ${a.vontade(w) === 'fuga' ? 'desceu para a endógica passar' : `quer ${({ puxar: 'puxar palha (noite molhada)', boca: 'ficar na boca (temporal)', estiva: 'enrolar no fundo (seca)', baixo: 'ficar parada no repouso' })[a.vontade(w)]}`}` : 'não há');
     const ra = sim.recifeAgua, k = ra?.contas;
     por('recife', ra ? `tom da água: ${NOME_TOM[tomDaAgua(w)]}; incharam ${k.incharam}, voltaram ${k.voltaram}, viraram pó ${k.viraramPo}; Pilobolus disparou ${k.disparos} chapéus (de dia, acima de ${pc(RA.PILO_UMIDO)}), refez ${k.refeitos}` : '—');
+    const fam = familias(sim), quando = { liquen: '', musgo: ' (enrola do tom secando em diante, abre molhado)',
+      rede: ` (esclerócio do tom seco em diante; frutifica secando, de dia, a até ${RA.FRUTO_LUZ} da superfície)`, esporangio: ' (ao secar)',
+      actino: ' (lufada na primeira chuva depois da seca)', aspergillus: ' (no seco)' };
+    for (const q of Object.keys(NOME_FAMILIA)) por(`fam-${q}`, fam ? fam[q] + quando[q] : '—');
     const d = total - inicial;
     por('agua', `${mil(total)} (${d >= 0 ? '+' : ''}${mil(d)} desde que a página abriu); na região, ${mil(livre)} células de água livre`);
     const b = balance(w);

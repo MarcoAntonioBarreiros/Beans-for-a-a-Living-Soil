@@ -321,6 +321,134 @@ function recifeAgua() {
   };
 }
 
+// 7b. O recife por família (B3): recortes da fase (semente 1) em duas fileiras de cinco, cada um em
+// volta da maior colônia de uma família (a rede do mixomiceto: a maior das que rastejam, uma rasa e
+// uma funda). Em cima, a superfície: líquen, Cladonia, musgo, Stemonitis e a rede rasa (tem luz:
+// frutifica); embaixo, o fundo: esporângios, actinomiceto, Aspergillus, a rede funda (sem luz: só
+// vira esclerócio) e Pilobolus. Começa de manhã, com a memória da chuva normal.
+const FAM = {
+  semente: 1, jw: 48, jh: 60, ceu: 24, hora: 9, umidade: 170, secando: 130, veranico: 60, chuva: 4, molhado: 240,
+  cima: [['líquen', [E.LIQUEN]], ['Cladonia', [E.CLADONIA, E.CLADONIA_PONTA]], ['musgo', [E.MUSGO, E.CAPSULA]],
+    ['Stemonitis', [E.STEMONITIS, E.STEMONITIS_PE]], ['rede rasa', 'rasa']],
+  baixo: [['esporângios', [E.ESPORANGIO, E.ESPORANGIO_PE]], ['actinomiceto', [E.ACTINO]], ['Aspergillus', [E.ASPERGILLUS, E.ASPERGILLUS_PE]],
+    ['rede funda', 'funda'], ['Pilobolus', [E.PILOBOLUS, E.PILOBOLUS_CHAPEU]]],
+  // A rede rasa: a até RASA células da superfície (abaixo ou acima); a funda: abaixo de FUNDA.
+  rasa: 60, funda: 150,
+};
+// A maior peça (8 vizinhos) das espécies `esp` que cabe folgada no recorte: a caixa [x0, y0, x1, y1].
+function maiorPeca(f, esp, jw, jh) {
+  const W = f.width, N = f.mat.length, set = new Set(esp), vis = new Uint8Array(N);
+  let melhor = null;
+  for (let i0 = 0; i0 < N; i0++) {
+    if (vis[i0] || f.mat[i0] !== M.VIDA || !set.has(f.solk[i0])) continue;
+    const fila = [i0]; vis[i0] = 1;
+    let x0 = W, x1 = 0, y0 = f.height, y1 = 0;
+    for (let k = 0; k < fila.length; k++) {
+      const i = fila[k], x = i % W, y = (i - x) / W;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const j = i + dx + dy * W;
+        if (j >= 0 && j < N && !vis[j] && f.mat[j] === M.VIDA && set.has(f.solk[j])) { vis[j] = 1; fila.push(j); }
+      }
+    }
+    if (x1 - x0 > jw - 14 || y1 - y0 > jh - 14) continue;
+    if (!melhor || fila.length > melhor.n) melhor = { n: fila.length, caixa: [x0, y0, x1, y1] };
+  }
+  return melhor?.caixa ?? null;
+}
+// A maior rede do mixomiceto que rasteja (recife.crescem), rasa ou funda.
+function maiorRede(f, onde, jw, jh) {
+  const W = f.width, sup = f.faixas.superficie;
+  let melhor = null;
+  for (const c of f.recife.crescem) {
+    if (c.especie !== E.MIXOMICETO) continue;
+    let x0 = W, x1 = 0, y0 = f.height, y1 = 0;
+    for (const i of c.celulas) { const x = i % W, y = (i - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const fundo = y0 - sup[(x0 + x1) >> 1];
+    if (onde === 'rasa' ? Math.abs(fundo) > FAM.rasa : fundo < FAM.funda) continue;
+    if (x1 - x0 > jw - 14 || y1 - y0 > jh - 14) continue;
+    if (!melhor || c.celulas.length > melhor.n) melhor = { n: c.celulas.length, caixa: [x0, y0, x1, y1] };
+  }
+  return melhor?.caixa ?? null;
+}
+function recifeFamilias() {
+  const F = FAM, f = gerarFase(F.semente), sup = f.faixas.superficie, eps = epsDaFase(f);
+  const Wc = 2 + 5 * (F.jw + 2), Hc = F.ceu + 2 * F.jh + 2, W = f.width;
+  const c = cena(Wc, Hc); caixa(c, 0, Wc - 1, 0, Hc - 1, M.PEDRA);
+  for (let y = 0; y < F.ceu; y++) for (let x = 0; x < Wc; x++) pinta(c, x, y, M.AR);
+  // supCena: a superfície da fileira de cima (a do clima: chuva, evaporação, enxurrada); topo e fundo:
+  // a superfície da fase sobre cada recorte (a do de baixo fica bem acima da cena), para a luz.
+  const supCena = new Int16Array(Wc), topo = new Int16Array(Wc), fundo = new Int16Array(Wc), crescem = [], faixas = [];
+  const y2 = F.ceu + F.jh + 2;
+  [F.cima, F.baixo].forEach((fila, r) => fila.forEach(([nome, esp], k) => {
+    const caixaP = typeof esp === 'string' ? maiorRede(f, esp, F.jw, F.jh) : maiorPeca(f, esp, F.jw, F.jh);
+    const sx = 2 + k * (F.jw + 2), sy = r ? y2 : F.ceu;
+    faixas.push({ nome, x0: sx, x1: sx + F.jw - 1, y0: sy, y1: sy + F.jh - 1, cima: !r });
+    if (!caixaP) return;
+    const [a0, b0, a1, b1] = caixaP, cx = (a0 + a1) >> 1, cy = (b0 + b1) >> 1;
+    let fx0 = Math.max(0, Math.min(W - F.jw, cx - (F.jw >> 1))), fy0 = cy - (F.jh >> 1);
+    // Na fileira de cima, a superfície fica no recorte (a 12 do fundo dele, se der) e a colônia, a 4 do alto.
+    if (!r && sup[cx] - fy0 > F.jh - 12) fy0 = sup[cx] - (F.jh - 12);
+    if (b0 - fy0 < 4) fy0 = b0 - 4;
+    fy0 = Math.max(0, Math.min(f.height - F.jh, fy0));
+    colar(c, f, eps, fx0, fy0, sx, F.jw, F.jh, sy);
+    for (let x = 0; x < F.jw; x++) (r ? fundo : topo)[sx + x] = sup[fx0 + x] - fy0 + sy;
+    if (!r) for (let x = 0; x < F.jw; x++) supCena[sx + x] = Math.min(sy + F.jh - 1, Math.max(0, topo[sx + x]));
+    // As colônias que rastejam com células no recorte, com os índices da cena.
+    const mapa = j => { const x = j % W, y = (j - x) / W; return x >= fx0 && x < fx0 + F.jw && y >= fy0 && y < fy0 + F.jh ? (y - fy0 + sy) * Wc + (x - fx0 + sx) : -1; };
+    for (const g of f.recife.crescem) {
+      const celulas = g.celulas.map(mapa).filter(i => i >= 0);
+      if (!celulas.length) continue;
+      const pontas = (g.pontas ?? []).map(p => ({ ...p, i: mapa(p.i) })).filter(p => p.i >= 0);
+      const i0 = celulas[0], x = i0 % Wc, y = (i0 - x) / Wc;
+      crescem.push({ ...g, x, y, celulas, pontas, tamanho: celulas.length, n: celulas.length });
+    }
+  }));
+  // As colunas de pedra entre os recortes: a superfície da vizinha.
+  for (let x = 1; x < Wc; x++) if (!supCena[x]) supCena[x] = supCena[x - 1] || F.ceu;
+  for (let k = 0; k <= 5; k++) separar(c, k * (F.jw + 2));
+  const ralos = [0, 1].map(r => ({ x0: 2, x1: Wc - 3, y0: (r ? Hc : F.ceu + F.jh) - 2, y1: (r ? Hc : F.ceu + F.jh) - 1 }));
+  return {
+    scene: deFase(c, f), crescem,
+    clima: { sup: supCena, ralos, hora: Math.round(F.hora * CLIMA.DIA / 24), umidade: F.umidade, fixa: true, fundura: (x, y) => y - (y >= y2 ? fundo : topo)[x] },
+    acoes: [
+      // Chuva curta (a longa alaga os recortes, que não têm por onde escorrer) e a memória molhada.
+      { rotulo: `Chuva (${F.chuva} s)`, gerar: t => [chover(t, 3, undefined, undefined, F.chuva * P.TICK_HZ), umidade(t, F.molhado)] },
+      { rotulo: 'Secando', gerar: t => [chover(t, 0), umidade(t, F.secando)] },
+      { rotulo: 'Veranico', gerar: t => [chover(t, 0), umidade(t, F.veranico)] },
+      { rotulo: 'Normal', gerar: t => [chover(t, 0), umidade(t, F.umidade)] },
+      { rotulo: 'Meio-dia', gerar: t => [hora(t, 12)] },
+      { rotulo: 'Noite', gerar: t => [hora(t, 21)] },
+    ],
+    faixas,
+    medir(sim, w) {
+      const cl = sim.clima, sol = cl.sol(w);
+      const f = familias(sim) ?? {};
+      return `${relogio(cl.hora(w), cl.dia)}, ${sol ? 'dia' : 'noite'}, ${chuvaAgora(sim, w)} — memória da chuva ${pct(cl.molhado())}, tom da água: ${NOME_TOM[tomDaAgua(w)]}`
+        + Object.entries(f).map(([q, v]) => ` · ${NOME_FAMILIA[q]}: ${v}`).join('');
+    },
+  };
+}
+// O estado de cada família (recife-agua.js), em texto, para a bancada e para o painel da fase (só lê).
+export function familias(sim) {
+  const ra = sim.recifeAgua, k = ra?.contas, w = sim.world;
+  if (!ra) return null;
+  // O verde do líquen: a média das colônias na região ativa (as de fora não mudam).
+  const x0 = w.ax, x1 = w.ax + w.aw, y0 = w.ay - w.top, y1 = w.ay + w.ah - w.top;
+  const liq = ra.colonias.filter(c => c.tipo === 'liquen' && c.tom !== undefined && !(c.x1 < x0 || c.x0 >= x1 || c.y1 < y0 || c.y0 >= y1));
+  const verde = liq.length ? Math.round(liq.reduce((a, c) => a + c.verde, 0) / liq.length) : 0;
+  const redes = (sim.recife?.colonias ?? []).filter(c => c.vivo && c.especie === E.MIXOMICETO);
+  return {
+    liquen: `${verde}% verde (molhado: verde; seco: cinza claro)`,
+    musgo: `${k.enrolaram - k.abriram} folhinhas enroladas (enrolaram ${k.enrolaram}, abriram ${k.abriram})`,
+    rede: `${redes.filter(c => c.duro).length} rede(s) em esclerócio (${k.esclerocio} fios recolhidos, ${k.acordou} voltaram); ${k.frutos} esporângio(s) novo(s)`,
+    esporangio: `${k.esporos} cabeças soltaram esporos`,
+    actino: `${k.lufadas} lufada(s)`,
+    aspergillus: `${k.conidios} conídios`,
+  };
+}
+export const NOME_FAMILIA = { liquen: 'líquen', musgo: 'musgo', rede: 'mixomiceto', esporangio: 'esporângios', actino: 'actinomiceto', aspergillus: 'Aspergillus' };
+
 // B2b. A minhoca reagindo: um perfil largo de solo úmido e uniforme (sem os pontos de matéria orgânica,
 // para o controle ir quase reto; a endógica tem ~2300 células e cava de 150 a
 // 520 abaixo da superfície), MINH.w × MINH.h, céu nas MINH.ceu linhas de cima. A endógica vem pela ação
@@ -427,6 +555,8 @@ export const EXPERIMENTOS = [
     observar: 'O roteiro de safra num dia de 20 s (a chuva e a memória da chuva na mesma medida por dia que na fase). No painel, a previsão: hoje e os próximos dias (sol, garoa, moderada, forte, temporal; fundo marrom = veranico) e, embaixo de hoje, o dia passando. Espere: chove no dia e na hora que a previsão mostra, e nos dias de veranico não chove. A memória da chuva sobe com a chuva e cai com o sol (uns 37% por dia de sol); o tom da água mostra o que a vida está sentindo. Os botões só mexem na memória, para ver o tom mudar sem esperar.' },
   { id: 'recife', nome: 'O recife e a água (B)', montar: recifeAgua,
     observar: 'Um pedaço do recife da fase com Pilobolus (o pé de vidro com o chapéu preto), de manhã. Toque em "Chuva forte": as colônias incham pela borda e a cor fica mais viva; de dia, com a memória da chuva acima de 78% (chovendo ou logo depois), os Pilobolus disparam os chapéus (voam para cima, na direção do pé, e grudam onde batem). Depois toque em "Veranico" (a memória cai para 23%, como depois de uns 4 dias de sol): as colônias desincham, perdem a cor e encolhem pela borda, virando pó; o musgo e o líquen escurecem. "Chuva forte" de novo: voltam. "Normal" põe a memória de volta em 66%. "Noite": os chapéus se refazem.' },
+  { id: 'recife-familias', nome: 'O recife por família (B3)', montar: recifeFamilias,
+    observar: 'Dez recortes da fase, de manhã. Em cima (a superfície), da esquerda: líquen (o vermelho-escuro ramificado em cima da pedra), Cladonia (a taça de pé com a borda vermelha), musgo, Stemonitis (os cilindros marrons de pé) e uma rede de mixomiceto rasa (os fios amarelo-escuros, entre esporângios que já estavam lá); embaixo (o fundo): esporângios (as cabecinhas amarelas em pés marrons), actinomiceto (o azul-acinzentado), Aspergillus (as cabeças amarelo-oliva), uma rede funda (os fios amarelo-escuros na galeria) e Pilobolus. Nesta bancada o sol não seca a memória da chuva: ela fica onde os botões a põem. Toque em "Chuva (4 s)": em 1 ou 2 s o líquen fica verde-oliva e o tronco da Cladonia verde (a alga acorda; a borda vermelha não muda); o musgo fica mais vivo. Toque em "Secando" (memória 51%): o líquen e a Cladonia vão para o cinza claro; os cilindros da Stemonitis e as cabecinhas dos esporângios soltam os esporos (nuvem escura) e afinam em uns 3 s; o Aspergillus solta conídios aos poucos (uns 20 s); o musgo escurece e enrola as pontas das folhinhas aos poucos (somem pontinhos da borda); e a rede rasa, de dia, frutifica: nasce um esporângio amarelo de pé (4 de largura, 9 de altura) em cima dela, feito com a matéria da rede (ela diminui). Uns 10 s depois ele amadurece e solta os esporos. Toque em "Veranico" (memória 23%): as redes viram esclerócio (os fios finos recolhem, o resto fica marrom-alaranjado e para de crescer; a funda também, mas não frutifica: está longe da luz); o líquen e a Cladonia encolhem e viram pó. Depois toque em "Chuva (4 s)" de novo: na primeira chuva depois da seca o actinomiceto solta a lufada (pó claro subindo dele, o cheiro de terra molhada); as redes acordam, voltam os fios e a cor e voltam a rastejar; o musgo abre; tudo o que saiu volta. "Normal" põe a memória em 66%; "Meio-dia" e "Noite" mudam a hora (a rede só frutifica de dia).' },
   { id: 'minhoca-atrai', nome: 'O que atrai a minhoca (B2b)', montar: minhocaAtrai,
     observar: 'O perfil de solo úmido e uniforme. Toque em "Chamar a endógica": ela entra pela esquerda já com a cabeça à vista, reta, 300 células abaixo da superfície. Logo depois toque num estímulo: a mancha aparece 220 células à frente da cabeça e 90 abaixo do caminho (palha, coprólito fresco, micélio branco sobre palha, ou solo encharcado, que só escurece). Ela sente de longe e vai descendo: em uns 10 s a cabeça entra na mancha (na medição: o desvio quando passa por ela, 70 a 100 abaixo do caminho reto, e "entrou"). Para comparar, toque em Recomeçar, chame de novo e toque em "Nada (controle)": sem a mancha ela passa só 27 abaixo do caminho reto, longe de onde a mancha estaria (de 50 a 130 abaixo).' },
   { id: 'minhoca-evita', nome: 'O que a minhoca evita (B2b)', montar: minhocaEvita,
