@@ -2936,44 +2936,27 @@ O que ficou decidido (os valores marcados "(confirmar)" são escolhas minhas, à
 - ~~Em aberto: não há arte da semente na escala da fase~~ — errado: a semente existe no ciclo do lote 22
   (desenhada por código no `ciclo_motor.js`); ver a entrada de 10/12.
 
-## 2026-12-10 — P1: a semente a 1 cm e o gancho que a leva pelo solo
+## 2026-12-10 — Teste do Marco: a semente sai por enquanto; primeiro a forma da raiz
 
-O Marco quer a semente na fase e lembrou que a arte da semente e da germinação já existia: está no ciclo
-da planta inteira do lote 22 (`motor-ciclo/ciclo_motor.js`, função `semente`: carioca reniforme, bege com
-rajas marrons, hilo claro no recorte; germinação epígea em gancho), desenhada por código a 1 px ≈ 1 mm.
-Decisão do Marco: **a semente fica a 1 cm** (o centro a 330 células da linha do solo). O que foi feito (os
-"(confirmar)" são escolhas minhas):
-- **Tamanho real:** 11 × 8 mm = 364 × 264 células (33 células por mm). O desenho de 11 × 8 px do ciclo não
-  dá para ampliar; a semente foi redesenhada na resolução da fase com a mesma forma (elipse com o recorte
-  do hilo nas proporções do ciclo), as mesmas cores (bege, rajas marrons, contorno escuro) e o hilo claro
-  com a borda marrom e a fenda (render/raiz.js, `texturaSemente`). As rajas viram faixas onduladas e o
-  volume vem da luz de cima à esquerda em 4 tons pontilhados (confirmar).
-- **Germinação epígea, como no ciclo:** no dia 0 só a semente. No dia 0,6 o eixo do embrião aparece em
-  gancho junto do hilo e a radícula sai dele e desce. A partir do dia 1,2 o hipocótilo cresce do ponto do
-  colo para cima e leva o gancho e a semente pendurada (raio do gancho 80 células, perna de 15 até o hilo,
-  a semente girada 35° com o hilo para cima e para a esquerda; confirmar). O arco rompe a superfície no V1
-  (dia 5: a borda de fora do arco na linha do solo) e a semente sai pelo alto da janela no dia 6,5
-  (`HIPOCOTILO.fora`; dois ritmos: devagar no solo, depressa depois do V1, quando o gancho abre).
-- **A semente empurra o solo (simular, não animar):** ela ocupa as células que a raiz ocuparia (raiz sem
-  dono, marcada em `Raizes.corpo`); ao subir, em cada coluna a célula que ela toma na frente troca de lugar
-  com a que ela larga atrás (o solo, a água, o N e as marcas passam para trás dela; os livros não mudam).
-  Sobre o que a raiz não toma (rede aberta, colônia, mineral duro, caminho da validação, céu) ela passa
-  desenhada (ponte). Com o colêmbolo na frente, espera. A minhoca não come a semente.
-- **Divergência do ciclo (confirmar):** no ciclo, o tegumento fica no solo e escurece; aqui a semente
-  inteira (cotilédones com o tegumento) sobe no gancho, que é o que acontece no feijão na maior parte das
-  vezes; o que acontece acima da janela (os cotilédones abrindo, o tegumento caindo na palha) fica para a
-  P2.
-- **O lugar do colo** agora conta também o que a semente varre ao subir (rede aberta e mineral duro na
-  faixa dela, do lugar dela até a superfície), além do colo até a principal; a semente fica à direita do
-  colo. Com isso o colo mudou de lugar nas sementes de fase (o recife não muda).
-- **O resto da raiz desceu junto:** o ponto do colo fica a ~229 células da linha do solo (antes, 63); o
-  hipocótilo enterrado é mais comprido (as adventícias saem dele) e a principal sai da fase mais cedo
-  (na semente 3, no dia 2). O hipocótilo vai acima da janela o bastante para a semente sair inteira.
-- **Bancada:** o recorte ficou 640 × 840 (antes 512 × 640), com o colo na coluna 240 (a semente pende à
-  direita); "Crescendo" abre com a superfície no alto e a semente embaixo; em "Bebe e absorve" o nitrato
-  vai até 640 linhas (as raízes começam mais fundo). O teste do colêmbolo abre no dia 1,4.
-- **Para a P2 (zoom):** a semente do ciclo do macro está a 35 mm (`PROF` no `ciclo_motor.js`); para o
-  zoom bater com a fase, ela passa a 10 mm quando o ciclo for para o jogo.
+A semente a 1 cm (decisão do Marco) foi feita e entregue no commit `ddde22c`; no teste ele reprovou
+("serviço péssimo") e disse que já ia pedir para acertar a raiz antes da semente. O que se mediu:
+- **Semente:** na fase ela nunca germinava (qualquer nematoide ou protozoário na área dela travava a
+  plântula inteira); ao sair do solo deixava uma cratera de ~81 mil células de ar; frestas de ar atrás
+  dela; bichos desenhados por cima; o gancho era a peça reta do colo dobrada (anéis, borda borrada); a
+  semente chapada, com faixas de veio de madeira; subida aos saltos depois do V1.
+- **Raiz:** as basais de um lado miram todas o mesmo ângulo (`BASAL.alvo` 58 ± 10) e viram um feixe
+  colado; encostar ou cruzar outra raiz custa só `OUTRA` = −6 (o que ganha numa célula úmida) e não é
+  proibido, então uma cresce sobre a outra; não há repulsão à distância.
+- **Nódulos:** na bancada nascem na borda de baixo da tela, metade sob a barra; na fase só com rizóbio
+  depositado (não há rizóbio nativo perto da raiz).
+- **Fusarium:** a podridão é só uma faixa lilás clara numa lateral; não parece doença.
+
+Decisão do Marco ("pode começar"): **a semente sai da `planta-p1`** (este commit reverte o `ddde22c`; ela
+fica guardada na branch `semente-p1`) e volta depois, com as correções. Ordem: a forma da raiz (basais em
+leque com ângulo próprio, raízes que se evitam e não se cruzam, laterais em intervalos regulares), depois
+nódulos e Fusarium, depois a semente. Antes de pedir teste, imagens da fase dos dias 1, 2, 5, 10 e 20.
+Em aberto (decisão do Marco, com as imagens): o ritmo (a principal sai da fase no dia 2 e a janela enche
+em ~10 dias de uma safra de 90).
 
 ## Em aberto
 

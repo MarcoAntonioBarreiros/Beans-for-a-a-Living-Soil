@@ -10,9 +10,8 @@ import { paintedOptions } from '../src/sim/pintura.js';
 import { experimento, EXPERIMENTOS } from '../src/sim/bancada-p1.js';
 import { MORTO as COL_MORTO } from '../src/sim/colembolo.js';
 
-// P1 (docs/raiz-p1.md): a raiz na fase. A planta se desenvolve desde a semeadura (a semente a 1 cm; o
-// hipocótilo sobe em gancho, leva a semente pelo solo e rompe a superfície no V1; o colo engrossa com os
-// dias); a raiz nunca entra no mineral duro; o
+// P1 (docs/raiz-p1.md): a raiz na fase. A planta se desenvolve desde a semeadura (o hipocótilo sobe e
+// rompe a superfície no V1; o colo engrossa com os dias); a raiz nunca entra no mineral duro; o
 // colêmbolo nunca fica dentro dela; os livros da água e do N fecham; tudo é reproduzível; e a bancada
 // (?cena=p1) faz o que o texto de cada experimento promete.
 
@@ -26,27 +25,16 @@ const hash = (w, sim) => {
   return h.digest('hex');
 };
 
-test('P1 — a planta se desenvolve: semente a 1 cm, radícula, gancho que leva a semente e rompe a superfície no V1, colo que engrossa', () => {
+test('P1 — a planta se desenvolve: semente, radícula, hipocótilo que rompe a superfície no V1, colo que engrossa', () => {
   const linha = [];
-  for (const dia of [0, 2, 4.5, 6, 20]) {
-    const { w, sim } = abrir(dia), rz = sim.raizes, e = rz.ramos[0], c = e.colo, g = rz.pl.g;
-    linha.push({ dia, L: e.L, sIni: e.sIni, k: e.K[c.sTrans - 1] ?? 0, ramos: rz.ramos.length, superficie: c.ySolo - c.topo, c,
-      g: g && { ...g }, fora: rz.pl.fora, cel: rz.pl.cel.length, sem: rz.pl.cel.every(i => w.mat[i] === M.RAIZ && !rz.dono[i] && !DURO.has(fase.mat[i])) });
+  for (const dia of [0, 2, 6, 20]) {
+    const { sim } = abrir(dia), rz = sim.raizes, e = rz.ramos[0], c = e.colo;
+    linha.push({ dia, L: e.L, sIni: e.sIni, k: e.K[c.sTrans - 1] ?? 0, ramos: rz.ramos.length, superficie: c.ySolo - c.topo, c });
   }
-  const [d0, d2, d45, d6, d20] = linha, c = d0.c;
-  // Dia 0: só a semente (a radícula ainda não saiu do ponto do colo, nenhum outro ramo), enterrada com o
-  // centro a 1 cm (SEMENTE.PROF), ocupando as células dela (nunca o mineral duro).
+  const [d0, d2, d6, d20] = linha, c = d0.c;
+  // Dia 0: só a semente (a radícula ainda não saiu do ponto do colo, nenhum outro ramo).
   assert.equal(d0.L, c.sTrans, 'dia 0: sem radícula');
   assert.equal(d0.ramos, 1, 'dia 0: só o eixo');
-  assert.ok(Math.abs(d0.g.ys - c.ySolo - c.semente.PROF) <= 1, `a semente com o centro a ${(d0.g.ys - c.ySolo).toFixed(0)} células da linha do solo`);
-  assert.ok(d0.cel > 40000 && d0.sem, `a semente ocupa ${d0.cel} células de raiz (sem dono, fora do mineral duro)`);
-  assert.ok(!d0.g.arco, 'dia 0: sem o gancho');
-  // O gancho sobe com a semente: no dia 4,5 o arco ainda está no solo; no dia 6 já saiu; no dia 20 a semente
-  // passou do alto da janela (a P2 segue com ela).
-  assert.ok(d2.g.arco && d2.g.ys < d0.g.ys && d45.g.ys < d2.g.ys, 'a semente sobe');
-  assert.ok(d45.g.yA - c.semente.GANCHO - d45.g.m > c.ySolo, 'dia 4,5: o arco ainda no solo');
-  assert.ok(d6.fora || d6.g.yA - c.semente.GANCHO < c.ySolo, 'dia 6: o arco fora do solo');
-  assert.ok(d20.fora && d20.cel === 0, 'dia 20: a semente saiu da janela');
   // Dia 2: a principal já desce e o hipocótilo ainda não chegou à superfície.
   assert.ok(d2.L > c.sPrinc, `dia 2: a principal desceu (L ${d2.L})`);
   assert.ok(d2.sIni > d2.superficie, `dia 2: o hipocótilo ainda no solo (topo em s ${d2.sIni}, superfície em s ${d2.superficie})`);
@@ -74,8 +62,7 @@ test('P1 — a raiz nunca entra no mineral duro; livros da água e do N fecham; 
 });
 
 test('P1 — o colêmbolo na frente da ponta que cresce nunca fica dentro da raiz', () => {
-  // Dia 1,4: a principal ainda desce dentro da fase (no dia 2 ela já passou do fundo).
-  const { w, sim } = abrir(1.4), c = sim.colembolo, e = sim.raizes.ramos[0];
+  const { w, sim } = abrir(2), c = sim.colembolo, e = sim.raizes.ramos[0];
   const n = e.px.length - 1, a = Math.atan2(e.py[n] - e.py[n - 4], e.px[n] - e.px[n - 4]);
   const x = Math.round(e.px[n] + Math.cos(a) * 14), y = Math.round(e.py[n] + Math.sin(a) * 14);
   sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'FOCO', x, y, raio: 0 });

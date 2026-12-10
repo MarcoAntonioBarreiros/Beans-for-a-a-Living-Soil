@@ -2,7 +2,7 @@ import { M, RAIZ_P1 as R, RAIZ_VIVA as K, CLIMA } from '../sim/params.js';
 import { DRAW } from '../sim/snapshot.js';
 import { hash } from '../sim/rng.js';
 import { PECAS } from '../sim/raiz-pecas.js';
-import { pecaEm, meiaEm, kEm, EIXO, FINA, FAMILIA, CONTORNO, COLO, plantulaEm, dentroSemente, PL } from '../sim/raiz-forma.js';
+import { pecaEm, meiaEm, kEm, EIXO, FINA, FAMILIA, CONTORNO } from '../sim/raiz-forma.js';
 import { PRIMORDIO, JOVEM, MADURO, ATIVO, INATIVO, MORTO } from '../sim/cargas.js';
 
 // P1 — a pele da raiz (lote 22; docs/raiz-p1.md, seção 3). A simulação diz onde a raiz está (as células
@@ -16,10 +16,10 @@ import { PRIMORDIO, JOVEM, MADURO, ATIVO, INATIVO, MORTO } from '../sim/cargas.j
 // (linhas de 1 px na zona de pelos; ondulam na água, murcham no seco) e as células de borda soltas em
 // volta da coifa. Na vista, a raiz é o código DRAW.PELE (cor pronta, conta como sólido para a luz).
 
-let PE = null, NOD = null, BORDA = null, SEM = null;
+let PE = null, NOD = null, BORDA = null;
 const NOMES_NOD = ['1-primordio', '2-jovem', '3-maduro', '4-senescente', '5-velho-oco'];
-// Cor do contorno por índice: 1 normal, 2 suberizada, 3 colo aéreo, 4 nódulo, 5 semente.
-const CONT = [null, CONTORNO.normal, CONTORNO.suberizada, CONTORNO.aereo, [43, 33, 25], [58, 38, 26]];
+// Cor do contorno por índice: 1 normal, 2 suberizada, 3 colo aéreo, 4 nódulo.
+const CONT = [null, CONTORNO.normal, CONTORNO.suberizada, CONTORNO.aereo, [43, 33, 25]];
 // Tinta da zona infectada do nódulo: ativo (leg-hemoglobina), inativo (o ácido parou), morto.
 const TINTA = { [ATIVO]: [236, 132, 150], [INATIVO]: [132, 176, 96], [MORTO]: [128, 90, 60] };
 const MORTA = [56 / R.COR[0], 38 / R.COR[1], 28 / R.COR[2]];
@@ -40,72 +40,6 @@ export async function carregarRaiz(pixels) {
     NOD[nome] = { w: cor.width, h: cor.height, px: e.pivo[0], py: e.pivo[1], cor: cor.data, mascara: mascara.data, bcor: bcor.data, bmascara: bmascara.data };
   }));
   BORDA = await pixels(base + 'raiz-celula-de-borda.png');
-  SEM = texturaSemente(R.SEMENTE);
-}
-
-// A semente carioca do ciclo do lote 22 (motor-ciclo/ciclo_motor.js, `semente`: reniforme, bege com rajas
-// marrons, o hilo claro no recorte, contorno escuro), redesenhada na resolução da fase: as rajas viram
-// faixas onduladas (ruído suave), o volume vem da luz de cima à esquerda (na semente girada) em 4 tons
-// pontilhados, e o hilo é a mancha clara alongada logo abaixo do recorte. Coordenadas da semente: u ao
-// longo, v através (o hilo em cima).
-const BASE_S = [224, 206, 160], CLARO_S = [238, 224, 186], RAJA = [158, 106, 64], RAJA_ESC = [128, 84, 52], HILO_C = [248, 238, 206], HILO_B = [170, 128, 82], HILO_L = [204, 178, 132];
-function suave(sem, x, y, esc) {
-  const fx = x / esc, fy = y / esc, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-  const h = (a, b) => hash(sem, a, b, 652) / 4294967296;
-  const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-  const a = h(ix, iy) + (h(ix + 1, iy) - h(ix, iy)) * sx, b = h(ix, iy + 1) + (h(ix + 1, iy + 1) - h(ix, iy + 1)) * sx;
-  return a + (b - a) * sy;
-}
-function texturaSemente(S) {
-  const A = S.A, B = S.B, w = 2 * A + 1, h = 2 * B + 1, cor = new Uint8Array(w * h * 4);
-  // A luz de cima à esquerda no mundo, levada para as coordenadas da semente (girada S.GIRO graus).
-  const g = S.GIRO * Math.PI / 180, cs = Math.cos(g), sn = Math.sin(g), Lx = -0.55, Ly = -0.8;
-  const Lu = Lx * cs - Ly * sn, Lv = Lx * sn + Ly * cs;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const u = x - A, v = y - B;
-    if (!dentroSemente(u, v, A, B)) continue;
-    const nu = u / A, nv = v / B, e = nu * nu + nv * nv, nz = Math.sqrt(Math.max(0, 1 - e));
-    // Rajas: faixas onduladas em diagonal (como as do ciclo), com borda irregular.
-    const q = (u * 0.45 + v * 0.9) / 46 + 1.4 * suave(7, u + 400, v + 400, 70) + 0.35 * suave(9, u, v, 23);
-    const f = q - Math.floor(q), raja = f < 0.27 + 0.06 * (hash(11, x, y, 653) % 100) / 100;
-    let c = raja ? (f < 0.06 ? RAJA_ESC : RAJA) : (f > 0.62 && f < 0.78 ? CLARO_S : BASE_S);
-    // Hilo: a mancha clara alongada logo abaixo do recorte (a cicatriz, com a fenda no meio), com a borda
-    // marrom; fica clara (sem a sombra do volume).
-    const hu = u / (0.27 * A), hv = (v + 0.70 * B) / (0.075 * B), dh = hu * hu + hv * hv;
-    const hilo = dh <= 1;
-    if (hilo) c = dh > 0.62 ? HILO_B : Math.abs(hv) < 0.16 && Math.abs(hu) < 0.8 ? HILO_L : HILO_C;
-    // Volume: 4 tons (escuro na borda e embaixo à direita), pontilhados.
-    const luz = hilo ? 0.9 : 0.62 + 0.30 * nz - 0.20 * (nu * Lu + nv * Lv) - (e > 0.9 ? 0.10 : 0);
-    const bay = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16, tom = Math.max(0, Math.min(3, Math.floor(luz * 4 - 1.6 + bay)));
-    const k = [0.72, 0.84, 0.95, 1.04][tom], grao = 1 + ((hash(13, x, y, 654) % 9) - 4) / 120;
-    const o = (y * w + x) * 4;
-    cor[o] = Math.min(255, c[0] * k * grao); cor[o + 1] = Math.min(255, c[1] * k * grao); cor[o + 2] = Math.min(255, c[2] * k * grao); cor[o + 3] = 255;
-  }
-  return { w, h, A, B, cor };
-}
-
-// A plântula (a semente no gancho; raiz-forma.js, plantulaEm) na camada: o gancho com a pele do colo
-// (a de baixo do chão no solo, a verde acima dele) na grossura de agora; a semente com a textura dela.
-function plantulaNaCamada(rz, w, ox, oy) {
-  const g = rz.pl?.g;
-  if (!g || !SEM) return;
-  const k = g.m / (PECAS[COLO.solo].e - PECAS[COLO.solo].t[0]);
-  for (let y = Math.max(g.y0, oy); y <= Math.min(g.y1, oy + LH - 1); y++) for (let x = Math.max(g.x0, ox); x <= Math.min(g.x1, ox + LW - 1); x++) {
-    const qual = plantulaEm(g, x, y);
-    if (!qual) continue;
-    const kk = (y - oy) * LW + (x - ox);
-    if (qual === 2) {
-      const tx = Math.max(0, Math.min(SEM.w - 1, Math.floor(PL.u + SEM.A))), ty = Math.max(0, Math.min(SEM.h - 1, Math.floor(PL.v + SEM.B)));
-      const o = (ty * SEM.w + tx) * 4;
-      if (SEM.cor[o + 3]) ponha(kk, SEM.cor[o], SEM.cor[o + 1], SEM.cor[o + 2], 5);
-      continue;
-    }
-    const ceu = rz.ceu(x, y), nome = ceu ? COLO.aereo : COLO.solo, P = PECAS[nome], T = PE[nome];
-    const col = ((Math.floor(PL.s) % P.w) + P.w) % P.w;
-    if (P.t[col] < 0) continue;
-    const row = Math.max(P.t[col], Math.min(P.b[col], P.e + Math.round(PL.v / k))), q = (row * T.w + col) * 4;
-    ponha(kk, T.cor[q], T.cor[q + 1], T.cor[q + 2], ceu ? 3 : 1);
-  }
 }
 
 // Ponto do eixo no comprimento s (fracionário) e o ângulo da tangente ali.
@@ -197,8 +131,6 @@ export function pintarRaizes(view, sim) {
       ponha(ly * LW + lx, cr, cg, cb, idx);
     }
   }
-  // 2b. A plântula (a semente no gancho), por cima do hipocótilo.
-  plantulaNaCamada(rz, w, ox, oy);
   // 3. As bainhas dos nódulos (por cima da raiz, dobradas ao longo dela).
   for (const n of nodulos) nodulo(rz, w, n, ox, oy, true);
   // 4. Furos de 1 px (peça reta encostada em raiz curva): o vazio com 3 ou 4 vizinhos cheios.

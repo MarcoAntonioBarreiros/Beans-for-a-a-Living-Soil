@@ -30,9 +30,7 @@ export function painelP1(fase, sim, aside, ir) {
 
   function estado(w) {
     const e = rz.ramos[0], c = e.colo;
-    // Enquanto a semente está no solo, o "ir" leva a ela; depois, ao colo na linha do solo.
-    const sg = rz.pl?.g, naTerra = sg && sg.ys - sg.hh > c.ySolo;
-    por('planta', `${relogioPlanta(rz)}; ${resumoPlanta(rz)}`, naTerra ? [Math.round(sg.xs), Math.round(sg.ys)] : [c.cx, c.ySolo]);
+    por('planta', `${relogioPlanta(rz)}; ${resumoPlanta(rz)}`, [c.cx, c.ySolo]);
     por('ponta', e.L > c.sTrans ? `${e.parou ? 'parada' : 'crescendo'} em (${ponta(e).join(', ')})` : 'ainda na semente', e.L > c.sTrans ? ponta(e) : null);
     // O ramo vivo mais novo que ainda cresce (onde a planta está brotando agora).
     let nova = null;
