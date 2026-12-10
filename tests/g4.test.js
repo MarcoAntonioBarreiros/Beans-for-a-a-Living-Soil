@@ -9,7 +9,10 @@ import { balance } from '../src/sim/water.js';
 import { NADANDO, ENROLADO, FIXO, J2, BACTERIVORO } from '../src/sim/nematoide.js';
 
 // G4 — o espaço vivo: minhocas que cavam e devolvem o solo em coprólito, raiz que morre e vira
-// canal, nematoides que só andam molhados e argila que fecha as fendas com a chuva.
+// canal, nematoides que só andam molhados e argila que fecha as fendas com a chuva. A planta da P1 nasce
+// na partida; estes testes abrem a fase com ela no dia 14 (DIA, sem mexer na umidade), com raiz para
+// morrer e pontas para o J2.
+const DIA = 14;
 
 const estado = (w, sim) => {
   const h = createHash('sha256');
@@ -21,7 +24,7 @@ const estado = (w, sim) => {
 
 test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo, nematoides só na água, argila', () => {
   const fase = gerarFase(3);
-  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+  const w = new World(fase.semente, faseOptions(fase, { dia: DIA })), sim = new Simulation(w, false);
   // C1: a chuva vem pelo clima (forte, do tique 1 ao CHUVA), sem o roteiro de safra por cima.
   sim.clima.roteiro = false;
   const b0 = balance(w), mh = sim.minhocas, rz = sim.raizes, nm = sim.nematoides, ar = sim.argila;
@@ -50,7 +53,8 @@ test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo,
     }
     if (t === canal) {
       assert.equal(primeira.estado, 2, 'a primeira lateral virou canal');
-      for (const i of primeira.celulas) assert.notEqual(w.mat[i], M.RAIZ, 'sem raiz no canal');
+      // P1: as células da base que o eixo tomou ao engrossar (dono = outro ramo) continuam raiz viva dele.
+      for (const i of primeira.celulas) if (!rz.dono[i] || rz.dono[i] === primeira.id + 1) assert.notEqual(w.mat[i], M.RAIZ, `sem raiz no canal em (${i % w.width}, ${Math.floor(i / w.width)})`);
       assert.ok(primeira.celulas.some(i => w.mat[i] === M.AR), 'o miolo abriu');
       assert.ok(primeira.micelio > 0, 'o micélio cresceu na raiz morta');
     }
@@ -85,13 +89,19 @@ test('G4 — uma partida de 70 s: conservação, galeria aberta, canal no tempo,
 
 test('G4 — com água no poro, o J2 nada até a ponta da raiz e se fixa (ferida); sem água, enrola', () => {
   const fase = gerarFase(3);
-  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false), nm = sim.nematoides, W = w.width;
-  // Um J2 perto de uma ponta: o poro entre ele e a ponta fica cheio d'água (poro alagado).
+  const w = new World(fase.semente, faseOptions(fase, { dia: DIA })), sim = new Simulation(w, false), nm = sim.nematoides, W = w.width;
+  // Um J2 perto de uma ponta: o poro entre ele e a ponta fica cheio d'água (poro alagado). A ponta tem
+  // de estar na grade (P1: a que passa por cima de outra raiz ou da rede aberta é só desenho ali).
+  const naGrade = r => {
+    const e = r.eixo, n = e.length >> 1, x = e[2 * n - 2], y = e[2 * n - 1], d = r.raio + 3;
+    for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) { const i = w.index(x + dx, y + dy); if (w.mat[i] === M.RAIZ && sim.raizes.dono[i] === r.id + 1) return true; }
+    return false;
+  };
   let j2 = null, campo = null;
   for (const n of nm.lista) {
     if (n.tipo !== J2) continue;
     nm.procurar(w, n);
-    if (n.alvo >= 0) { j2 = n; campo = nm.campo(w, sim.raizes.ramos[n.alvo]); break; }
+    if (n.alvo >= 0 && naGrade(sim.raizes.ramos[n.alvo])) { j2 = n; campo = nm.campo(w, sim.raizes.ramos[n.alvo]); break; }
   }
   assert.ok(j2, 'algum J2 sente o exsudato de uma ponta');
   const d0 = nm.lerCampo(campo, w, j2.y * W + j2.x), poro = [];
@@ -114,7 +124,7 @@ test('G4 — com água no poro, o J2 nada até a ponta da raiz e se fixa (ferida
 test('G4 — a mesma semente dá a mesma partida viva', () => {
   const fase = gerarFase(7);
   const rodar = () => {
-    const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false);
+    const w = new World(fase.semente, faseOptions(fase, { dia: DIA })), sim = new Simulation(w, false);
     sim.actions.enqueue({ tique: 5, ferramenta: 'CHUVA', x: 0, y: 0, raio: 6 });
     for (let t = 0; t < 500; t++) sim.step();
     return estado(w, sim);

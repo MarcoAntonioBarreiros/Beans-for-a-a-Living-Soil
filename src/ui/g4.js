@@ -1,5 +1,6 @@
 import { M, P } from '../sim/params.js';
 import { NOME_ESTADO_RAIZ } from '../sim/raizviva.js';
+import { NOME_TIPO } from '../sim/raiz-forma.js';
 
 // Depuração do G4 no painel da fase: o que os sistemas vivos estão fazendo (com botões que levam a
 // câmera até eles) e a conectividade da fase ao longo do tempo (área aberta e se ainda existe
@@ -96,7 +97,7 @@ export function painelG4(fase, sim, aside, ir) {
       const p = rz.proximo(t);
       if (p) {
         const e = p.ramo.eixo, m = e.length >> 2, falta = p.ramo.estado === 0 ? `morre em ${Math.ceil(p.falta / P.TICK_HZ)} s` : `${NOME_ESTADO_RAIZ[p.ramo.estado]} há ${Math.floor((t - p.ramo.t0) / P.TICK_HZ)} s`;
-        por('raiz', `lateral ${p.ramo.id}: ${falta}; ${rz.canais} ramos já viraram canal`, [e[2 * m], e[2 * m + 1]]);
+        por('raiz', `${NOME_TIPO[p.ramo.tipo]} ${p.ramo.id}: ${falta}; ${rz.canais} ramos já viraram canal`, [e[2 * m], e[2 * m + 1]]);
       } else por('raiz', `${rz.canais} ramos viraram canal`, null);
     }
     const nm = sim.nematoides;

@@ -15,7 +15,8 @@ import { DRAW } from '../../sim/snapshot.js';
 // Valores de luz e emissão são guardados divididos por ENC (8), para caber também num alvo de 8 bits
 // quando o aparelho não renderiza em ponto flutuante.
 
-const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
+// A pele da raiz (205, P1) segura a luz como sólido, mas a arte dela já tem o volume (sem relevo nem detalhe).
+const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||(m>=200&&m!=205);}
 bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
 
 // Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 0,66 a 0,89 = solo, 1 =
@@ -199,7 +200,7 @@ void main(){
   if(uLit==0){color=vec4(min(albedo+em*.25+bloom*.5,1.),1.);return;}
   vec2 lu=cf/float(uD)/vec2(textureSize(uLight,0));
   vec3 L=texture(uLight,lu).rgb*ENC, S=texture(uSky,lu).rgb*ENC;
-  bool solidCell=!openCell(m)&&!liquidCell(m);
+  bool solidCell=!openCell(m)&&!liquidCell(m)&&m!=205;
   if(solidCell){
     // No sólido, a luz é a da própria célula (pixel nítido, como na pixel art): o contorno não
     // borra. Com a luz em 2 ou 4 células por amostra, fica a leitura suave (senão viram blocos).

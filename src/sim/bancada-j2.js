@@ -312,8 +312,8 @@ const MANEJO = { semente: 1, jw: 77, acima: 30 };
 function manejo() {
   const F = MANEJO;
   const direto = gerarFase(F.semente), conv = gerarFase(F.semente, { manejo: 'convencional' });
-  // O trecho: entre os dois primeiros colos (longe da planta), onde a palhada do direto é maior.
-  const sup = direto.faixas.superficie, colos = [...direto.colos].sort((a, b) => a - b);
+  // O trecho: entre as duas primeiras covas da G4 (fase.js, covasG4), onde a palhada do direto é maior.
+  const sup = direto.faixas.superficie, colos = [...direto.covas].sort((a, b) => a - b);
   const meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : direto.width >> 1;
   const x0 = meio - (F.jw >> 1), y0 = Math.max(0, sup[meio] - F.acima);
   const s = cena(); caixa(s, 0, W - 1, 0, H - 1, M.PEDRA);

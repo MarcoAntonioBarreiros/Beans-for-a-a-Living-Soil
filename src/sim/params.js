@@ -831,6 +831,85 @@ export const RAIZ_VIVA = Object.freeze({
   MICELIO_PONTAS: 5, MICELIO_PASSO: 6, PONTA: 14,
 });
 
+// P1 — a raiz do feijoeiro na fase (raizviva.js, raiz-forma.js; docs/raiz-p1.md). 1 célula ≈ 30 µm; o
+// dia do jogo tem CLIMA.DIA tiques. Uma planta por fase: o colo perto do meio (até COLO_BUSCA células
+// dele), a COLO_LONGE da galeria da anécica; entre os lugares possíveis, o de menor custo: COLO_PESO =
+// [por célula de rede aberta que o colo cruza (/4), por célula longe do meio].
+// A planta inteira se desenvolve na partida (pedido do Marco, 08/12): sem ?safra a partida começa na
+// semeadura (dia DIA_PADRAO = 0) e a raiz nasce na frente do jogador; com ?safra=, no dia DIA_SAFRA dela,
+// com a raiz já do tamanho daquele dia (o mesmo crescimento, adiantado).
+// Germinação: a radícula sai do ponto do colo (o fim do hipocótilo, sTrans) no dia PRINCIPAL.t0 e desce
+// pela transição até virar a principal. O hipocótilo sobe do mesmo ponto a partir do dia HIPOCOTILO.t0
+// e rompe a superfície no dia HIPOCOTILO.emerge (V1); segue no mesmo ritmo até o topo da janela.
+// Grossura (crescimento secundário): cada trecho do eixo nasce com a fração K0 da largura da peça e
+// engrossa até KMAX em CHEIA dias de idade (curva suave). KMAX é 1 no colo e na transição e cai na
+// principal até LONGE[1] a LONGE[0] células abaixo dela. Os ramos de 1ª e 2ª ordem já nascem com a
+// grossura da peça (os fios). A cada ENGROSSA tiques, o eixo toma as células que a grossura nova cobre
+// (inclusive as dos filhos, cuja base fica dentro dele).
+// Colo: LINHA células da peça linha-do-solo ficam acima da superfície (a emenda verde-creme cai na
+// linha do solo); COLO_SOLO células de colo enterrado; a transição (TRANSICAO, 175 → 55) e a principal.
+// Ordens (o motor de prévia do lote 22, motor-ciclo/ciclo_motor.js, convertido: 1 mm ≈ 33 células):
+// v = velocidade inicial (células por dia), tau = dias para cair a 1/e, max = comprimento máximo
+// [mín, máx] (sorteado; 0 = sem), t0 = dia em que brota, grav = quanto o rumo volta ao alvo por célula,
+// alvo = ângulo de equilíbrio (graus a partir da vertical, para o lado do ramo), nut = circumnutação
+// (amplitude em graus) e lambda (comprimento de onda em células), tort = tortuosidade (o rumo deriva
+// até tort graus, num ruído suave de comprimento de onda onda células: o solo não é igual em toda
+// parte), var = quanto o alvo de cada ramo varia (± graus). Filhos: brotam a cada PASSO
+// [mín, máx] células da mãe, quando a ponta dela já passou ATRAS células adiante, saindo a SAI graus
+// da mãe, lados alternados. Basais: o verticilo na base da transição (ANGS, graus da vertical).
+// Adventícias: brotam do colo enterrado (PROF células abaixo da superfície) no dia t0, a ANG graus.
+// Finas novas (renovação): cada ramo de 1ª ordem ganha uma a cada RENOVA dias, até o dia RENOVA_ATE.
+export const RAIZ_P1 = Object.freeze({
+  DIA_SAFRA: { V0: 0, V1: 5, V2: 10, V3: 15, V4: 24, R1: 33, R3: 42, R5: 52, R7: 65, R9: 80 }, DIA_PADRAO: 0,
+  HIPOCOTILO: { t0: 1.2, emerge: 5 },
+  GROSSURA: { K0: { hipocotilo: 0.3, radicula: 0.35 }, CHEIA: 30, LONGE: [700, 0.5] }, ENGROSSA: 30,
+  COLO_BUSCA: 520, COLO_LONGE: 200, COLO_PESO: [0.005, 0.007], LINHA: 65, COLO_SOLO: 0, TRANSICAO: 200,
+  PRINCIPAL: { v: 860, tau: 24, max: 0, t0: 0.6, grav: 0.004, alvo: 0, nut: 5, lambda: 170, tort: 7, onda: 170, var: 0 },
+  BASAL: { v: 430, tau: 30, max: 0, t0: 1.5, grav: 0.0015, alvo: 58, nut: 4, lambda: 120, tort: 12, onda: 150, var: 10, ANGS: [-72, -52, -34, 38, 56, 76] },
+  ADVENTICIA: { v: 300, tau: 24, max: 0, t0: [12, 16, 20], grav: 0.0012, alvo: 72, nut: 4, lambda: 120, tort: 12, onda: 130, var: 8, PROF: [40, 110, 160], ANG: 84 },
+  LATERAL: { v: 230, tau: 13, max: 0, grav: 0.0025, alvo: 62, nut: 4, lambda: 90, tort: 16, onda: 110, var: 14, PASSO: [120, 200], ATRAS: 400, SAI: 75 },
+  FINA: { v: 100, tau: 6, max: [150, 420], grav: 0.002, alvo: 50, nut: 7, lambda: 50, tort: 22, onda: 70, var: 20, PASSO: [90, 180], ATRAS: 160, SAI: 68 },
+  RENOVA: 2, RENOVA_ATE: 60,
+  // A ponta escolhe o rumo a cada célula: CANDIDATOS rumos a GIRO radianos um do outro em volta do
+  // rumo (gravitropismo + circumnutação), cada um olhando as células a OLHA de distância, no eixo e
+  // nas duas bordas. Pesos: POROS (ar pequeno), AGUA, UMIDO (× umidade relativa), COMPACTADO, OUTRA
+  // (raiz de outro ramo, ou dela mesma longe da ponta), PONTE (o que ela cruza por cima: rede aberta,
+  // colônia, gás, corpo, o caminho da validação), ACASO (sorteio); BLOQUEIO = mineral duro e céu. Cada candidato perde RETO por passo de GIRO que vira, grav
+  // × GRAVI por radiano longe do alvo e SUBIR se aponta para cima (seno abaixo de SOBE); o rumo vira no
+  // máximo CURVA radianos por célula; com tudo fechado à frente, deflete (até DEFLETE passos de GIRO
+  // para um lado). Sem rumo livre, espera (PARADA tiques) e tenta de novo;
+  // depois de DESISTE tentativas, para. Fora da fase (BORDA células dos lados, FUNDO acima do fundo),
+  // o ramo sai da fase. Solo seco (umidade relativa abaixo de SECO/256) cresce LENTO/256; compactado,
+  // DURO/256 (no convencional, o compactado é bloqueio: o pé-de-grade segura a raiz).
+  CANDIDATOS: 5, GIRO: 0.22, OLHA: [3, 6, 10], CURVA: 0.07, DEFLETE: 7, RETO: 2, GRAVI: 4000, SOBE: -0.3, SUBIR: 24,
+  POROS: 3, AGUA: 2, UMIDO: 6, COMPACTADO: -12, OUTRA: -6, PONTE: -3, ACASO: 3, BLOQUEIO: -100,
+  PARADA: 90, DESISTE: 20, BORDA: 3, FUNDO: 6, SECO: 64, LENTO: 64, DURO: 80,
+  // A raiz cresce a cada RODA tiques; ao montar a fase, avança até o dia da partida em passos de AVANCO dias.
+  RODA: 2, AVANCO: 0.05,
+  // Pele (render/raiz.js): de jovem (creme translúcida) a madura entre MADURA [início, fim] dias de
+  // idade; a principal suberiza entre SUBERIZA dias. Pelos: na zona PELOS[tipo] = [de, até] células
+  // atrás da ponta, de PELO[tipo] = [mín, máx] células, enquanto o ramo cresce ou parou há menos de
+  // PELO_VIDA dias.
+  MADURA: [1.5, 3], SUBERIZA: [8, 14], PELO_VIDA: 4,
+  PELOS: { principal: [12, 150], lateral: [6, 80], fina: [3, 40] }, PELO: { principal: [5, 22], lateral: [3, 13], fina: [2, 8] },
+  // Células de borda (render/raiz.js): BORDA_N[família] em volta de cada coifa que cresce; cada uma solta,
+  // anda BORDA_ANDA células por tique para fora e some depois de BORDA_VIDA tiques (e outra solta).
+  BORDA_N: { principal: 6, lateral: 3, fina: 2 }, BORDA_VIDA: 900, BORDA_ANDA: 0.005,
+  // Cor das células da raiz na grade (neutra: o desenho é a pele; a cor da célula só guarda o estado,
+  // que tinge a pele pela razão com COR) e a lesão da ferida (raio FERIDA_R).
+  COR: [200, 178, 136], LESAO: [150, 92, 58], FERIDA_R: 3,
+  // Seca: a cada SECA_PASSO tiques, a umidade relativa em volta do ramo (média, /256); abaixo de
+  // ENCOLHE ele encolhe (a borda vira ar: a fresta; FRESTA = fração da meia-largura, ao menos 1 célula)
+  // e os pelos murcham; acima de INCHA volta.
+  SECA_PASSO: 90, ENCOLHE: 40, INCHA: 90, FRESTA: 0.12,
+  // Morte (G4, a agenda): as finas maduras, de ao menos MORTE_MIN células; na planta que nasce na
+  // partida, a agenda pega na hora a fina mais velha, de ao menos MORTE_IDADE dias.
+  MORTE_MIN: 300, MORTE_IDADE: 6,
+  // Quanto em volta de cada bicho a raiz não toma (células): o colêmbolo (do centro), o nematoide (de
+  // qualquer ponto do corpo), o protozoário e o ácaro.
+  BICHO: { COLEMBOLO: 12, NEMATOIDE: 3, PROTOZOARIO: 4, ACARO: 9 },
+});
+
 // G4 — nematoides (nematoide.js). J2 (juvenis que procuram raiz) e machos (vagam), num total entre
 // 10 e 30. Só nadam na água: numa célula de água ou encostados nela (a borda da água); a umidade da
 // parede, que não se vê, não conta. Sem água enrolam aos poucos (ENROLA/256 do que falta, por tique;

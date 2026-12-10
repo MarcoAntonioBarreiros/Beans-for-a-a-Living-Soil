@@ -109,9 +109,10 @@ test('kit de teste — cada carga pela fila, com os livros da água e do gás fe
 
 // Na fase da semente 3: o "ir" a cada coisa nova do E1 (cisto, rabditídeo, ponta viva) e às do J2
 // (bolsão anóxico, colônia do arsenal), o "ir" com ele morto, o kit e os pincéis do J2 e do E1.
+// P1: a planta abre no dia 14 (no dia 0 a semente ainda não germinou: não há ponta viva).
 function roteiro() {
   const fase = gerarFase(3);
-  const w = new World(fase.semente, faseOptions(fase)), sim = new Simulation(w, false), c = sim.colembolo;
+  const w = new World(fase.semente, faseOptions(fase, { dia: 14 })), sim = new Simulation(w, false), c = sim.colembolo;
   const b0 = balance(w), passos = n => { for (let t = 0; t < n; t++) { sim.step(); assert.ok(!dentro(w, c), `t${w.tick}: no sólido em ${c.cx},${c.cy}`); } };
   const ponta = sim.raizes.ramos.filter(r => sim.raizes.viva(r.id)).map(r => { const e = r.eixo, n = e.length >> 1; return [e[2 * n - 2], e[2 * n - 1]]; });
   const cisto = sim.protozoarios.lista.find(p => p.estado === CISTO || p.estado === ENCISTANDO);

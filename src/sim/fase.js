@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, FASE as F, INSUMOS as I, CLIMA } from './params.js';
+import { M, P, CAP, SOL, FASE as F, INSUMOS as I, CLIMA, RAIZ_VIVA } from './params.js';
 import { hash } from './rng.js';
 import { Octave } from './gen.js';
 import { Root } from './root.js';
@@ -6,7 +6,7 @@ import { TEX, SENO, cosT, sinT, ladrilho, corQuartzo, corNodulo, corPelota, corP
 import { paletaDe, paintedOptions } from './pintura.js';
 import { validar } from './validacao.js';
 import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE, CONTA } from './recife.js';
-import { plantarRaizes } from './raizviva.js';
+import { plantarColo } from './raizviva.js';
 
 // Gerador de fase (etapa G1 de docs/gerador-fase.md). A partir da semente, e só dela:
 //   1. as faixas (superfície com palhada, horizonte A, pé-de-grade, horizonte B, fundo);
@@ -750,8 +750,10 @@ export class Gerador {
     this.mat[i] = m; this.anchor[i] = 1; this.wat[i] = agua; this.sol[i] = sol; this.solk[i] = solk; this.tex[i] = 0;
     this.cor(i, c);
   }
-  insumos(colos) {
+  insumos(colos, meia = 0, livre = null) {
     const { W, H, seed } = this, reg = {};
+    // P1: a coluna do colo (onde a planta nasce e engrossa) fica sem lente de calcário.
+    const cruza = (x0, y0, x1, y1) => livre && x1 >= livre.x && x0 < livre.x + livre.w && y1 >= livre.y && y0 < livre.y + livre.h;
     const cal = [[214, 208, 192], [198, 192, 178], [226, 222, 208], [188, 184, 170]];
     const sfo = [[150, 140, 132], [196, 184, 176], [182, 170, 164], [222, 212, 200]];
     // Calagem: lentes de calcário na camada de superfície.
@@ -760,7 +762,7 @@ export class Gerador {
     for (let k = 0; k < nCal; k++) for (let t = 0; t < 30; t++) {
       const x = 20 + this.rnd(480) % (W - 40), L = I.CALCARIO_L + this.rnd(480) % (I.CALCARIO_L_VAR + 1);
       const y = this.sup[x] + I.CALCARIO_PROF[0] + this.rnd(480) % (I.CALCARIO_PROF[1] + 1), A = Math.max(2, L >> 2);
-      if (!this.matriz(y * W + x)) continue;
+      if (!this.matriz(y * W + x) || cruza(x - L, y - A, x + L, y + A)) continue;
       for (let dy = -A; dy <= A; dy++) for (let dx = -L; dx <= L; dx++) {
         const xx = x + dx, yy = y + dy;
         if (xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1 || dx * dx * A * A + dy * dy * L * L > L * L * A * A) continue;
@@ -776,7 +778,7 @@ export class Gerador {
     // Sulco de plantio: grânulos de superfosfato dos dois lados do colo de cada planta.
     let granulos = 0;
     for (const cx of colos) for (const lado of [-1, 1]) for (let k = 0; k < I.SUPERFOSFATO_N; k++) {
-      const x = cx + lado * (I.SUPERFOSFATO_DX + this.rnd(482) % (I.SUPERFOSFATO_DX_VAR + 1));
+      const x = cx + lado * (meia + I.SUPERFOSFATO_DX + this.rnd(482) % (I.SUPERFOSFATO_DX_VAR + 1));
       const y = this.sup[Math.max(0, Math.min(W - 1, x))] + I.SUPERFOSFATO_DY + this.rnd(482) % (I.SUPERFOSFATO_DY_VAR + 1);
       const r = I.SUPERFOSFATO_R + (this.rnd(482) & 1);
       let n = 0;
@@ -865,6 +867,20 @@ export class Gerador {
 
 // Gera a fase da semente. Se a validação não passar depois das correções, sorteia de novo (com uma
 // semente derivada) e registra; devolve tudo o que o mundo, a sobreposição e os testes usam.
+// As três covas da G4 (antes da P1 a fase tinha três plantas, uma em cada): as bancadas cortam a fase
+// entre as duas primeiras, como antes, para os recortes aprovados não mudarem de lugar. Não há planta
+// nelas (a planta da P1 é uma só, em `colos`).
+function covasG4(g, REDE) {
+  const { W, seed } = g, K = RAIZ_VIVA, anec = g.galerias.filter(a => a.tipo === REDE.ANECICA).map(a => a.pontos[0]);
+  const xs = [], vao = Math.floor((W - 2 * K.BORDA) / (K.PLANTAS + 1));
+  for (let t = 0; xs.length < K.PLANTAS && t < 200; t++) {
+    const x = K.BORDA + hash(seed, t, 0, 400) % (W - 2 * K.BORDA);
+    if (anec.some(a => Math.abs(a - x) < K.ANEC_LONGE) || xs.some(o => Math.abs(o - x) < vao)) continue;
+    xs.push(x);
+  }
+  return xs.sort((a, b) => a - b);
+}
+
 export function gerarFase(semente, opcoes = {}) {
   const registro = [];
   let tentativa = 0, g, v;
@@ -885,36 +901,37 @@ export function gerarFase(semente, opcoes = {}) {
     tentativa++;
     registro.push(`A semente ${s} não passou na validação depois das correções; sorteio de novo.`);
   }
+  // O recife primeiro, como antes da P1 (os jardins aprovados não mudam). O colo da planta (P1) não
+  // carimba nada: só escolhe o lugar; a planta nasce na partida e passa por cima do recife (ponte).
   const recife = semearRecife(g, v);
+  const colo = plantarColo(g, REDE, v);
   const especies = recife.porEspecie.map((n, e) => n ? `${n} ${NOME_ESPECIE[e]}` : '').filter(Boolean).join('; ');
   registro.push(`Recife: ${recife.colonias.length} colônias (${especies}); ${recife.crescem.length} crescem durante a partida; `
     + `${recife.canteiros.length} canteiros (${recife.jardins} de jardim, ${recife.desertos} de deserto), `
     + `${recife.colonias.filter(c => c.estrato === 'arvore').length} árvores; `
     + `no máximo ${recife.familiasMax} famílias de cor e ${recife.arvoresMax} árvores por tela. Superfície coberta: `
     + recife.cobertura.map((c, z) => `${NOME_ZONA_RECIFE[z]} ${c}%`).join(', ') + '.');
-  // G4, depois do recife (os jardins aprovados não mudam): a galeria da anécica viva, alargada, e a
-  // raiz viva da safra atual (o caminho com folga e os abrigos da validação ficam livres).
+  // G4, depois do recife (os jardins aprovados não mudam): a galeria da anécica viva, alargada.
   registro.push(g.galeriaDaMinhoca(recife));
-  const vivas = plantarRaizes(g, REDE, v);
-  registro.push(vivas.registro);
-  // J2, Parte A: o arsenal do recife (colônias de munição, com a faixa de rizóbio no sulco de cada
-  // planta) e os insumos (calagem, superfosfato no sulco, estoques do óxido, bolsões anóxicos).
-  const arsenal = recife.arsenal(vivas.colos, x => g.sup[x]);
+  registro.push(colo.registro);
+  // J2, Parte A: o arsenal do recife (colônias de munição, com a faixa de rizóbio no sulco, dos dois
+  // lados do colo) e os insumos (calagem, superfosfato no sulco, estoques do óxido, bolsões anóxicos).
+  const arsenal = recife.arsenal(colo.sulco, x => g.sup[x]);
   delete recife.arsenal;
   recife.arsenalFeito = arsenal;
-  const ins = g.insumos(vivas.colos);
+  const ins = g.insumos(colo.colos, colo.meiaSolo, colo.reserva);
   registro.push(`Manejo: plantio ${g.manejo}${g.manejo === 'convencional' ? ' (pouca palha, agregados sem EPS, pé-de-grade logo abaixo da camada revolvida)' : ' (palhada inteira, agregados com EPS)'}. `
     + `Arsenal do recife: ${Object.entries(arsenal).map(([k, n]) => `${n} ${k}`).join(', ')}. `
     + `Insumos: ${ins.calcario} lentes de calcário, ${ins.superfosfato} grânulos de superfosfato no sulco; ${ins.oxidos} células de óxido com Fe e P. `
     + `Bolsões anóxicos: ${ins.anoxicos.length} (${ins.anoxicos.map(b => `em (${b.x}, ${b.y}), ${b.gas} de gás${b.fosfina ? `, ${b.fosfina} de fosfina` : ''}`).join('; ')}).`);
   return {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H, manejo: g.manejo,
-    anoxicos: ins.anoxicos, anoxicas: ins.anoxicas, colos: vivas.colos,
+    anoxicos: ins.anoxicos, anoxicas: ins.anoxicas, colos: colo.colos, covas: covasG4(g, REDE),
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
     sol: g.sol, solk: g.solk, recife,
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
-    trilha: g.trilha, trilhaRaio: g.trilhaRaio, raizesVivas: vivas.ramos, validacao: v, registro,
+    trilha: g.trilha, trilhaRaio: g.trilhaRaio, raizesVivas: { plano: colo.plano }, validacao: v, registro,
   };
 }
 
@@ -950,11 +967,16 @@ export function faseOptions(fase, op = {}) {
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
   const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,
     rede: fase.rede, raizesVivas: fase.raizesVivas, anoxicas: fase.anoxicas,
+    // P1: a raiz que cresce não toma o caminho com folga nem os abrigos da validação.
+    caminho: fase.validacao?.caminho ?? null, folga: fase.validacao?.folga ?? F.FOLGA,
     // J1: onde o colêmbolo começa (ao lado da boca de um bioporo: as galerias anécicas, que abrem na
     // superfície) e onde renasce (os abrigos que a validação garante alcançáveis).
     bocas: fase.galerias.filter(g => g.tipo === REDE.ANECICA).map(g => ({ x: g.boca[0], y: g.boca[1], r: g.raio, viva: g.ateOFundo })),
     abrigos: fase.validacao?.abrigos ?? [],
     // C1: o ponto da safra (a memória da chuva começa por ele) e o manejo (Parte C: onde fica o pé).
-    safra: op.safra ?? null, manejo: fase.manejo };
+    safra: op.safra ?? null, manejo: fase.manejo,
+    // P1: o dia da planta no começo da partida (os testes do G4 abrem com a raiz já crescida), sem mexer
+    // na umidade; sem ele, o dia vem da ?safra= (ou a semeadura).
+    dia: op.dia ?? null };
   return { ...paintedOptions(scene), aw: P.ACTIVE_W, ah: P.ACTIVE_H, maxAw: fase.width, maxAh: fase.height, finite: true, recifeDados: fase.recife, g4 };
 }

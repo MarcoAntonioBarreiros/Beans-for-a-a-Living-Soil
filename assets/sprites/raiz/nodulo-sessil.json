@@ -1,0 +1,106 @@
+{
+  "objeto": "nodulo do feijoeiro SEM pedunculo (sessil), brotando da raiz, + bainha de tecido da raiz",
+  "origem": "copia exata do lote 13 (oficial) sem o pescoco; mascara = zona infectada, como no lote 13 (o motor tinge: rosado ativo, verde inativo, marrom morto)",
+  "cor": "o nodulo ativo e rosado (leg-hemoglobina) em qualquer tamanho; a base neutra (branca/cinza) e so para o motor tingir. Primordio sem tingir = estagio antes da leg-hemoglobina",
+  "pivo": "ponto da SUPERFICIE da raiz sob o centro do nodulo; o motor orienta pela normal da raiz (nodulo para fora)",
+  "afunda": "quantos px a base do nodulo fica dentro da raiz (a raiz, desenhada por cima, cobre)",
+  "ordem": "nodulo (ou -miolo) -> raiz por cima -> bainha por cima. Com os -miolo numa camada so + contorno no conjunto, nenhuma junta tem linha escura",
+  "bainha": "tecido da raiz (paleta da raiz, mascara #FFFFFF = cortex, tinge com os estados da raiz) subindo pela base do nodulo em concordancia concava; mesmo quadro e mesmo pivo do nodulo; contorno so na borda de fora (aberto embaixo, onde continua a raiz, e do lado do nodulo)",
+  "estados": {
+    "1-primordio": {
+      "arquivo": "nodulo-sessil-1-primordio.png",
+      "mascara": "nodulo-sessil-1-primordio-mascara.png",
+      "miolo": "nodulo-sessil-1-primordio-miolo.png",
+      "bainha": "nodulo-sessil-1-primordio-bainha.png",
+      "bainha_mascara": "nodulo-sessil-1-primordio-bainha-mascara.png",
+      "bainha_miolo": "nodulo-sessil-1-primordio-bainha-miolo.png",
+      "tamanho": [
+        36,
+        31
+      ],
+      "pivo": [
+        18,
+        27
+      ],
+      "afunda": 2,
+      "contorno_nodulo": "#2B2119",
+      "contorno_bainha": "#423224"
+    },
+    "2-jovem": {
+      "arquivo": "nodulo-sessil-2-jovem.png",
+      "mascara": "nodulo-sessil-2-jovem-mascara.png",
+      "miolo": "nodulo-sessil-2-jovem-miolo.png",
+      "bainha": "nodulo-sessil-2-jovem-bainha.png",
+      "bainha_mascara": "nodulo-sessil-2-jovem-bainha-mascara.png",
+      "bainha_miolo": "nodulo-sessil-2-jovem-bainha-miolo.png",
+      "tamanho": [
+        66,
+        61
+      ],
+      "pivo": [
+        32,
+        56
+      ],
+      "afunda": 4,
+      "contorno_nodulo": "#2B2119",
+      "contorno_bainha": "#423224"
+    },
+    "3-maduro": {
+      "arquivo": "nodulo-sessil-3-maduro.png",
+      "mascara": "nodulo-sessil-3-maduro-mascara.png",
+      "miolo": "nodulo-sessil-3-maduro-miolo.png",
+      "bainha": "nodulo-sessil-3-maduro-bainha.png",
+      "bainha_mascara": "nodulo-sessil-3-maduro-bainha-mascara.png",
+      "bainha_miolo": "nodulo-sessil-3-maduro-bainha-miolo.png",
+      "tamanho": [
+        102,
+        102
+      ],
+      "pivo": [
+        50,
+        95
+      ],
+      "afunda": 6,
+      "contorno_nodulo": "#2B2119",
+      "contorno_bainha": "#423224"
+    },
+    "4-senescente": {
+      "arquivo": "nodulo-sessil-4-senescente.png",
+      "mascara": "nodulo-sessil-4-senescente-mascara.png",
+      "miolo": "nodulo-sessil-4-senescente-miolo.png",
+      "bainha": "nodulo-sessil-4-senescente-bainha.png",
+      "bainha_mascara": "nodulo-sessil-4-senescente-bainha-mascara.png",
+      "bainha_miolo": "nodulo-sessil-4-senescente-bainha-miolo.png",
+      "tamanho": [
+        102,
+        102
+      ],
+      "pivo": [
+        50,
+        95
+      ],
+      "afunda": 6,
+      "contorno_nodulo": "#2B2119",
+      "contorno_bainha": "#423224"
+    },
+    "5-velho-oco": {
+      "arquivo": "nodulo-sessil-5-velho-oco.png",
+      "mascara": "nodulo-sessil-5-velho-oco-mascara.png",
+      "miolo": "nodulo-sessil-5-velho-oco-miolo.png",
+      "bainha": "nodulo-sessil-5-velho-oco-bainha.png",
+      "bainha_mascara": "nodulo-sessil-5-velho-oco-bainha-mascara.png",
+      "bainha_miolo": "nodulo-sessil-5-velho-oco-bainha-miolo.png",
+      "tamanho": [
+        100,
+        97
+      ],
+      "pivo": [
+        50,
+        90
+      ],
+      "afunda": 6,
+      "contorno_nodulo": "#2B2119",
+      "contorno_bainha": "#423224"
+    }
+  }
+}

@@ -2877,6 +2877,65 @@ assim. Agora a cor só vai embora na seca longa, contada em dias seguidos sem ch
 - `c1b` e `c1b3` passam a usar os botões novos; o teste dos blocos do roteiro pula o par com veranico
   longo.
 
+## 2026-12-08 — C1 aprovado; começa a P1 (a raiz na fase), branch `planta-p1`
+
+- **C1 aprovado** pelo Marco (Partes A, B e C, com o B3 "a cor só vai embora na seca longa").
+- **Lote 22 (planta) aprovado.** Arte em `deep-roots-arte/A2/oficiais/lote22-planta/` (raiz,
+  feijoeiro, macro e os motores de prévia em `motor-ciclo/`, que são referência de lógica, não código
+  do jogo); o nódulo é o séssil do lote 13 (`lote13-nodulo/`).
+- **Safra de ~90 minutos:** o dia do jogo tem 1 minuto (`CLIMA.DIA` = 1800 tiques) e a safra, ~90 dias.
+- **Ordem: P1 e depois P2.** P1 = a raiz na fase (esqueleto que cresce, pele do lote 22, nódulos,
+  estados, bancada `?cena=p1`); P2 = feijoeiro animado, macro do solo e zoom.
+- O pedido está em `docs/raiz-p1.md` (cópia do `handoff-p1-raiz.md`) e o plano da planta em
+  `docs/planta.md`.
+- Branch `planta-p1` a partir da `main`; o Pages serve a `planta-p1` enquanto o Marco testa.
+
+## 2026-12-09 — P1: a raiz na fase, pronta para o teste do Marco
+
+O que ficou decidido (os valores marcados "(confirmar)" são escolhas minhas, à espera do teste):
+- **A planta inteira se desenvolve pelos estágios, desde a semeadura** (pedido do Marco: "a planta
+  INTEIRA tem que se desenvolver e pelos vários estágios"). A partida começa no dia 0
+  (`RAIZ_P1.DIA_PADRAO`); `?safra=` abre no dia do estágio (`DIA_SAFRA`), com a raiz daquele tamanho. A
+  P2 faz a parte aérea pelos mesmos estágios.
+- **Germinação** (confirmar os dias): a radícula sai do ponto do colo no dia 0,6 e desce reta pela
+  transição até virar a principal; o hipocótilo sobe do mesmo ponto a partir do dia 1,2 e rompe a
+  superfície no dia 5 (V1). Acima do chão o colo é só desenho (ponte), a planta sobe para o ar.
+- **Engrossamento** (confirmar): um fator por nó do eixo. O hipocótilo engrossa por inteiro (cilindro
+  com cúpula, não ovo); a principal pela idade de cada trecho, mais fina quanto mais funda
+  (`GROSSURA.LONGE`); a transição liga os dois com o afunilamento da peça; cheio em 30 dias. O eixo
+  toma, ao engrossar, as células da base dos ramos que brotaram dele (não as do nódulo nem as da ferida).
+- **O gerador não carimba mais a raiz.** Só escolhe o lugar do colo: uma planta por fase (antes eram
+  três), perto do meio, longe da anécica, por cima de pouca rede aberta. Lentes de calcário ficam fora
+  do retângulo do colo; o sulco (rizóbio e superfosfato) fica dos dois lados, fora da largura do colo.
+- **Pontes:** a raiz passa desenhada por cima da rede aberta, colônia, gás, corpo, água com soluto, o
+  caminho com folga da validação e o colo acima do chão, sem ocupar a célula (corte de um mundo de três
+  dimensões); só o mineral duro (pedra, quartzo, calcário) a para.
+- **O recife aprovado não muda:** é semeado antes de escolher o colo, como antes da P1, e a planta passa
+  por cima dele. O arsenal fica fora dos abrigos da validação (sem as raízes carimbadas, o sorteio
+  chegou a pôr munição dentro de um abrigo) e, se o sorteio não acha o mínimo de uma colônia, varre os
+  candidatos com passo largo.
+- **Recortes das bancadas:** as bancadas do J2 e do C1 que cortavam a fase "entre as duas primeiras
+  plantas" cortam entre as duas primeiras covas da G4 (`covasG4`, o mesmo sorteio de antes): os recortes
+  aprovados não mudam de lugar.
+- **Morte:** a agenda escolhe na hora a fina mais velha (de ao menos 6 dias e 300 células); com nenhuma
+  ainda, espera.
+- **Desenho** (render/raiz.js): só a pele do lote 22 (a raiz pintada antiga saiu), sem linha escura nas
+  juntas, furos de 1 px tapados antes do contorno; nódulo séssil do lote 13 com a bainha dobrada ao
+  longo da raiz; pelos na zona jovem; células de borda soltando da coifa; trecho velho suberizado; seco
+  encolhe (fresta de ar em volta) e os pelos murcham.
+- **Bancada `?cena=p1`** (sim/bancada-p1.js): recorte 512 × 640 da semente 3 em volta do colo, com 64
+  linhas de céu por cima (o painel cobre o alto). Cinco experimentos: crescendo (dia 0, relógio da
+  planta ×4, `op.acel`), úmido × seco, nódulos, feridas e Fusarium, bebe e absorve. Os botões são a
+  ação `P1` (AGUA, RIZOBIO, FERIR, FUSARIUM), aplicada dentro da simulação. A minhoca quebrando as
+  finas fica na fase.
+- **Painel da fase:** seção "P1: a raiz" com "ir" para a planta, a ponta da principal, a ponta mais
+  nova, nódulos, feridas, ramos secos e mortos.
+- **Testes:** os do G4 e o da depuração abrem a fase no dia 14 (`faseOptions(fase, { dia })`, sem mexer
+  na umidade); o do J2 escolhe uma ponta que está na grade; o do canal confere só as células que
+  continuam do ramo. `tests/p1.test.js` é novo.
+- **Em aberto:** não há arte da semente na escala da fase (o feijoeiro do lote 22 é macro); perguntar ao
+  Marco.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
