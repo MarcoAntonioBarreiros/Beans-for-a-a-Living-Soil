@@ -1,7 +1,7 @@
 import { M, CAP, FASE as F, RAIZ_VIVA as K, RAIZ_P1 as R, CARGAS as CG, CLIMA } from './params.js';
 import { hash } from './rng.js';
 import { ESPECIE, recolorir, detrito } from './recife.js';
-import { EIXO, BASAL, ADVENTICIA, LATERAL, FINA, ORDEM, FORMAS, SEM_BASE, COLO, dentro, meiaEm, pecaEm, planoDoColo, celulasDoColo } from './raiz-forma.js';
+import { EIXO, BASAL, ADVENTICIA, LATERAL, FINA, ORDEM, FORMAS, SEM_BASE, COLO, dentro, meiaEm, pecaEm, planoDoColo, celulasDoColo, plantula, plantulaEm } from './raiz-forma.js';
 import { PECAS } from './raiz-pecas.js';
 
 // A raiz viva da safra (G4, refeita na P1: docs/raiz-p1.md). Uma planta por fase, que se desenvolve na
@@ -69,14 +69,24 @@ export function plantarColo(g, REDE, v) {
   const aberto = i => { const r = g.rede[i]; return r > 0 && r < 16; };
   const anec = g.galerias.filter(a => a.tipo === REDE.ANECICA).map(a => a.pontos[0]);
   const meia = 90, jitter = hash(seed, 0, 0, 640) % 33 - 16;
-  // Perto do meio, longe da anécica, tapando pouca rede aberta (o colo é ponte sobre ela).
+  // Perto do meio, longe da anécica, tapando pouca rede aberta e pouco mineral duro (o colo e a semente
+  // passam por cima deles, desenhados). Conta o colo até a principal e tudo o que a semente varre ao subir
+  // do lugar dela até a superfície.
+  const duro = i => { const m = g.mat[i]; return m === M.PEDRA || m === M.QUARTZO || m === M.CALCARIO; };
   let melhor = null;
   for (let d = 0; d <= R.COLO_BUSCA; d += 8) for (const lado of d ? [1, -1] : [1]) {
     const cx = (W >> 1) + jitter + lado * d;
     if (cx < meia + 20 || cx > W - meia - 20 || anec.some(a => Math.abs(a - cx) < R.COLO_LONGE)) continue;
-    const p = planoDoColo(cx, g.sup[cx], R), y1 = Math.min(H - 1, p.topo + p.sPrinc + 4);
+    const p = planoDoColo(cx, g.sup[cx], R), s0 = plantula(p, p.topo + p.sTrans, 0, false);
+    if (s0.x1 > W - 20) continue;
+    const xa = Math.max(0, Math.min(cx - meia, s0.x0)), xb = Math.min(W - 1, Math.max(cx + meia, s0.x1));
     let abertas = 0;
-    for (let y = 0; y <= y1; y += 2) for (let x = cx - meia; x <= cx + meia; x += 2) if (y > g.sup[x] && aberto(y * W + x)) abertas++;
+    for (let y = 0; y <= Math.min(H - 1, p.topo + p.sPrinc + 4); y += 2) for (let x = cx - meia; x <= cx + meia; x += 2) if (y > g.sup[x] && aberto(y * W + x)) abertas++;
+    for (let y = 0; y <= Math.min(H - 1, s0.y1); y += 2) for (let x = xa; x <= xb; x += 2) {
+      if (x >= cx - meia && x <= cx + meia) continue;
+      const i = y * W + x;
+      if (y > g.sup[x] && (aberto(i) || duro(i))) abertas++;
+    }
     const custo = abertas * R.COLO_PESO[0] + d * R.COLO_PESO[1];
     if (!melhor || custo < melhor.custo) melhor = { p, abertas, custo };
   }
@@ -132,6 +142,8 @@ export class Raizes {
     // (s, v) de cada célula de raiz (e das que a ponta ainda vai cobrir) e a distância ao eixo (×4).
     this.bS = new Uint16Array(N); this.bV = new Int8Array(N); this.bD = new Uint8Array(N);
     this.ponte = new Uint8Array(N);
+    // A plântula (a semente no gancho): as células que ela ocupa (corpo = 1; dono 0) e a geometria de agora.
+    this.corpo = null; this.pl = null;
     this.feridas = new Set(); this.feridasVistas = new Set();
     this.canais = 0; this.podres = 0;
     this.ocupado = null;
@@ -213,17 +225,28 @@ export class Raizes {
       const lado = (k + hash(this.semente, 3, 0, 641)) & 1 ? 1 : -1;
       e.planos.push({ tipo: ADVENTICIA, s: p.sLinha + R.LINHA + R.ADVENTICIA.PROF[k], abs: Math.PI / 2 + lado * R.ADVENTICIA.ANG * RAD, lado, t: t * CLIMA.DIA });
     });
+    // A semente no gancho (a plântula): ocupa as células dela desde a semeadura.
+    if (p.semente) { this.corpo = new Uint8Array(W * H); this.plMarca = new Uint8Array(W * H); this.pl = { g: null, cel: [], fora: false }; }
     // Avança até o dia da partida.
     const dia = op.dia ?? R.DIA_PADRAO;
     this.base = Math.round(dia * CLIMA.DIA);
-    for (let t = 0; t < this.base; t = Math.min(this.base, t + R.AVANCO * CLIMA.DIA)) { this.agora = t; this.crescerTudo(w); this.engrossar(w, e); }
-    this.agora = this.base; this.crescerTudo(w); this.engrossar(w, e);
+    for (let t = 0; t < this.base; t = Math.min(this.base, t + R.AVANCO * CLIMA.DIA)) { this.agora = t; this.crescerTudo(w); this.engrossar(w, e); this.plantula(w); }
+    this.agora = this.base; this.crescerTudo(w); this.engrossar(w, e); this.plantula(w);
   }
-  // Tique em que o topo do hipocótilo passa pelo ponto s (sobe do ponto do colo a partir do dia t0 e
-  // chega à superfície no dia emerge, sempre no mesmo ritmo).
+  // Tique em que o topo do hipocótilo passa pelo ponto s. Sobe do ponto do colo a partir do dia t0; com a
+  // semente, o arco do gancho chega à superfície no dia emerge e a semente sai do alto da janela no dia
+  // fora (dois ritmos: devagar no solo até o V1, depressa depois, quando o gancho abre); sem ela, o topo
+  // chega à superfície no dia emerge, sempre no mesmo ritmo.
   tHipo(s) {
-    const p = this.plano, H = R.HIPOCOTILO, v = (p.sTrans - (p.ySolo - p.topo)) / (H.emerge - H.t0);
-    return Math.round((H.t0 + (p.sTrans - s) / Math.max(1, v)) * CLIMA.DIA);
+    const p = this.plano, H = R.HIPOCOTILO, h = p.sTrans - s, S = p.semente;
+    if (!S) return Math.round((H.t0 + h / Math.max(1, (p.sTrans - (p.ySolo - p.topo)) / (H.emerge - H.t0))) * CLIMA.DIA);
+    // O V1: a borda de fora do arco (na grossura do hipocótilo no dia emerge) chega à linha do solo.
+    const G = R.GROSSURA, u = Math.min(1, (H.emerge - H.t0) / G.CHEIA), k0 = G.K0.hipocotilo;
+    const mEm = Math.round((k0 + (1 - k0) * (1 - (1 - u) * (1 - u))) * MEIA_C);
+    const yG = p.topo + p.sTrans, hEm = Math.max(1, yG - p.ySolo - S.GANCHO - mEm);
+    const g = plantula(p, 0, 0, true), hFora = Math.max(hEm + 1, yG + g.y1);
+    const t = h <= hEm ? H.t0 + h / hEm * (H.emerge - H.t0) : H.emerge + (h - hEm) / (hFora - hEm) * (H.fora - H.emerge);
+    return Math.round(t * CLIMA.DIA);
   }
   // Grossura (fração da largura da peça) do nó s do eixo nascido no tique t, agora.
   kmax(e, s) {
@@ -268,6 +291,7 @@ export class Raizes {
         // A base de um ramo que brotou daqui (ou um ramo que passou perto): o eixo engrossa por cima.
         if (presas?.has(i) || this.feridas.has(i)) continue;
         dono[i] = id1; bS[i] = s; bV[i] = v; bD[i] = Math.min(255, Math.abs(v) * 4);
+        if (this.corpo) this.corpo[i] = 0;
         if (m === M.RAIZ) { e.celulas.push(i); w.cr[i] = R.COR[0]; w.cg[i] = R.COR[1]; w.cb[i] = R.COR[2]; } else e.pontes.push(i);
         continue;
       }
@@ -568,6 +592,90 @@ export class Raizes {
     return OK;
   }
 
+  // ---- A plântula: a semente no gancho do hipocótilo ----
+  // Põe a plântula onde o topo do hipocótilo está agora (e.sIni) e na grossura dele. Ela ocupa as células
+  // que pode (as mesmas que a raiz: PODE, sem céu, sem ponte); por cima do resto passa desenhada. Ao subir,
+  // empurra o solo: em cada coluna, a célula que ela toma na frente troca de lugar com a que ela larga
+  // atrás (o solo, a água e o N passam para trás dela; os livros não mudam). O que não tem par vira raiz
+  // como na ponta (a água além da que cabe, ela bebe) ou, ao largar, ar (a água vai para os vizinhos).
+  // Com um bicho na frente, espera. Quando a semente inteira passa do alto da janela, acabou (a P2 segue).
+  plantula(w) {
+    const pl = this.pl;
+    if (!pl || pl.fora) return;
+    const e = this.ramos[0], c = e.colo, W = w.width, corpo = this.corpo, marca = this.plMarca;
+    const arco = this.agora >= R.PRINCIPAL.t0 * CLIMA.DIA, yA = c.topo + e.sIni;
+    const m = Math.max(2, Math.round(this.grossura(e, 0, R.HIPOCOTILO.t0 * CLIMA.DIA) * MEIA_C));
+    const g0 = pl.g;
+    if (g0 && g0.yA === yA && g0.m === m && g0.arco === arco) return;
+    const g = plantula(c, yA, m, arco);
+    if (g.y1 < w.top) {
+      for (const i of pl.cel) if (corpo[i]) { corpo[i] = 0; if (!this.dono[i] && w.mat[i] === M.RAIZ) this.largar(w, i); }
+      pl.cel = []; pl.g = null; pl.fora = true;
+      return;
+    }
+    // As células da forma nova (dentro da janela, fora do céu).
+    const novo = [];
+    for (let y = Math.max(w.top, g.y0); y <= Math.min(w.top + w.height - 1, g.y1); y++)
+      for (let x = Math.max(0, g.x0); x <= Math.min(W - 1, g.x1); x++) {
+        if (!plantulaEm(g, x, y) || this.ceu(x, y)) continue;
+        const i = w.index(x, y);
+        novo.push(i); marca[i] = 1;
+      }
+    // Um bicho na frente: espera.
+    for (const i of novo) {
+      if (corpo[i]) continue;
+      const mt = w.mat[i];
+      if ((mt === M.AR || mt === M.AGUA) && this.ocupado?.(i % W, w.top + Math.floor(i / W))) { for (const j of novo) marca[j] = 0; return; }
+    }
+    // O que ela larga, por coluna (de cima para baixo).
+    const larga = new Map();
+    for (const i of pl.cel.sort((a, b) => a - b)) if (!marca[i]) { const x = i % W; if (!larga.has(x)) larga.set(x, []); larga.get(x).push(i); }
+    const ponta = new Map();
+    for (const i of novo) {
+      if (corpo[i]) continue;
+      const mt = w.mat[i], x = i % W, y = w.top + Math.floor(i / W);
+      if (DURO[mt] || (mt === M.COMPACTADO && this.convencional) || this.pontePara(w, i, mt)) continue;
+      const fila = larga.get(x);
+      let k = ponta.get(x) ?? 0, l = -1;
+      while (fila && k < fila.length) { const j = fila[k++]; if (corpo[j] && !this.dono[j] && w.mat[j] === M.RAIZ) { l = j; break; } }
+      ponta.set(x, k);
+      if (l >= 0) { this.trocar(w, i, l); corpo[l] = 0; corpo[i] = 1; }
+      else if (this.ocupar(w, null, i, false) === OK) corpo[i] = 1;
+    }
+    // O que sobrou para trás sem par vira ar.
+    for (const fila of larga.values()) for (const j of fila) if (corpo[j]) { corpo[j] = 0; if (!this.dono[j] && w.mat[j] === M.RAIZ) this.largar(w, j); }
+    pl.cel = [];
+    for (const i of novo) { marca[i] = 0; if (corpo[i] && !this.dono[i] && w.mat[i] === M.RAIZ) pl.cel.push(i); }
+    pl.g = g;
+  }
+  // Troca o conteúdo de duas células (a raiz da plântula e o solo que ela empurra), com a água, o soluto,
+  // o N e as marcas das cargas.
+  trocar(w, i, j) {
+    let t = w.mat[i]; w.mat[i] = w.mat[j]; w.mat[j] = t;
+    if (w.mat[i] === M.AR || w.mat[j] === M.AR || w.mat[i] === M.AGUA || w.mat[j] === M.AGUA) w.poreVersion++;
+    for (const L of [w.wat, w.cr, w.cg, w.cb, w.anchor, w.vx, w.vy, w.flags, w.sol, w.solk]) { t = L[i]; L[i] = L[j]; L[j] = t; }
+    w.bio?.swap(i, j);
+    const mk = w.cargas?.marca;
+    if (mk) { t = mk[i]; mk[i] = mk[j]; mk[j] = t; }
+    const W = w.width;
+    w.touch(i % W, w.top + Math.floor(i / W)); w.touch(j % W, w.top + Math.floor(j / W));
+  }
+  // A célula da plântula que ela larga sem par vira ar; a água dela vai para os vizinhos que têm lugar
+  // (o resto sai do livro, como no canal).
+  largar(w, i) {
+    const W = w.width;
+    let agua = w.wat[i];
+    for (let k = 0; k < 8 && agua; k += 2) {
+      const j = i + N4[k] + N4[k + 1] * W, m = w.mat[j], cabe = CAP[m] - w.wat[j];
+      if (cabe > 0 && m !== M.AR && m !== M.RAIZ) { const d = Math.min(cabe, agua); w.wat[j] += d; agua -= d; }
+    }
+    w.ledger.removida += agua;
+    w.mat[i] = M.AR; w.wat[i] = 0; w.anchor[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
+    w.poreVersion++;
+    w.touch(i % W, w.top + Math.floor(i / W));
+  }
+
   // ---- Estados ----
   // Viva (e, no eixo, já germinada: antes disso não há ponta, exsudato nem zona de pelos).
   viva(id) { const r = this.ramos[id]; return r?.estado === VIVA && (!r.colo || r.L > r.colo.sTrans); }
@@ -591,7 +699,7 @@ export class Raizes {
   run(w) {
     this.agora = this.base + w.tick * this.acel;
     if (this.vivo && w.tick % R.RODA === 0) this.crescerTudo(w);
-    if (this.vivo && w.tick % R.ENGROSSA === 0) this.engrossar(w, this.ramos[0]);
+    if (this.vivo && w.tick % R.ENGROSSA === 0) { this.engrossar(w, this.ramos[0]); this.plantula(w); }
     if (this.vivo && w.tick % R.SECA_PASSO === 0) this.secar(w);
     if (w.tick % 3) return;
     for (const a of this.agenda) {
@@ -804,6 +912,7 @@ export class Raizes {
   // pedaço morto, que decompõe); a grossa segura (falso); a raiz antiga e a morta são comidas.
   quebrar(w, i) {
     const d = this.dono[i];
+    if (!d && this.corpo?.[i] && w.mat[i] === M.RAIZ) return false;
     if (!d || w.mat[i] !== M.RAIZ) return true;
     const r = this.ramos[d - 1];
     if (!r.novo || r.estado !== VIVA) return true;

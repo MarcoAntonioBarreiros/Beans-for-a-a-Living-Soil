@@ -1,19 +1,20 @@
 import { M, P, CAP, CLIMA, RAIZ_P1 as R, CARGAS as CG } from './params.js';
 import { gerarFase, epsDaFase } from './fase.js';
 import { cena, caixa, colar, deFase, conta } from './bancada-j2.js';
-import { EIXO, BASAL, ADVENTICIA, LATERAL, FINA, NOME_TIPO } from './raiz-forma.js';
+import { EIXO, BASAL, ADVENTICIA, LATERAL, FINA, NOME_TIPO, planoDoColo } from './raiz-forma.js';
 import { ESPECIE as E, recolorir } from './recife.js';
 import { NOME_ESTADO_RAIZ } from './raizviva.js';
 import { MORTO } from './cargas.js';
 
 // Bancada da P1 (?cena=p1&exp=<id>): a raiz na fase (docs/raiz-p1.md, seção 6). Um experimento por
 // tela, no formato das bancadas do J2, E1 e C1: um recorte da fase da semente 3 em volta do colo (do
-// céu até 640 linhas de fundo), com a planta que cresce (Raizes com { plano }); os botões enfileiram
+// céu até 840 linhas de fundo, mais largo à direita, onde a semente pende do gancho), com a planta que cresce (Raizes com { plano }); os botões enfileiram
 // ações P1 (acaoP1, aplicada dentro da simulação: reproduzível) e a medição só lê.
 // A minhoca quebrando as finas fica na fase (item 6 da seção 6).
 
-// ceu: linhas de céu a mais no alto (o painel da bancada cobre o alto da tela; a superfície fica abaixo dele).
-const REC = { semente: 3, w: 512, h: 640, ceu: 64 };
+// ceu: linhas de céu a mais no alto (o painel da bancada cobre o alto da tela; a superfície fica abaixo
+// dele); cx: a coluna do colo no recorte (a semente pende à direita dele).
+const REC = { semente: 3, w: 640, h: 840, ceu: 64, cx: 240 };
 const DIA = CLIMA.DIA;
 const s = t => Math.round(t / 30);
 // O estágio da safra no dia d (RAIZ_P1.DIA_SAFRA).
@@ -25,10 +26,10 @@ export function estagio(d) {
 const p1 = (t, tipo, x = 0, y = 0) => ({ tique: t, ferramenta: 'P1', x, y, raio: 0, tipo });
 
 // O recorte da fase em volta do colo (com `ceu` linhas de céu por cima): a cena, a superfície e o fundo
-// por coluna e o plano do colo (o da fase, deslocado para a cena; o comprimento de cada trecho não muda).
+// por coluna e o plano do colo (o da fase refeito no lugar da cena: os trechos têm o mesmo comprimento).
 function recorte(op = {}) {
   const F = REC, f = gerarFase(F.semente), p = f.raizesVivas.plano, sup = f.faixas.superficie, dy = F.ceu;
-  const x0 = Math.max(0, Math.min(f.width - F.w, p.cx - (F.w >> 1)));
+  const x0 = Math.max(0, Math.min(f.width - F.w, p.cx - F.cx));
   const c = cena(F.w, F.h); caixa(c, 0, F.w - 1, 0, F.h - 1, M.PEDRA);
   caixa(c, 2, F.w - 3, 0, dy - 1, M.AR);
   colar(c, f, epsDaFase(f), x0 + 2, 0, 2, F.w - 4, F.h - 2 - dy, dy);
@@ -38,7 +39,7 @@ function recorte(op = {}) {
     const i = y * F.w + x;
     if (CAP[c.mat[i]] && y > supCena[x] && y < supCena[x] + op.no3[1]) c.no3[i] = op.no3[0];
   }
-  return { scene: deFase(c, f), plano: { ...p, cx: p.cx - x0, ySolo: p.ySolo + dy, topo: p.topo + dy }, sup: supCena, fundo };
+  return { scene: deFase(c, f), plano: planoDoColo(p.cx - x0, p.ySolo + dy, R), sup: supCena, fundo };
 }
 // A planta da bancada: o plano da fase, aberta no dia `dia`, com o relógio `acel` vezes mais rápido.
 function planta(rc, dia, acel = 1) {
@@ -55,11 +56,18 @@ export const contarRamos = rz => {
 export const relogioPlanta = rz => { const d = rz.dia(); return `dia ${d < 10 ? d.toFixed(1) : Math.round(d)} (${estagio(d)})`; };
 export function resumoPlanta(rz) {
   const e = rz.ramos[0], c = e.colo;
-  const sup = c.ySolo - c.topo;
-  const hipo = e.sIni <= sup ? 'o hipocótilo rompeu a superfície' : e.sIni < c.sTrans ? `o hipocótilo subindo (a ${e.sIni - sup} linhas da superfície)`
+  const sup = c.ySolo - c.topo, g = rz.pl?.g, S = c.semente;
+  // Com a semente (P1): onde está o arco do gancho e a semente.
+  const sem = !rz.pl ? '' : rz.pl.fora ? 'a semente saiu pelo alto (os cotilédones e o tegumento são da P2); '
+    : !g ? '' : g.ys - g.hh > c.ySolo ? `a semente a ${Math.round((g.ys - c.ySolo) / 33)} mm de profundidade (centro); `
+    : g.ys + g.hh > c.ySolo ? 'a semente saindo do solo; ' : 'a semente acima do solo; ';
+  const arco = S && g?.arco ? g.yA - S.GANCHO - g.m : 0;
+  const hipo = S ? (e.sIni < c.sTrans ? (arco <= c.ySolo ? 'o gancho rompeu a superfície' : `o gancho subindo (a ${arco - c.ySolo} linhas da superfície)`)
+    : e.L > c.sTrans ? 'o hipocótilo ainda não começou a subir' : 'a semente inchando (ainda sem radícula)')
+    : e.sIni <= sup ? 'o hipocótilo rompeu a superfície' : e.sIni < c.sTrans ? `o hipocótilo subindo (a ${e.sIni - sup} linhas da superfície)`
     : e.L > c.sTrans ? 'o hipocótilo ainda não começou a subir' : 'a semente inchando (ainda sem radícula)';
   const rad = e.L <= c.sTrans ? 'a radícula ainda não saiu' : e.L < c.sPrinc ? `a radícula desceu ${e.L - c.sTrans} células pela transição` : `a principal tem ${e.L - c.sPrinc} células abaixo da transição`;
-  return `${hipo}; ${rad}; grossura do colo ${Math.round(100 * (e.K[c.sTrans - 1] || 0))}% da cheia`;
+  return `${sem}${hipo}; ${rad}; grossura do colo ${Math.round(100 * (e.K[c.sTrans - 1] || 0))}% da cheia`;
 }
 // Umidade média (% da capacidade) em volta dos ramos vivos e quantos estão secos.
 function secura(rz, w) {
@@ -75,13 +83,15 @@ function secura(rz, w) {
 }
 
 // 1. Crescendo: a planta desde a semeadura, com o relógio 4 vezes mais rápido (um dia em 15 s). A
-// radícula sai do ponto do colo e desce; o hipocótilo sobe e rompe a superfície no V1; as basais saem do
-// verticilo, as adventícias do colo enterrado e as laterais e finas pela ponta; o colo engrossa.
+// semente enterrada a 1 cm; a radícula sai junto do hilo e desce; o hipocótilo sobe em gancho, leva a
+// semente pelo solo e o arco rompe a superfície no V1; as basais saem do verticilo, as adventícias do
+// colo enterrado e as laterais e finas pela ponta; o colo engrossa. A câmera abre com a superfície no
+// alto e a semente embaixo.
 const ACEL = 4;
 function crescendo() {
   const rc = recorte();
   return {
-    scene: rc.scene, ...planta(rc, 0, ACEL), acoes: [],
+    scene: rc.scene, ...planta(rc, 0, ACEL), acoes: [], camera: [rc.plano.cx + 110, rc.plano.ySolo - 40],
     medir(sim, w) { const rz = sim.raizes; return `${relogioPlanta(rz)} — ${resumoPlanta(rz)} — ${contarRamos(rz)}`; },
   };
 }
@@ -141,11 +151,11 @@ function feridas() {
   };
 }
 
-// 5. Bebe e absorve: a planta no dia 10, de manhã (o sol anda), com nitrato no solo das 260 linhas de
-// cima. De dia a raiz bebe pela zona dos pelos (o solo clareia em volta das pontas) e absorve o nitrato
+// 5. Bebe e absorve: a planta no dia 10, de manhã (o sol anda), com nitrato no solo das 640 linhas de
+// cima (até a principal, abaixo da transição). De dia a raiz bebe pela zona dos pelos (o solo clareia em volta das pontas) e absorve o nitrato
 // em volta; à noite quase para.
 function bebe() {
-  const rc = recorte({ no3: [24, 260] });
+  const rc = recorte({ no3: [24, 640] });
   const total = w => conta(w, 0, REC.w - 1, 0, REC.h - 1, i => w.bio.no3[i]);
   let n0 = -1;
   return {
@@ -166,7 +176,7 @@ function bebe() {
 
 export const EXPERIMENTOS = [
   { id: 'crescendo', nome: 'Crescendo (da semeadura)', montar: crescendo,
-    observar: `O colo da planta no meio, no dia 0 (a semeadura), com o tempo da planta ${ACEL} vezes mais rápido (um dia em ${s(DIA / ACEL)} s). Primeiro a radícula sai do ponto do colo e desce reta pela transição; depois vira a principal e escolhe o caminho, com a ponta oscilando. O hipocótilo sobe do mesmo ponto e rompe a superfície no V1 (dia ${R.DIA_SAFRA.V1}). As basais saem em leque da base da transição (dia ${R.BASAL.t0}), as laterais e as finas pela ponta de cada ramo, e as adventícias do colo enterrado (a partir do dia ${R.ADVENTICIA.t0[0]}). O colo e a principal engrossam com a idade. Arraste com o botão direito (ou "Câmera") para descer atrás da ponta.` },
+    observar: `A semente carioca enterrada a 1 cm, no dia 0 (a semeadura), com o tempo da planta ${ACEL} vezes mais rápido (um dia em ${s(DIA / ACEL)} s). No dia ${R.PRINCIPAL.t0} o eixo do embrião aparece em gancho junto do hilo e a radícula sai dele e desce reta pela transição; depois vira a principal e escolhe o caminho, com a ponta oscilando. A partir do dia ${R.HIPOCOTILO.t0} o hipocótilo cresce e sobe em gancho, levando a semente pendurada pelo solo (o solo passa para trás dela); o arco rompe a superfície no V1 (dia ${R.HIPOCOTILO.emerge}) e a semente sai pelo alto no dia ${R.HIPOCOTILO.fora}. As basais saem em leque da base da transição (dia ${R.BASAL.t0}), as laterais e as finas pela ponta de cada ramo, e as adventícias do colo enterrado (a partir do dia ${R.ADVENTICIA.t0[0]}). O colo e a principal engrossam com a idade. Arraste com o botão direito (ou "Câmera") para descer atrás da ponta.` },
   { id: 'umido-seco', nome: 'Úmido × seco', montar: umidoSeco,
     observar: 'A planta no dia 8. Toque em "Secar o solo": em uns 3 s cada ramo sente a secura e encolhe (a borda vira ar: uma fresta escura em volta da raiz) e os pelos murcham. "Molhar": a raiz incha de volta e a fresta fecha. A medição mostra a umidade em volta das raízes e quantos ramos estão secos.' },
   { id: 'nodulos', nome: 'Nódulos', montar: nodulos,

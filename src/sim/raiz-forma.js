@@ -76,7 +76,8 @@ export function pecaEm(r, s) {
   return T;
 }
 // A célula (s, v) do ramo r está dentro da silhueta da peça, na grossura k (a de agora, se omitida)?
-// No hipocótilo que ainda sobe (s perto de r.sIni, o topo dele), a silhueta acaba numa cúpula.
+// No hipocótilo que ainda sobe (s perto de r.sIni, o topo dele), a silhueta acaba numa cúpula (sem a
+// semente; com ela, o topo é o gancho: plantulaEm).
 export function dentro(r, s, v, k = kEm(r, s)) {
   const c = r.colo;
   if (c && s < (r.sIni ?? 0)) return false;
@@ -84,7 +85,7 @@ export function dentro(r, s, v, k = kEm(r, s)) {
   if (t.col < 0 || t.col >= P.w) return false;
   const a = P.t[t.col], row = P.e + Math.round(v / k);
   if (a < 0 || row < a || row > P.b[t.col]) return false;
-  if (c && r.sIni > 0) {
+  if (c && r.sIni > 0 && !c.semente) {
     const m = (P.e - a) * k, d = r.sIni + m - s;
     if (d > 0 && d * d + v * v > m * m) return false;
   }
@@ -98,11 +99,57 @@ export function meiaEm(r, s, v = 0) {
   return k * (v < 0 ? P.e - P.t[c] : v > 0 ? P.b[c] - P.e : Math.min(P.e - P.t[c], P.b[c] - P.e));
 }
 // Colo de uma planta com o colo em cx e a linha do solo em ySolo: onde fica s = 0 (topo, acima da
-// janela se preciso) e onde começam a peça linha-do-solo, a transição e a principal.
+// janela se preciso) e onde começam a peça linha-do-solo, a transição e a principal. O ponto do colo
+// (sTrans) fica onde a semente enterrada a K.SEMENTE.PROF põe o fim do gancho em repouso (plantula). O
+// hipocótilo vai acima da janela o bastante para a semente pendurada sair dela inteira.
 export function planoDoColo(cx, ySolo, K) {
-  const yLinha = ySolo - K.LINHA, topo = Math.min(0, yLinha) - 2;
-  const sLinha = yLinha - topo, sTrans = sLinha + 128 + K.COLO_SOLO, sPrinc = sTrans + K.TRANSICAO;
-  return { cx, ySolo, topo, sLinha, sTrans, sPrinc };
+  const S = K.SEMENTE, sn = Math.sin(S.GIRO * RAD), cs = Math.cos(S.GIRO * RAD);
+  const abaixo = Math.ceil(S.PERNA + HILO * S.B * cs + Math.sqrt(S.A * S.A * sn * sn + S.B * S.B * cs * cs)) + 4;
+  const yLinha = ySolo - K.LINHA, topo = Math.min(0, yLinha) - 2 - abaixo;
+  const yG = ySolo + Math.round(S.PROF - S.PERNA - HILO * S.B * cs);
+  const sLinha = yLinha - topo, sTrans = Math.max(sLinha + 128, yG - topo), sPrinc = sTrans + K.TRANSICAO;
+  return { cx, ySolo, topo, sLinha, sTrans, sPrinc, semente: { ...S } };
+}
+
+// ---- A plântula: a semente pendurada no gancho do hipocótilo (P1; docs/decisoes.md, 10/12) ----
+// O gancho é um arco de raio GANCHO (no eixo) que sai do topo do hipocótilo (o ponto (cx, yA): yA desce
+// até o ponto do colo antes de o hipocótilo crescer) e desce do outro lado numa perna de PERNA células
+// até o hilo da semente; a semente pende dali, girada GIRO graus (o hilo para cima e para a esquerda).
+// A forma vale para a simulação (as células que a plântula ocupa) e para o desenho (render/raiz.js).
+// O hilo fica a HILO × B do centro (no recorte do alto, como na semente do ciclo do lote 22).
+const RAD = Math.PI / 180, HILO = 0.8;
+// Geometria da plântula com o topo do hipocótilo em yA e meia-largura m (o gancho, na grossura do
+// hipocótilo); `arco`: o gancho já existe (a radícula saiu). Devolve o objeto com a caixa (x0..x1, y0..y1).
+export function plantula(p, yA, m, arco) {
+  const S = p.semente, RH = S.GANCHO, sn = Math.sin(S.GIRO * RAD), cs = Math.cos(S.GIRO * RAD);
+  const xh = p.cx + 2 * RH, yh = yA + S.PERNA;
+  const xs = xh + HILO * S.B * sn, ys = yh + HILO * S.B * cs;
+  const hw = Math.sqrt(S.A * S.A * cs * cs + S.B * S.B * sn * sn), hh = Math.sqrt(S.A * S.A * sn * sn + S.B * S.B * cs * cs);
+  return { cx: p.cx, yA, RH, m, arco, xs, ys, sn, cs, A: S.A, B: S.B, perna: S.PERNA, hh,
+    x0: Math.floor(Math.min(p.cx - m, xs - hw)) - 1, x1: Math.ceil(Math.max(p.cx + 2 * RH + m, xs + hw)) + 1,
+    y0: Math.floor(Math.min(yA - RH - m, ys - hh)) - 1, y1: Math.ceil(ys + hh) + 1 };
+}
+// A célula (x, y) cai na plântula g? 0: não; 1: no gancho (PL.s ao longo do arco a partir do topo do
+// hipocótilo, PL.v a distância com sinal ao eixo: v < 0 do lado de fora); 2: na semente (PL.u ao
+// longo dela, PL.v através; o hilo em v = −B). Objeto reaproveitado.
+export const PL = { s: 0, v: 0, u: 0 };
+export function plantulaEm(g, x, y) {
+  if (g.arco) {
+    const dx = x - (g.cx + g.RH), dy = y - g.yA;
+    if (dy <= 0) {
+      const r = Math.hypot(dx, dy);
+      if (Math.abs(r - g.RH) <= g.m) { PL.s = g.RH * (Math.PI - Math.atan2(-dy, dx)); PL.v = g.RH - r; return 1; }
+    } else if (dy <= g.perna && Math.abs(x - (g.cx + 2 * g.RH)) <= g.m) { PL.s = g.RH * Math.PI + dy; PL.v = g.cx + 2 * g.RH - x; return 1; }
+  }
+  const du = x + 0.5 - g.xs, dv = y + 0.5 - g.ys, u = du * g.cs - dv * g.sn, v = du * g.sn + dv * g.cs;
+  if (dentroSemente(u, v, g.A, g.B)) { PL.u = u; PL.v = v; return 2; }
+  return 0;
+}
+// O ponto (u, v) da semente (semi-eixos A × B, o hilo em cima) está dentro dela? A elipse menos o recorte
+// do hilo, nas proporções da semente do ciclo do lote 22 (5,6 × 4,1; o recorte 2 × 1,2 centrado 4,4 acima).
+export function dentroSemente(u, v, A, B) {
+  if ((u / A) ** 2 + (v / B) ** 2 > 1) return false;
+  return (u / (0.357 * A)) ** 2 + ((v + 1.073 * B) / (0.293 * B)) ** 2 > 1;
 }
 // Cada célula (x, y) do colo e da transição (o trecho reto do eixo, de s = 0 até a principal), com o
 // (s, v) dela, dentro da janela W × H.

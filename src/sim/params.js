@@ -838,16 +838,24 @@ export const RAIZ_VIVA = Object.freeze({
 // A planta inteira se desenvolve na partida (pedido do Marco, 08/12): sem ?safra a partida começa na
 // semeadura (dia DIA_PADRAO = 0) e a raiz nasce na frente do jogador; com ?safra=, no dia DIA_SAFRA dela,
 // com a raiz já do tamanho daquele dia (o mesmo crescimento, adiantado).
-// Germinação: a radícula sai do ponto do colo (o fim do hipocótilo, sTrans) no dia PRINCIPAL.t0 e desce
-// pela transição até virar a principal. O hipocótilo sobe do mesmo ponto a partir do dia HIPOCOTILO.t0
-// e rompe a superfície no dia HIPOCOTILO.emerge (V1); segue no mesmo ritmo até o topo da janela.
+// Germinação (epígea, como o ciclo do lote 22): a semente carioca fica enterrada com o centro a
+// SEMENTE.PROF células da linha do solo (1 cm: decisão do Marco, 10/12). A radícula sai do ponto do colo
+// (o fim do hipocótilo, sTrans, junto do hilo) no dia PRINCIPAL.t0 e desce pela transição até virar a
+// principal; o eixo do embrião aparece ali em gancho (raio GANCHO, no eixo), com a semente pendurada na
+// perna direita dele (PERNA células abaixo do arco; o hilo para cima e para a esquerda, a semente
+// girada GIRO graus). A partir do dia HIPOCOTILO.t0 o hipocótilo cresce do ponto do colo para cima e
+// leva o gancho e a semente junto, empurrando o solo (o solo passa para trás dela): o arco rompe a
+// superfície no dia HIPOCOTILO.emerge (V1) e a semente sai do alto da janela no dia HIPOCOTILO.fora
+// (depois disso, os cotilédones e o tegumento são da P2). Semente: semi-eixos A × B células (11 × 8 mm a
+// 33 células por mm), reniforme (o recorte do hilo, como no ciclo).
 // Grossura (crescimento secundário): cada trecho do eixo nasce com a fração K0 da largura da peça e
 // engrossa até KMAX em CHEIA dias de idade (curva suave). KMAX é 1 no colo e na transição e cai na
 // principal até LONGE[1] a LONGE[0] células abaixo dela. Os ramos de 1ª e 2ª ordem já nascem com a
 // grossura da peça (os fios). A cada ENGROSSA tiques, o eixo toma as células que a grossura nova cobre
 // (inclusive as dos filhos, cuja base fica dentro dele).
 // Colo: LINHA células da peça linha-do-solo ficam acima da superfície (a emenda verde-creme cai na
-// linha do solo); COLO_SOLO células de colo enterrado; a transição (TRANSICAO, 175 → 55) e a principal.
+// linha do solo); o colo enterrado vai até o ponto do colo (que a profundidade da semente fixa); a
+// transição (TRANSICAO, 175 → 55) e a principal.
 // Ordens (o motor de prévia do lote 22, motor-ciclo/ciclo_motor.js, convertido: 1 mm ≈ 33 células):
 // v = velocidade inicial (células por dia), tau = dias para cair a 1/e, max = comprimento máximo
 // [mín, máx] (sorteado; 0 = sem), t0 = dia em que brota, grav = quanto o rumo volta ao alvo por célula,
@@ -861,9 +869,10 @@ export const RAIZ_VIVA = Object.freeze({
 // Finas novas (renovação): cada ramo de 1ª ordem ganha uma a cada RENOVA dias, até o dia RENOVA_ATE.
 export const RAIZ_P1 = Object.freeze({
   DIA_SAFRA: { V0: 0, V1: 5, V2: 10, V3: 15, V4: 24, R1: 33, R3: 42, R5: 52, R7: 65, R9: 80 }, DIA_PADRAO: 0,
-  HIPOCOTILO: { t0: 1.2, emerge: 5 },
+  HIPOCOTILO: { t0: 1.2, emerge: 5, fora: 6.5 },
+  SEMENTE: { PROF: 330, A: 182, B: 132, GIRO: 35, GANCHO: 80, PERNA: 15 },
   GROSSURA: { K0: { hipocotilo: 0.3, radicula: 0.35 }, CHEIA: 30, LONGE: [700, 0.5] }, ENGROSSA: 30,
-  COLO_BUSCA: 520, COLO_LONGE: 200, COLO_PESO: [0.005, 0.007], LINHA: 65, COLO_SOLO: 0, TRANSICAO: 200,
+  COLO_BUSCA: 520, COLO_LONGE: 200, COLO_PESO: [0.005, 0.007], LINHA: 65, TRANSICAO: 200,
   PRINCIPAL: { v: 860, tau: 24, max: 0, t0: 0.6, grav: 0.004, alvo: 0, nut: 5, lambda: 170, tort: 7, onda: 170, var: 0 },
   BASAL: { v: 430, tau: 30, max: 0, t0: 1.5, grav: 0.0015, alvo: 58, nut: 4, lambda: 120, tort: 12, onda: 150, var: 10, ANGS: [-72, -52, -34, 38, 56, 76] },
   ADVENTICIA: { v: 300, tau: 24, max: 0, t0: [12, 16, 20], grav: 0.0012, alvo: 72, nut: 4, lambda: 120, tort: 12, onda: 130, var: 8, PROF: [40, 110, 160], ANG: 84 },
