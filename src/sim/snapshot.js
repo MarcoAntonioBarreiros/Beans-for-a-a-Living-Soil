@@ -1,6 +1,6 @@
 import { ACTIVE } from './root.js';
 import { M,P,LUZ,SOL,CAP } from './params.js';
-import { ESPECIE } from './recife.js';
+import { tomDaAgua } from './recife.js';
 import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
 
@@ -280,12 +280,16 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   let total=0;
   // Camada extra das células: brilho das reações, soluto e quanto.
   const B=w.bio;
+  // Luz do recife (11/12/2026): o tom da água vale para a fase inteira (0 molhado a 4 o mais seco).
+  const tom=Math.min(7,tomDaAgua(w))<<5;
   if(extra && w.sol) for(let y=y0,p=0;y<y0+height;y++){
     let i=w.index(x0,y);
-    // J2: no gás, G = o tipo; na Pseudomonas, G = a espécie (brilho verde); no óxido, B = o P preso.
+    // J2: no gás, G = o tipo; no óxido, B = o P preso. Luz do recife: em toda célula de recife, G = a
+    // espécie e B = a fase da respiração da colônia (5 bits, do número dela) mais o tom da água × 32.
     for(let x=x0;x<x0+width;x++,i++,p+=4){
       const g=w.glow[i], m=w.mat[i];extra[p]=g;total+=g;extra[p+3]=0;
-      extra[p+1]=m===M.AGUA||m===M.GAS||(m===M.VIDA&&w.solk[i]===ESPECIE.PSEUDOMONAS)?w.solk[i]:0;
+      if(m===M.VIDA){extra[p+1]=w.solk[i];extra[p+2]=(Math.imul(w.sol[i]+1,0x9E3779B1)>>>27)|tom;continue;}
+      extra[p+1]=m===M.AGUA||m===M.GAS?w.solk[i]:0;
       extra[p+2]=m===M.AGUA?w.sol[i]:m===M.OXIDO?w.solk[i]:0;
       // E1: o N e o exsudato (G = o tipo, B = quanto), na água sem outro soluto e no solo. Uma cor por
       // célula: a que mais aparece (a força de cada uma no shader, pintura.js), senão um traço de amônio

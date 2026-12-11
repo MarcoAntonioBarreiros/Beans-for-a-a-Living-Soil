@@ -1,6 +1,15 @@
 import { CAP, P, M, LUZ, SOL } from '../../sim/params.js';
 import { ESPECIE } from '../../sim/recife.js';
+import { tabelaLuzRecife } from '../luz-recife.js';
 const f = v => Number(v).toFixed(4);
+// Luz do recife: força, nível, cor da luz, cor fixa e ritmo do piscar de cada espécie, e a água.
+const R = LUZ.RECIFE, T = tabelaLuzRecife();
+const lista = (tipo, v, g) => `const ${tipo} ${g}[${v.length}]=${tipo}[${v.length}](${v.join(',')});`;
+const recifeConst = [
+  lista('float', T.forca.map(f), 'RF'), lista('int', T.nivel, 'RN'), lista('int', T.fixa, 'RX'),
+  lista('float', T.pisca.map(f), 'RP'), lista('vec3', T.cor.map(c => `vec3(${c.map(f).join(',')})`), 'RC'),
+  lista('float', R.AGUA.map(f), 'RA'),
+].join('\n');
 
 // Cena pintada (?cena=teste). Cada sólido mostra a cor do seu grão (a que viaja com ele); a umidade
 // só escurece e dá um brilho leve, sem pontos; o ar mostra o fundo pintado; a água livre é um
@@ -8,7 +17,8 @@ const f = v => Number(v).toFixed(4);
 // alguma transparência sobre o fundo. Nada de ruído por célula: o padrão vem da pintura.
 // Saída 0: a cor (o albedo, que a luz do M5 multiplica). Saída 1: a emissão em alta faixa, dividida
 // por 8 (cabe também num alvo de 8 bits): faíscas incandescentes, brilho frio das reações e a
-// luminescência da pluma de fósforo. Só o que tem causa emite.
+// luminescência da pluma de fósforo. Só o que tem causa emite, e o recife (decisão de 11/12/2026,
+// docs/recife-luz.md).
 export const paintedSurface = `#version 300 es
 precision highp float;
 precision highp int;
@@ -16,9 +26,11 @@ uniform sampler2D uState,uTint,uPaint,uBg,uAir,uExtra;
 uniform vec4 uAirRect;
 uniform ivec2 uOrigin,uSize,uBgSize;
 uniform int uViaja,uFundo,uEffects,uSpecks;
-uniform float uTime;
+uniform float uTime,uRecife;
+uniform int uRecifeTipo;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 emission;
+${recifeConst}
 const float cap[${CAP.length}]=float[${CAP.length}](${Array.from(CAP, (v, i) => (i === M.AGUA ? P.W_AGUA : Math.max(1, v)) + '.0').join(',')});
 const float rest=${P.PINTURA_UMIDO}.0/256.0;
 const float ENC=8.;
@@ -221,8 +233,27 @@ void main(){
   // Brilho de reação no sólido (calcário que efervesce, por exemplo).
   float gl=exs.r;
   if(gl>0.)emission=vec4(COLD*gl*${f(LUZ.EMISSAO_REACAO)}/ENC,1.);
-  // Pseudomonas fluorescente (J2): a única colônia que brilha, verde.
-  if(m==${M.VIDA}&&int(exs.g*255.+.5)==${ESPECIE.PSEUDOMONAS})emission=vec4(emission.rgb+vec3(.30,1.,.42)*${f(LUZ.BRILHO_PSEUDOMONAS / 255 * LUZ.EMISSAO_REACAO)}/ENC,1.);
+  // O recife dá luz (11/12/2026; docs/recife-luz.md). G = a espécie; B = a fase da respiração da
+  // colônia (5 bits) e o tom da água (× 32). uRecife: o seletor (0 = como antes: só a Pseudomonas,
+  // verde). uRecifeTipo: 0 = a cor da própria célula; 1 = a luz própria da espécie (RC), com o claro e
+  // o escuro da célula (o contorno acende menos).
+  if(m==${M.VIDA}){
+    int k=int(exs.g*255.+.5);
+    if(uRecife<=0.){
+      if(k==${ESPECIE.PSEUDOMONAS})emission=vec4(emission.rgb+vec3(.30,1.,.42)*${f(LUZ.BRILHO_PSEUDOMONAS / 255 * LUZ.EMISSAO_REACAO)}/ENC,1.);
+    }else if(k>0&&k<${T.n}&&RF[k]>0.){
+      int b=int(exs.b*255.+.5);
+      float fase=float(b&31)/32.;
+      float q=RF[k]*RA[min(b>>5,4)]*(1.+${f(R.RESPIRA)}*sin(6.2832*(uTime/${f(R.RESPIRA_S)}+fase)));
+      int n=RN[k];
+      // Perigo: pulso lento e fundo. Munição: um piscar curto, no ritmo da espécie.
+      if(n==3)q*=1.-${f(R.PERIGO_FUNDO)}*(.5+.5*sin(6.2832*(uTime/${f(R.PERIGO_S)}+fase)));
+      if(n==4){float d=${f(R.PISCA_DURA)}/RP[k], ph=fract(uTime/RP[k]+fase);q*=1.+${f(R.PISCA)}*(ph<d?sin(3.1416*ph/d):0.);}
+      float v=max(base.r,max(base.g,base.b));
+      vec3 lc=RX[k]==1?RC[k]:uRecifeTipo==0?base:RC[k]*clamp(v/.6,.3,1.);
+      emission=vec4(emission.rgb+lc*q*uRecife/ENC,1.);
+    }
+  }
   // Mancha de ácido: tinge o grão de roxo sem apagar a textura (como luz roxa batendo) e
   // fluoresce de leve.
   float st=texelFetch(uExtra,p,0).a;

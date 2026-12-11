@@ -28,7 +28,7 @@ precision highp int;
 uniform sampler2D uEmit,uState,uColor;
 uniform ivec2 uView;
 uniform int uD,uFlashN;
-uniform float uGain;
+uniform float uGain,uRecife,uRecifeFonte;
 uniform vec4 uFlash[8];
 uniform vec4 uAura;
 uniform vec3 uAuraCor;
@@ -50,6 +50,18 @@ void main(){
   }
   if(n>1)e=mix(e,sum/float(n),.5);
   e*=uGain;
+  // Luz do recife (11/12/2026; docs/recife-luz.md): a emissão das células de recife do bloco e de uma
+  // borda de HALO células em volta vira luz com força própria (uRecifeFonte). A colônia grudada na
+  // parede acende o ar encostado nela, e dali a luz chega às paredes em volta.
+  if(uRecife>0.){
+    vec3 r=vec3(0.);
+    for(int dy=-${LUZ.RECIFE.HALO};dy<uD+${LUZ.RECIFE.HALO};dy++)for(int dx=-${LUZ.RECIFE.HALO};dx<uD+${LUZ.RECIFE.HALO};dx++){
+      ivec2 p=base+ivec2(dx,dy);
+      if(p.x<0||p.y<0||p.x>=uView.x||p.y>=uView.y)continue;
+      if(int(texelFetch(uState,p,0).r*255.+.5)==${M.VIDA})r=max(r,texelFetch(uEmit,p,0).rgb);
+    }
+    e=max(e,r*uRecifeFonte);
+  }
   float t=clamp((lum/float(max(n,1))-.12)/.45,0.,1.);
   float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.66+.23*t):water*2>=max(n,1)?.5:0.;
   if(type<.65){

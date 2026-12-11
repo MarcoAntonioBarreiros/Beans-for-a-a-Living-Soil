@@ -3,6 +3,7 @@ import { surface,blur } from './shaders/light.js';
 import { Sprites } from './sprites.js';
 import { paintedSurface } from './shaders/pintura.js';
 import { Lighting } from './luz.js';
+import { LUZ } from '../sim/params.js';
 
 function program(gl,fragment) {
   const id=gl.createProgram();
@@ -100,6 +101,9 @@ export class Renderer {
     gl.uniform1i(use('uTint'),2);gl.uniform1i(use('uPaint'),3);gl.uniform1i(use('uBg'),4);
     gl.uniform2i(use('uBgSize'),this.bgW,this.bgH);
     this.uViaja=use('uViaja');this.uFundo=use('uFundo');this.uTime=use('uTime');
+    // Luz do recife (11/12/2026): o seletor (1 = 100%) e o tipo de brilho (0 cor do corpo, 1 luz própria).
+    this.uRecife=use('uRecife');this.uRecifeTipo=use('uRecifeTipo');
+    this.recife=LUZ.RECIFE.INICIO;this.recifeTipo=LUZ.RECIFE.TIPO==='corpo'?0:1;
     gl.uniform1i(use('uAir'),5);
     // Emissão e solutos (unidade 6): partículas emissivas e reações.
     this.extraTexture=texture(gl,w.maxAw,w.maxAh);gl.uniform1i(use('uExtra'),6);
@@ -146,6 +150,7 @@ export class Renderer {
     if(this.scene){
       gl.uniform1i(this.uViaja,Number(this.viaja));gl.uniform1i(this.uFundo,Number(this.fundo));
       gl.uniform1f(this.uTime,(performance.now()/1000)%3600);
+      gl.uniform1f(this.uRecife,this.recife);gl.uniform1i(this.uRecifeTipo,this.recifeTipo);
       const air=this.air;
       // zw: canto da região ativa (a grade do ar é relativa a ela).
       gl.uniform4f(this.uAirRect,air?air.gw*air.c:0,air?air.gh*air.c:0,v.world.ax,v.world.ay);
@@ -159,7 +164,7 @@ export class Renderer {
     this.sprites.draw(v);
     gl.bindVertexArray(this.vao);
     if(this.lighting){
-      this.lighting.bloom=this.bloom;
+      this.lighting.bloom=this.bloom;this.lighting.recife=this.recife;
       this.lighting.draw({color:this.color,emission:this.emission,state:this.state},v,v.world.parts,v.emissionTotal??0,performance.now(),v.aura);
       return;
     }

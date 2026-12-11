@@ -195,6 +195,8 @@ export class Lighting {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(s.u.uState, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(s.u.uColor, 2);
       gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
+      // Luz do recife: o seletor (renderer.recife, posto a cada quadro em this.recife) e a força própria.
+      gl.uniform1f(s.u.uRecife, this.recife ?? 0); gl.uniform1f(s.u.uRecifeFonte, LUZ.RECIFE.FONTE);
       gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
       gl.uniform4f(s.u.uAura, ax, ay, 6, aura ? LUZ.AURA_LUZ / 8 : 0); gl.uniform3f(s.u.uAuraCor, ...LUZ.AURA_COR);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -2972,6 +2972,48 @@ Decisões do Marco na conversa de 10 para 11/12/2026. **Substituem a Parte A do 
 2. **Em planejamento:** a fase da água, começando por uma região de prova montada à mão.
 3. Seguem valendo, do L1: a vegetação que responde ao toque e as bactérias identificáveis.
 
+## 2026-12-11 — A luz do recife: como ficou
+
+Implementação do `docs/recife-luz.md` (branch `lugares-l1`). Só desenho: o teste novo confere que
+ler a camada extra a cada tique não muda o mundo (mesmo hash em 30 tiques da fase 3).
+
+### O que se escolheu (o documento deixava livre)
+- **Tipo de brilho: luz própria de cada espécie** (uma cor viva por espécie, `LUZ.RECIFE.COR`), que
+  acende a colônia e, em volta dela, as paredes. No seletor fica também **"cor do corpo"** (a luz é a
+  cor da própria célula): as duas ficaram parecidas e boas; a própria é um pouco mais viva e deixa
+  cada espécie mais fácil de reconhecer, por isso é a do começo. O chapéu do Pilobolus (preto), o
+  Fusarium e o esporodóquio usam sempre a cor da tabela (o perigo brilha violeta mesmo laranja).
+- **As lanternas acendem as paredes por um halo:** dentro do teto do documento, a luz da colônia não
+  chegava às paredes. A amostra da luz junta 4 × 4 células, e a colônia grudada na parede cai numa
+  amostra "de sólido", que não passa luz para o ar. A semente da luz passa a olhar HALO (2) células em
+  volta de cada amostra; o que for do recife entra com FONTE (0,4) da emissão, à parte do LUZ_FONTE
+  (0,3) das outras fontes. É o "halo em volta das cabeças" que o documento permite.
+- **Tetos conferidos no teste:** a emissão mais forte do recife (lanterna no pico da respiração, com
+  água) é 0,87, abaixo de EMISSAO_REACAO / 3 = 1; a luz espalhada mais forte (0,35) fica abaixo da do
+  ácido (0,42). Ambiente e ambiente de fundo não mudaram.
+- **0% é a fase de antes:** só a Pseudomonas brilha, com o verde antigo. Acima de 0% ela é munição
+  como as outras bactérias da tabela (0,3, mais fraca que o verde antigo, com piscar próprio).
+- **Ritmos:** respiração ±12% em 5,5 s em toda colônia que brilha; perigo cai até 30% e volta em
+  4,2 s; munição pisca (+90% por 0,16 s) a cada 2,2 a 4,3 s, um ritmo por espécie. A fase do pulso
+  sai do número da colônia (vizinhas não pulsam juntas).
+- **Água:** multiplica por 1,25 (molhado), 1 (normal), 0,45 (desbotado), 0,3 e 0,2 (mais seco).
+- **A camada extra leva a espécie** em toda célula de VIDA (G = espécie; B = fase da colônia em 5
+  bits + o tom da água). Custo medido no Node, fase 3: a camada extra continua em ~10 ms (antes
+  10,1/10,4 ms, depois 10,2/9,6 ms, começo/galeria do B, mediana de 100). Na GPU (`?painel=1`, fase
+  3), a passada da luz sobe de 0,39–0,40 ms (0%) para 0,63–0,66 ms (100%), por causa do halo; o resto
+  do quadro não muda.
+- **O "ir" do painel do mapa:** as 8 lanternas maiores (pedaços ligados da mesma espécie-lanterna),
+  só as que estão a mais de 25 células abaixo da superfície, das mais fundas às mais rasas. O
+  colêmbolo vai para 110 células ao lado da lanterna, para o meio da fase: em cima dela, a aura dele
+  esconderia o brilho.
+
+### Para o Marco confirmar (propostas, valores na tabela `LUZ.RECIFE`)
+- As forças de cada nível (lanterna 0,62; perigo 0,42 e 0,5; rede e tapete 0,2 a 0,26; munição 0,3).
+- Quem brilha: a tabela segue o documento; o Pilobolus (a haste) e os pés não brilham, só o chapéu.
+- As cores de cada espécie, e o violeta do perigo.
+- A Pseudomonas, que perde o verde forte de antes quando o recife está ligado.
+- O halo (HALO, FONTE): sem ele, as lanternas não acendem as paredes.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

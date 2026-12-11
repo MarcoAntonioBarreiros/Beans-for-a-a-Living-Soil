@@ -368,9 +368,63 @@ export const LUZ = Object.freeze({
   // brasa vai do amarelo-branco (combustível cheio, BRASA_CHEIA tiques ou mais) ao vermelho (no fim).
   BRASA_BRILHO: 0.3, BRASA_CHEIA: 110,
   // J2 (só desenho). Pioverdina: emissão verde da água (EMISSAO_PIOVERDINA, pulso lento como a pluma
-  // de P). Pseudomonas: a única colônia que brilha, verde (BRILHO_PSEUDOMONAS, 0 a 255 na camada
-  // extra). Óxido com P: clareia até OXIDO_P (0 a 1) com o estoque cheio.
+  // de P). Pseudomonas: o verde de antes da luz do recife (BRILHO_PSEUDOMONAS, 0 a 255 na camada
+  // extra; só com a "Luz do recife" em 0%). Óxido com P: clareia até OXIDO_P (0 a 1) com o estoque cheio.
   EMISSAO_PIOVERDINA: 2.2, BRILHO_PSEUDOMONAS: 150, OXIDO_P: 0.45,
+  // O recife dá luz (decisão do Marco, 11/12/2026; docs/recife-luz.md). Só desenho. Com a "Luz do
+  // recife" em 0% a fase fica como antes (só a Pseudomonas, com o verde de BRILHO_PSEUDOMONAS);
+  // acima de 0%, cada espécie brilha pelo seu nível, e a Pseudomonas entra como munição.
+  // ESPECIE: [nível, força] de cada espécie (os nomes de ESPECIE, recife.js). A força multiplica a cor
+  // da luz (0 a 1). Níveis: 'lanterna' (as cabeças: acendem as paredes; o pé fica escuro), 'rede' e
+  // 'tapete' (brilho baixo e contínuo, que desenha a forma), 'perigo' (o Fusarium: violeta, pulso
+  // lento e fundo), 'municao' (o arsenal: piscar curto, cada uma no seu ritmo) e 'sem'.
+  // Números "(confirmar)": o Marco afina na tela (seletor "Luz do recife", 0% a 200%).
+  // Teto: a emissão mais forte (força × respiração × molhado × piscar) fica abaixo de um terço de
+  // EMISSAO_REACAO com o seletor em 100% (tests/recife-luz.test.js).
+  RECIFE: Object.freeze({
+    ESPECIE: Object.freeze({
+      MUSGO: ['sem', 0], TRICHODERMA: ['tapete', 0.2], LIQUEN: ['sem', 0], MICELIO: ['rede', 0.24],
+      MIXOMICETO: ['rede', 0.26], SERRATIA: ['tapete', 0.22], LEVEDURA: ['tapete', 0.24], ACTINO: ['sem', 0],
+      FUSARIUM: ['perigo', 0.42], AGULHA: ['sem', 0], CONCRECAO: ['sem', 0], MANGANES: ['sem', 0],
+      COPROLITO: ['sem', 0], ESPORODOQUIO: ['perigo', 0.5], SINEMIO: ['lanterna', 0.62],
+      SINEMIO_TRONCO: ['sem', 0], STEMONITIS: ['lanterna', 0.62], STEMONITIS_PE: ['sem', 0],
+      CLADONIA: ['sem', 0], CLADONIA_PONTA: ['sem', 0], ASPERGILLUS: ['lanterna', 0.62], ASPERGILLUS_PE: ['sem', 0],
+      PILOBOLUS: ['sem', 0], PILOBOLUS_CHAPEU: ['lanterna', 0.62], ESPORANGIO: ['lanterna', 0.62],
+      ESPORANGIO_PE: ['sem', 0], CAPSULA: ['sem', 0], TRICHO_EIXO: ['sem', 0], LEVEDURA_PAREDE: ['tapete', 0.12],
+      SOLUBILIZADORA: ['municao', 0.3], PSEUDOMONAS: ['municao', 0.3], BACILLUS: ['municao', 0.3],
+      DESNITRIFICANTE: ['municao', 0.3], RIZOBIO: ['municao', 0.3],
+    }),
+    // Cor da luz de cada espécie que brilha (0 a 255), no tipo "luz própria": o matiz da família,
+    // vivo e claro. No tipo "cor do corpo" a luz é a cor da própria célula, menos nas de COR_FIXA (o
+    // chapéu do Pilobolus é preto; o esporodóquio é laranja, mas o perigo brilha violeta).
+    COR: Object.freeze({
+      TRICHODERMA: [90, 235, 150], MICELIO: [232, 238, 222], MIXOMICETO: [255, 205, 60], SERRATIA: [255, 80, 90],
+      LEVEDURA: [255, 150, 178], LEVEDURA_PAREDE: [255, 150, 178], FUSARIUM: [176, 86, 255], ESPORODOQUIO: [176, 86, 255],
+      SINEMIO: [96, 220, 255], STEMONITIS: [255, 150, 72], ASPERGILLUS: [212, 240, 72], PILOBOLUS_CHAPEU: [176, 218, 255],
+      ESPORANGIO: [255, 214, 64], SOLUBILIZADORA: [255, 176, 104], PSEUDOMONAS: [80, 255, 112],
+      BACILLUS: [246, 216, 140], DESNITRIFICANTE: [116, 136, 255], RIZOBIO: [242, 192, 178],
+    }),
+    COR_FIXA: Object.freeze(['PILOBOLUS_CHAPEU', 'FUSARIUM', 'ESPORODOQUIO']),
+    // Respiração de toda colônia que brilha: ±RESPIRA, num ciclo de RESPIRA_S segundos (a fase sai
+    // do número da colônia: as vizinhas não pulsam juntas).
+    RESPIRA: 0.12, RESPIRA_S: 5.5,
+    // Perigo: cai até (1 - PERIGO_FUNDO) e volta, num ciclo de PERIGO_S segundos.
+    PERIGO_FUNDO: 0.7, PERIGO_S: 4.2,
+    // Munição: um piscar de PISCA_DURA segundos que soma PISCA à força, a cada PISCA_S segundos (o
+    // ritmo de cada uma).
+    PISCA: 0.9, PISCA_DURA: 0.16,
+    PISCA_S: Object.freeze({ SOLUBILIZADORA: 2.9, PSEUDOMONAS: 2.2, BACILLUS: 3.6, DESNITRIFICANTE: 4.3, RIZOBIO: 2.6 }),
+    // A luz que se espalha: quanto da emissão do recife vira luz que acende as paredes (FONTE; a das
+    // outras fontes é LUZ_FONTE) e a borda, em células, em volta do bloco da amostra de luz onde a
+    // colônia ainda conta (HALO: a colônia grudada na parede acende o ar encostado nela). Teto: no
+    // máximo, a luz espalhada do recife fica abaixo da do ácido (EMISSAO_ACIDO × LUZ_FONTE).
+    FONTE: 0.4, HALO: 2,
+    // A água (tom de tomDaAgua, recife.js: 0 molhado, 1 normal, 2 desbotado, 3 e 4 mais secos).
+    AGUA: Object.freeze([1.25, 1, 0.45, 0.3, 0.2]),
+    // O seletor: os passos (1 = 100%), o valor do começo e o tipo de brilho do começo ('corpo' ou
+    // 'propria').
+    PASSOS: Object.freeze([0, 0.5, 1, 1.5, 2]), INICIO: 1, TIPO: 'propria',
+  }),
 });
 
 // Gerador de fase (fase.js, texturas.js, validacao.js). Tudo em células (~30 µm). Valem para a

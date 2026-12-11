@@ -7,6 +7,9 @@ os efeitos (ácido, fogo, faísca, pluma) continuam sendo o que há de mais clar
 Ele quer **ver isso na fase que existe hoje** (`?cena=fase&semente=N`), antes de qualquer outra coisa.
 É só desenho: a simulação não muda.
 
+**Feito em 11/12/2026** na `lugares-l1`, à espera do Marco. O que se escolheu e o que ficou para ele
+confirmar está em `docs/decisoes.md`, entrada "2026-12-11 — A luz do recife: como ficou".
+
 ## O que muda nas regras
 
 - **Revogado** para o recife: "nenhuma colônia emite luz; só a química emite" (G3, "brilho é

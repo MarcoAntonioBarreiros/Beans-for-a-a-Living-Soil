@@ -1,5 +1,5 @@
 import { FUNDOS,cover,ladrilhar } from '../render/fundos.js';
-import { P } from '../sim/params.js';
+import { P,LUZ } from '../sim/params.js';
 
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
@@ -63,6 +63,33 @@ export function teste(renderer,seed,sim,charge,options={}) {
     slider('Luz no solo',0.2,0.95,0.01,()=>light.solo,v=>{light.solo=v;});
     slider('Relevo',0,3,0.05,()=>light.relief,v=>{light.relief=v;});
     slider('Detalhe',0,3,0.05,()=>light.detail,v=>{light.detail=v;});
+    // Luz do recife (11/12/2026; docs/recife-luz.md): quanto o recife brilha (0% = como antes) e o
+    // tipo de brilho (a luz própria da espécie ou a cor do corpo). O endereço guarda a escolha
+    // (?recife=150&brilho=corpo).
+    if(renderer.uRecife){
+      const q=new URLSearchParams(location.search), l=document.createElement('label');
+      const forca=document.createElement('select'), tipo=document.createElement('select');
+      const pedida=Number(q.get('recife'));
+      if(q.get('recife')!==null&&Number.isFinite(pedida)) renderer.recife=Math.max(0,pedida/100);
+      if(q.get('brilho')==='corpo'||q.get('brilho')==='propria') renderer.recifeTipo=q.get('brilho')==='corpo'?0:1;
+      const passos=[...LUZ.RECIFE.PASSOS];
+      if(!passos.some(v=>Math.abs(v-renderer.recife)<1e-6)) passos.push(renderer.recife);
+      for(const v of passos.sort((a,b)=>a-b)){
+        const o=document.createElement('option');o.value=v;o.textContent=Math.round(v*100)+'%';o.selected=Math.abs(v-renderer.recife)<1e-6;forca.append(o);
+      }
+      for(const [v,t] of [[1,'luz própria'],[0,'cor do corpo']]){
+        const o=document.createElement('option');o.value=v;o.textContent=t;o.selected=v===renderer.recifeTipo;tipo.append(o);
+      }
+      tipo.title='Luz própria: cada espécie com a sua cor de luz, viva. Cor do corpo: a luz tem a cor da própria célula.';
+      const guardar=()=>{
+        const p=new URLSearchParams(location.search);
+        p.set('recife',String(Math.round(renderer.recife*100)));p.set('brilho',renderer.recifeTipo?'propria':'corpo');
+        history.replaceState(null,'','?'+p);
+      };
+      forca.onchange=()=>{renderer.recife=Number(forca.value);guardar();};
+      tipo.onchange=()=>{renderer.recifeTipo=Number(tipo.value);guardar();};
+      l.append('Luz do recife ',forca,' ',tipo);bar.append(l);
+    }
   }
   if(!options.fase){
     check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});

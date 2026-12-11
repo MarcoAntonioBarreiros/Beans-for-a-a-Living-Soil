@@ -3,6 +3,7 @@ import { painelG4 } from './g4.js';
 import { painelJ2 } from './j2.js';
 import { painelE1 } from './e1.js';
 import { painelC1 } from './c1.js';
+import { painelLuzRecife } from './luz-recife.js';
 import { CLIMA } from '../sim/params.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
@@ -58,6 +59,8 @@ export function painelFase(fase, view, bar, sim = null, custo = null) {
     ir(x, y);
     if (sim?.colembolo) sim.actions.enqueue({ tique: sim.world.tick + 1, ferramenta: 'COL', x: Math.round(x), y: Math.round(y), raio: 0, tipo: 'IR' });
   };
+  // Luz do recife (11/12/2026): o "ir" para as lanternas maiores.
+  if (sim) painelLuzRecife(fase, sim, aside, levar);
   const g4 = sim ? painelG4(fase, sim, aside, levar) : null;
   const j2 = sim ? painelJ2(fase, sim, aside, levar) : null;
   const e1 = sim ? painelE1(fase, sim, aside, levar) : null;
