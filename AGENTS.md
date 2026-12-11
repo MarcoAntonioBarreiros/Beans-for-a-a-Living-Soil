@@ -9,15 +9,12 @@ Este arquivo vale para qualquer agente (Codex, Claude Code e outros). `CLAUDE.md
 
 ## Leitura obrigatória, nesta ordem
 
-1. `docs/clima-c1.md` — o que fazer agora nesta branch (`clima-c1`): o clima (a água entra e sai;
-   depois o roteiro de safra, a minhoca como evento e o recife que responde à água). Vem antes do E2
-   (decisão do Marco, 07/12/2026). O mapa da etapa E (o que já existe e o que falta) é
-   `docs/ecossistema.md`; a alça microbiana e a predação (`docs/alca-microbiana-e1.md`, E1 aprovado) e
-   as cargas (`docs/cargas-j2.md`, J2 aprovado) são a base, com o colêmbolo jogável do
-   `docs/colembolo-j1.md`. O gerador de fase (`docs/gerador-fase.md` e os `gerador-fase-*.md`, G1 a G4
-   aprovados) e a cena de teste (`docs/cena-teste.md` e os `cena-teste-m*.md`) são a base do motor e
-   continuam valendo onde o C1 não diz outra coisa. O `docs/handoff-codex.md` é do E1a (protótipo
-   antigo, outro "E1") e fica como histórico.
+1. `docs/tarefa.md` — **a tarefa de agora**. É um arquivo só, sobrescrito a cada entrega (padrão do
+   Marco, 11/12/2026). Se ele não existir na branch, pergunte ao Marco qual é a tarefa. Os documentos
+   das etapas já aprovadas (`docs/clima-c1.md`, `docs/ecossistema.md`, `docs/alca-microbiana-e1.md`,
+   `docs/cargas-j2.md`, `docs/colembolo-j1.md`, `docs/gerador-fase.md` e os `gerador-fase-*.md`,
+   `docs/cena-teste.md` e os `cena-teste-m*.md`) explicam como o que existe funciona; leia o que a
+   tarefa tocar. O `docs/handoff-codex.md` é do E1a (protótipo antigo) e fica como histórico.
 2. `docs/arquitetura.md` — como o motor é estruturado.
 3. `docs/e1-prototipo.md` — escopo e regras de conteúdo da etapa.
 4. `docs/testes-e-benchmarks.md` — como o trabalho é verificado.
@@ -48,7 +45,6 @@ da divergência em vez de escolher em silêncio.
 - Paisagem sempre.
 - Desempenho é requisito: medir com o painel (`?painel=1`) antes e depois de cada efeito.
 - Preset gráfico nunca altera a simulação.
-- Nada decorativo que possa ser confundido com processo físico ou biológico.
 - `npm test` tem de passar antes de cada push.
 
 ## Fluxo de trabalho

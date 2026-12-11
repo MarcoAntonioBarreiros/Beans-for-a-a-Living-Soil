@@ -2908,6 +2908,31 @@ Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do M
 
 Aprovado pelo Marco e levado à main em 10/12/2026.
 
+## 2026-12-11 — Direção: jogo primeiro; a vegetação aprovada (Lote 24) entra no jogo
+
+### O que o Marco decidiu
+- **Jogo primeiro, não simulador.** A ciência é opção, nunca veto a uma ideia dele. Sai a regra "nada
+  decorativo que possa ser confundido com processo físico ou biológico" (removida do `AGENTS.md`).
+- **A tarefa da vez fica num arquivo só, `docs/tarefa.md`**, sobrescrito a cada entrega. O `AGENTS.md`
+  aponta para ele e guarda só o que não vence com a etapa.
+- **A vegetação do Lote 24 e a luz dela estão aprovadas** na página de teste ("Ficou bom assim...
+  Envie que vou pedir para integrar no jogo"). O material aprovado está em
+  `deep-roots-arte\A2\oficiais\lote24-vegetacao\`.
+- **Ordem:** primeiro a vegetação e a luz dela no jogo que está no ar; depois a fase da água.
+- **Base da vegetação: a `main` pura** (branch `vegetacao-v1`). Nada da `luz-l2`, da `lugares-l1` nem
+  da `agua-a1`.
+- **As plantas antigas sem peça saem da fase:** sinêmio, Stemonitis, levedura, actinomiceto e a rede
+  amarela de mixomiceto. Trichoderma e as colônias do arsenal ficam como estão (são munição).
+- **Sem diferença entre a vegetação da superfície e a do fundo**, sem prateleira e sem planta em cima
+  de planta. A vegetação responde ao toque.
+
+### O que foi reprovado nesta data (fica nas branches, não entra)
+- `lugares-l1`: a luz do recife (luz somada em cima da planta até estourar; planta virando contorno
+  apagado).
+- `agua-a1`: a cena `?cena=sede` (cavidades em caixa, solo em faixas retas: "parece gráfico de 8
+  bit"). A fase da água será refeita dentro da fase gerada, com galerias orgânicas e os 12 blocos do
+  diagrama do Marco, numa tarefa própria. O `docs/fase-agua.md` daquelas branches não vale mais.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
