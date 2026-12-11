@@ -2906,6 +2906,8 @@ Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do M
   no vão, fica.
 - Bancada nova: `?cena=j2&exp=boca`.
 
+Aprovado pelo Marco e levado à main em 10/12/2026.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
