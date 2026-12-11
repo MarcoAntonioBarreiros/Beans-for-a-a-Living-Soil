@@ -255,7 +255,19 @@ async function start() {
   const bloom=document.querySelector('#bloom');
   bloom.onchange=()=>{renderer.bloom=bloom.checked;};
   let previous;
+  // Um erro no desenho não pode parar o laço em silêncio: a mensagem vai para #diagnostico (e uma vez
+  // para o console) e o próximo quadro é pedido mesmo assim. O quadro normal pede o seguinte no fim.
+  let ultimoErro='';
   function frame(now) {
+    try { quadro(now); }
+    catch(erro) {
+      const msg=`Erro no quadro: ${erro?.message??erro}`;
+      document.querySelector('#diagnostico').textContent=msg;
+      if(msg!==ultimoErro){ultimoErro=msg;console.error(erro);}
+      requestAnimationFrame(frame);
+    }
+  }
+  function quadro(now) {
     const us=Math.round(now*1000);
     if(canvas.width<canvas.height){
       previous=us;

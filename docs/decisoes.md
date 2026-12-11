@@ -3268,6 +3268,21 @@ tempo: com `?luzveg=0` as imagens antes e depois são iguais pixel a pixel (a L2
 vegetação, o acréscimo dela à tela cai de 15,1 para 8,0 em média (p99 de 201 para 129, em 0–255), e os
 pixels quase brancos de 107.408 para 55.629 (44.784 sem a luz da vegetação).
 
+## 2026-12-11 — O jogo travava no salto
+
+Em `src/render/colembolo.js`, dentro de `pintarColembolo`, a variável da linha d'água da A2
+(`let linha`) escondia a função `linha(...)`. No salto a fúrcula aparece e chama `linha(...)`:
+"TypeError: linha is not a function". O erro saía de `frame()` antes do `requestAnimationFrame`, e o
+jogo parava de vez. A variável agora é `linhaAgua`; a função `linha` e o `pose.linha` ficam como
+estão.
+
+Um erro no desenho não para mais o laço em silêncio: `frame()` mostra a mensagem em `#diagnostico`
+(e uma vez no console) e pede o próximo quadro mesmo assim.
+
+Teste novo, `tests/colembolo-desenho.test.js`: desenha o colêmbolo no chão, no salto (com a fúrcula),
+na parede e boiando. Contra o código antigo, ele falha com "linha is not a function". Na página
+(`?cena=agua&semente=1`), saltar no chão e de dentro do lago deu zero erro no console.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

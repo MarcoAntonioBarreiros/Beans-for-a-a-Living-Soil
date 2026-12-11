@@ -331,14 +331,14 @@ export function pintarColembolo(view, col, w, tick) {
   const ox = view.x, oy = view.y;
   const cx = col.x / 256, cy = col.y / 256;
   if (cx < ox - 40 || cy < oy - 40 || cx > ox + VW + 40 || cy > oy + VH + 40) return;
-  let linha = null;
+  let linhaAgua = null;
   const pintar = (X, Y, k) => {
     const x = X - ox, y = Y - oy;
     if (x < 0 || y < 0 || x >= VW || y >= VH) return;
-    const p = (y * VW + x) * 4, agua = data[p] === M.AGUA || (linha !== null && Y >= linha);
+    const p = (y * VW + x) * 4, agua = data[p] === M.AGUA || (linhaAgua !== null && Y >= linhaAgua);
     data[p] = DRAW.CORPO;
     // Boiando, a metade de baixo aparece dentro da água (mais tingida); submerso, um véu leve.
-    const f = linha !== null && Y >= linha ? 0.42 : 0.2;
+    const f = linhaAgua !== null && Y >= linhaAgua ? 0.42 : 0.2;
     for (let q = 0; q < 3; q++) tints[p + q] = agua ? rgb[3 * k + q] * (1 - f) + AGUA_COR[q] * f : rgb[3 * k + q];
     if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
   };
@@ -350,7 +350,7 @@ export function pintarColembolo(view, col, w, tick) {
   if (morto) { deitarMorto(col, w); st.ang = null; st.trilha = null; }
   else {
     montar(col, w, st, seco, tick);
-    linha = pose.linha ?? null;
+    linhaAgua = pose.linha ?? null;
     // Tremor do salto com descarga (o corpo se sacode no ápice).
     const tremor = col.sacode > 0 ? ((tick * 7) % 3) - 1 : 0;
     for (let i = 0; i < NV; i++) { vx[i] += tremor * 0.6; vy[i] -= tremor * 0.4; }
@@ -469,11 +469,11 @@ export function pintarColembolo(view, col, w, tick) {
     pintar(bx0 + x, by0 + y, k);
   }
   // Boiando: a ondinha na linha d'água, por cima do corpo e um pouco para cada lado.
-  if (linha !== null) {
+  if (linhaAgua !== null) {
     let xa = 1e9, xb = -1e9;
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (tem[y * bw + x] && tem[y * bw + x] !== 3) { xa = Math.min(xa, x); xb = Math.max(xb, x); }
     for (let x = xa - 3; x <= xb + 3; x++) {
-      const X = bx0 + x, onda = Math.sin(X * 0.9 - tick * 0.22), Y = linha + (onda > 0.55 ? -1 : 0);
+      const X = bx0 + x, onda = Math.sin(X * 0.9 - tick * 0.22), Y = linhaAgua + (onda > 0.55 ? -1 : 0);
       if (col.bloq(w, X, Y)) continue;
       const vxp = X - ox, vyp = Y - oy;
       if (vxp < 0 || vyp < 0 || vxp >= VW || vyp >= VH) continue;
