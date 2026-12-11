@@ -132,6 +132,9 @@ export class Raizes {
     // (s, v) de cada célula de raiz (e das que a ponta ainda vai cobrir) e a distância ao eixo (×4).
     this.bS = new Uint16Array(N); this.bV = new Int8Array(N); this.bD = new Uint8Array(N);
     this.ponte = new Uint8Array(N);
+    // A zona em volta de cada ramo (de onde as outras pontas se afastam): o ramo mais perto (id + 1) e a
+    // distância à pele dele.
+    this.perto = new Uint16Array(N); this.pertoD = new Uint8Array(N); this.pertoS = new Uint16Array(N);
     this.feridas = new Set(); this.feridasVistas = new Set();
     this.canais = 0; this.podres = 0;
     this.ocupado = null;
@@ -205,10 +208,11 @@ export class Raizes {
     // As células do colo e da transição na grossura cheia: o eixo as toma conforme nasce e engrossa.
     e.grosso = [];
     celulasDoColo(p, W, H, (x, y, s, v) => { if (!DURO[w.mat[w.index(x, y)]]) e.grosso.push(w.index(x, y), s, v); });
-    // As basais (o verticilo na base da transição) e as adventícias (do colo enterrado), com dia marcado.
+    // As basais (o verticilo na base da transição: cada uma na sua altura e no seu ângulo, que ela mantém)
+    // e as adventícias (do colo enterrado), com dia marcado.
     e.planos = [];
-    R.BASAL.ANGS.forEach((a, k) => e.planos.push({ tipo: BASAL, s: p.sPrinc - 14 + this.sorteio([0, 30], k, 2), abs: Math.PI / 2 - a * RAD,
-      lado: a < 0 ? 1 : -1, t: R.BASAL.t0 * CLIMA.DIA }));
+    R.BASAL.ANGS.forEach((a, k) => e.planos.push({ tipo: BASAL, s: p.sPrinc - R.BASAL.ZONA + R.BASAL.VERTICILO[k], abs: Math.PI / 2 - a * RAD,
+      alvo: Math.abs(a), lado: a < 0 ? 1 : -1, t: R.BASAL.t0 * CLIMA.DIA }));
     R.ADVENTICIA.t0.forEach((t, k) => {
       const lado = (k + hash(this.semente, 3, 0, 641)) & 1 ? 1 : -1;
       e.planos.push({ tipo: ADVENTICIA, s: p.sLinha + R.LINHA + R.ADVENTICIA.PROF[k], abs: Math.PI / 2 + lado * R.ADVENTICIA.ANG * RAD, lado, t: t * CLIMA.DIA });
@@ -297,18 +301,29 @@ export class Raizes {
     return r;
   }
   // Um filho de `mae` no ponto s, saindo para o lado `lado` (1: o lado da normal do eixo da mãe) no
-  // rumo absoluto `ang` (radianos; nulo: SAI graus da mãe).
-  brotar(w, mae, s, tipo, lado, ang = null) {
+  // rumo absoluto `ang` (radianos; nulo: SAI graus da mãe), mantendo `alvo` graus da vertical (nulo: o
+  // alvo do tipo).
+  brotar(w, mae, s, tipo, lado, ang = null, alvo = null) {
     const k = Math.max(1, Math.min(mae.px.length - 2, s)), a = Math.atan2(mae.py[k + 1] - mae.py[k - 1], mae.px[k + 1] - mae.px[k - 1]);
     const fo = FORMAS[tipo], P = tipo === FINA ? R.FINA : tipo === LATERAL ? R.LATERAL : tipo === BASAL ? R.BASAL : R.ADVENTICIA;
+    // O filho nasce do lado para onde a gravidade o leva: se o rumo que ele vai manter fica do outro lado
+    // da mãe (a fina de cima de uma basal deitada), ele nasce do outro lado, para não ter de cruzá-la.
+    if (ang === null) {
+      const ra = a + lado * (P.SAI ?? 70) * RAD, g = Math.min(alvo ?? P.alvo, Math.abs(volta(ra - Math.PI / 2)) / RAD);
+      const alv = Math.PI / 2 - (Math.cos(ra) >= 0 ? 1 : -1) * g * RAD;
+      if (Math.sin(alv - a) * lado < 0) lado = -lado;
+    }
     const nx = -Math.sin(a), ny = Math.cos(a), d = Math.max(0, meiaEm(mae, k, mae.espelho ? -lado : lado) - fo.entra);
     const x = mae.px[k] + lado * nx * d, y = mae.py[k] + lado * ny * d;
     if (!this.dentroDaFase(w, x, y)) return null;
     const rumo = ang ?? a + lado * (P.SAI ?? 70) * RAD;
     const r = this.novoRamo(tipo, mae.id, s, x, y, rumo, w);
     r.P = P;
-    const lx = Math.cos(rumo) >= 0 ? 1 : -1;
-    r.alvo = Math.PI / 2 - lx * (P.alvo + (P.var ? this.sorteio([-P.var, P.var], r.id, 8) : 0)) * RAD;
+    // O alvo (graus da vertical, para o lado em que ele sai): o do tipo, mas nunca mais deitado do que o
+    // rumo de saída (a lateral e a fina só curvam para baixo, nunca sobem para chegar ao alvo).
+    const lx = Math.cos(rumo) >= 0 ? 1 : -1, sai = Math.abs(volta(rumo - Math.PI / 2)) / RAD;
+    const graus = (alvo ?? P.alvo) + (P.var ? this.sorteio([-P.var, P.var], r.id, 8) : 0);
+    r.alvo = Math.PI / 2 - lx * (alvo === null && ang === null ? Math.min(graus, sai) : graus) * RAD;
     r.max = P.max ? this.sorteio(P.max, r.id, 4) : 0;
     if (tipo !== FINA) { r.prox = fo.Lb + this.sorteio(R.FINA.PASSO, r.id, 5); r.renova = this.agora + R.RENOVA * CLIMA.DIA; }
     r.lado = hash(this.semente, r.id, 6, 644) & 1 ? 1 : -1;
@@ -335,7 +350,7 @@ export class Raizes {
   planosDoEixo(w, e) {
     for (const pl of e.planos) if (!pl.feito && this.agora >= pl.t && pl.s <= e.L - 2 && pl.s >= e.sIni + 2) {
       pl.feito = true;
-      this.brotar(w, e, pl.s, pl.tipo, pl.lado, pl.abs);
+      this.brotar(w, e, pl.s, pl.tipo, pl.lado, pl.abs, pl.alvo);
     }
   }
   // Os filhos que já podem brotar (a ponta da mãe passou ATRAS adiante) e a renovação das finas.
@@ -425,15 +440,21 @@ export class Raizes {
       if (v > melhor) { melhor = v; escolha = kk; }
     }
     // Tudo fechado à frente: a ponta deflete (vira o quanto precisar, até DEFLETE passos de GIRO, para o
-    // lado do alvo primeiro).
+    // lado do alvo primeiro), mas nunca para cima (aí espera: sem laço).
     if (escolha === null) {
       const lado = volta(r.alvo - meio) >= 0 ? 1 : -1;
       for (let kk = (R.CANDIDATOS >> 1) + 1; kk <= R.DEFLETE && escolha === null; kk++) for (const l of [lado, -lado]) {
         const a = meio + l * kk * R.GIRO;
+        if (Math.sin(a) < R.SOBE) continue;
         if (this.valor(w, r, x0 + Math.cos(a) * 1.5, y0 + Math.sin(a) * 1.5) > R.BLOQUEIO
           && this.valor(w, r, x0 + Math.cos(a) * 3, y0 + Math.sin(a) * 3) > R.BLOQUEIO) { escolha = l * kk; r.ang = a - nut; break; }
       }
       if (escolha !== null) escolha = 0;
+    }
+    // Desviada demais do seu rumo (para trás ou para cima), a ponta não volta: o ramo para.
+    if (escolha !== null && r.tipo !== EIXO && Math.abs(volta(r.ang + Math.max(-R.CURVA, Math.min(R.CURVA, escolha * R.GIRO)) - r.alvo)) > R.DESVIO * RAD) {
+      r.parou = true;
+      return false;
     }
     if (escolha === null) {
       r.espera = this.agora + R.PARADA;
@@ -485,36 +506,85 @@ export class Raizes {
     if (!this.dentroDaFase(w, fx, fy)) return 0;
     const i = w.index(x, y), m = w.mat[i];
     if (DURO[m] || this.ceu(x, y)) return R.BLOQUEIO;
-    // A própria raiz só é livre perto da ponta (o ramo não se cruza).
-    if (m === M.RAIZ) return this.dono[i] === r.id + 1 && this.bS[i] + 2 * r.forma.margem >= r.L ? 0 : R.OUTRA;
-    if (this.pontePara(w, i, m)) return R.PONTE;
-    if (m === M.AR) return R.POROS;
-    if (m === M.AGUA) return R.AGUA;
-    if (m === M.COMPACTADO) return this.convencional ? R.BLOQUEIO : R.COMPACTADO;
-    return CAP[m] ? ((R.UMIDO * Math.min(256, w.wat[i] * 256 / CAP[m])) >> 8) : 0;
+    // Raiz não se cruza: outra raiz (ou a ponte dela) é obstáculo, como a pedra; a própria só é livre perto
+    // da ponta, e a mãe, perto da base do filho (ele sai de dentro dela). Só a fina passa por trás de outra
+    // raiz, e cruzando de través (não ao longo dela): ali ela não ocupa nada (some atrás).
+    const o = this.dono[i];
+    if (m === M.RAIZ || (o && this.ponte[i])) {
+      if (o === r.id + 1) return this.bS[i] + 2 * r.forma.margem >= r.L ? 0 : R.BLOQUEIO;
+      if (!o) return R.BLOQUEIO;
+      if (this.saindo(r, o - 1)) return 0;
+      const q = this.ramos[o - 1];
+      if (m === M.RAIZ && r.tipo === FINA && this.travessa(r, q, this.bS[i], fx, fy) >= R.POR_TRAS_SEN) return R.POR_TRAS;
+      return R.BLOQUEIO;
+    }
+    let v;
+    if (this.pontePara(w, i, m)) v = R.PONTE;
+    else if (m === M.AR) v = R.POROS;
+    else if (m === M.AGUA) v = R.AGUA;
+    else if (m === M.COMPACTADO) { if (this.convencional) return R.BLOQUEIO; v = R.COMPACTADO; }
+    else v = CAP[m] ? ((R.UMIDO * Math.min(256, w.wat[i] * 256 / CAP[m])) >> 8) : 0;
+    // Perto de outra raiz viva, quanto mais perto pior: as raízes se evitam à distância (contada da pele
+    // da outra até o eixo desta, mais a meia-largura desta).
+    const h = this.perto[i];
+    if (h && h !== r.id + 1) {
+      const q = this.ramos[h - 1];
+      if (q && q.estado === VIVA && !this.saindo(r, h - 1)) {
+        const A = R.AFASTA[q.forma.familia] + Math.min(R.AFASTA_MEIA, r.forma.meia), d = this.pertoD[i];
+        if (d < A) {
+          // A fina que vai cruzar por trás da outra só se afasta do quanto anda ao longo dela.
+          let f = 1;
+          if (r.tipo === FINA) { const sn = this.travessa(r, q, this.pertoS[i], fx, fy); f = 1 - sn * sn; }
+          v -= Math.round(R.AFASTA_PESO * f * (A - d) / A);
+        }
+      }
+    }
+    return v;
   }
+  // Seno do ângulo entre o rumo da ponta de r (até o ponto fx, fy) e o ramo q no ponto s (1: de través).
+  travessa(r, q, s, fx, fy) {
+    const k = r.px.length - 1, ax = fx - r.px[k], ay = fy - r.py[k];
+    const j = Math.max(0, Math.min(q.px.length - 2, s)), bx = q.px[j + 1] - q.px[j], by = q.py[j + 1] - q.py[j];
+    const n = Math.hypot(ax, ay) * Math.hypot(bx, by);
+    return n ? Math.abs(ax * by - ay * bx) / n : 0;
+  }
+  // O ramo r ainda está saindo da mãe (o ramo id)? Ali ele não sente a mãe.
+  saindo(r, id) { return id === r.pai && r.L < r.forma.Lb + R.AFASTA[this.ramos[id].forma.familia] + R.AFASTA_SAI; }
   aberto(i) { const v = this.rede?.[i]; return v > 0 && v < 16; }
   // A célula i (material m) é das que a raiz cruza por cima?
   pontePara(w, i, m) { return !PODE[m] || this.guarda?.[i] || (m === M.AR && this.aberto(i)) || (m === M.AGUA && w.solk[i]); }
   ceu(x, y) { return this.sup ? y <= this.sup[x] + 2 : false; }
   // Varre o trecho do nó k-1 ao nó k: cada célula a até `margem` do trecho fica com o (s, v) do ponto
-  // mais perto (a mais perto de todas as varreduras do ramo vence). Nada antes da base.
+  // mais perto (a mais perto de todas as varreduras do ramo vence). Nada antes da base. Marca também a
+  // zona dos lados do trecho (até AFASTA células da pele cheia), de onde as outras pontas se afastam.
   varrer(w, r, k) {
     const ax = r.px[k - 1], ay = r.py[k - 1], bx = r.px[k], by = r.py[k];
     let c = bx - ax, s = by - ay;
     const l = Math.hypot(c, s) || 1e-6, m = r.forma.margem, id1 = r.id + 1, inicio = k === 1 || (r.colo && k - 1 === r.colo.sPrinc);
+    const meia = r.forma.meia, zona = meia + R.AFASTA[r.forma.familia] + R.AFASTA_MEIA, mh = Math.max(m, zona);
     c /= l; s /= l;
-    const W = w.width, x0 = Math.max(0, Math.floor(Math.min(ax, bx) - m)), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + m));
-    const y0 = Math.max(w.top, Math.floor(Math.min(ay, by) - m)), y1 = Math.min(w.top + w.height - 1, Math.ceil(Math.max(ay, by) + m));
-    const { dono, bS, bV, bD } = this, mat = w.mat;
+    const W = w.width, x0 = Math.max(0, Math.floor(Math.min(ax, bx) - mh)), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + mh));
+    const y0 = Math.max(w.top, Math.floor(Math.min(ay, by) - mh)), y1 = Math.min(w.top + w.height - 1, Math.ceil(Math.max(ay, by) + mh));
+    const { dono, bS, bV, bD, perto, pertoD, pertoS } = this, mat = w.mat;
     for (let Y = y0; Y <= y1; Y++) {
       const dy = Y + 0.5 - ay;
       for (let X = x0; X <= x1; X++) {
         const dx = X + 0.5 - ax, u = dx * c + dy * s;
         if (inicio && u < 0) continue;
         const v = -dx * s + dy * c, uc = u < 0 ? 0 : u > l ? l : u, du = u - uc, dist = Math.sqrt(du * du + v * v);
+        if (dist > mh) continue;
+        const i = w.index(X, Y);
+        // Cada célula guarda só o ramo mais perto. À frente da ponta (du > 0), onde ela olha, a marca dela não
+        // cobre a de uma vizinha viva (esconderia a vizinha dela mesma): ali só marca célula livre.
+        if (dist <= zona) {
+          const hd = dist <= meia ? 0 : Math.min(255, Math.round(dist - meia)), h = perto[i];
+          const outra = h && h !== id1 && this.ramos[h - 1]?.estado === VIVA;
+          if (h === id1 ? hd < pertoD[i] : !outra || (du === 0 && hd < pertoD[i])) {
+            perto[i] = id1; pertoD[i] = hd; pertoS[i] = Math.min(65535, Math.floor(k - 1 + uc));
+          }
+        }
         if (dist > m) continue;
-        const i = w.index(X, Y), o = dono[i], d4 = Math.min(255, Math.round(dist * 4));
+        const o = dono[i], d4 = Math.min(255, Math.round(dist * 4));
         if (o) { if (mat[i] === M.RAIZ || this.ponte[i] || bD[i] <= d4) continue; }
         else if (mat[i] === M.RAIZ) continue;
         const vv = du === 0 ? v : v < 0 ? -dist : dist;

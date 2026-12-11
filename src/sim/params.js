@@ -865,24 +865,40 @@ export const RAIZ_P1 = Object.freeze({
   GROSSURA: { K0: { hipocotilo: 0.3, radicula: 0.35 }, CHEIA: 30, LONGE: [700, 0.5] }, ENGROSSA: 30,
   COLO_BUSCA: 520, COLO_LONGE: 200, COLO_PESO: [0.005, 0.007], LINHA: 65, COLO_SOLO: 0, TRANSICAO: 200,
   PRINCIPAL: { v: 860, tau: 24, max: 0, t0: 0.6, grav: 0.004, alvo: 0, nut: 5, lambda: 170, tort: 7, onda: 170, var: 0 },
-  BASAL: { v: 430, tau: 30, max: 0, t0: 1.5, grav: 0.0015, alvo: 58, nut: 4, lambda: 120, tort: 12, onda: 150, var: 10, ANGS: [-72, -52, -34, 38, 56, 76] },
+  // As basais (o verticilo na base da transição): ANGS[k] é o rumo de saída de cada uma (graus da
+  // vertical; negativo = para a esquerda) e também o ângulo que ela mantém (o gravitropismo de cada
+  // verticilo é próprio: as de cima rasas, as de baixo fundas, como no feijão), com sorteio de ±var;
+  // VERTICILO[k]: a altura de saída, em células a partir de ZONA células acima do fim da transição
+  // (as rasas saem mais alto; os dois lados alternados), para o leque abrir sem as basais se tocarem.
+  BASAL: { v: 430, tau: 30, max: 0, t0: 1.5, grav: 0.003, alvo: 58, nut: 4, lambda: 120, tort: 12, onda: 150, var: 5,
+    ANGS: [-72, -52, -34, 38, 56, 76], VERTICILO: [0, 18, 36, 45, 27, 9], ZONA: 50 },
   ADVENTICIA: { v: 300, tau: 24, max: 0, t0: [12, 16, 20], grav: 0.0012, alvo: 72, nut: 4, lambda: 120, tort: 12, onda: 130, var: 8, PROF: [40, 110, 160], ANG: 84 },
-  LATERAL: { v: 230, tau: 13, max: 0, grav: 0.0025, alvo: 62, nut: 4, lambda: 90, tort: 16, onda: 110, var: 14, PASSO: [120, 200], ATRAS: 400, SAI: 75 },
-  FINA: { v: 100, tau: 6, max: [150, 420], grav: 0.002, alvo: 50, nut: 7, lambda: 50, tort: 22, onda: 70, var: 20, PASSO: [90, 180], ATRAS: 160, SAI: 68 },
+  // As laterais (do eixo) e as finas saem SAI graus da mãe, quase de lado, e curvam para baixo até alvo ± var
+  // graus da vertical (nunca mais deitadas do que saíram), uma a cada PASSO células, alternando os lados.
+  LATERAL: { v: 230, tau: 13, max: 0, grav: 0.0025, alvo: 45, nut: 4, lambda: 90, tort: 16, onda: 110, var: 10, PASSO: [130, 170], ATRAS: 400, SAI: 80 },
+  FINA: { v: 100, tau: 6, max: [120, 320], grav: 0.002, alvo: 40, nut: 7, lambda: 50, tort: 22, onda: 70, var: 15, PASSO: [100, 180], ATRAS: 160, SAI: 70 },
   RENOVA: 2, RENOVA_ATE: 60,
   // A ponta escolhe o rumo a cada célula: CANDIDATOS rumos a GIRO radianos um do outro em volta do
   // rumo (gravitropismo + circumnutação), cada um olhando as células a OLHA de distância, no eixo e
-  // nas duas bordas. Pesos: POROS (ar pequeno), AGUA, UMIDO (× umidade relativa), COMPACTADO, OUTRA
-  // (raiz de outro ramo, ou dela mesma longe da ponta), PONTE (o que ela cruza por cima: rede aberta,
-  // colônia, gás, corpo, o caminho da validação), ACASO (sorteio); BLOQUEIO = mineral duro e céu. Cada candidato perde RETO por passo de GIRO que vira, grav
-  // × GRAVI por radiano longe do alvo e SUBIR se aponta para cima (seno abaixo de SOBE); o rumo vira no
+  // nas duas bordas. Pesos: POROS (ar pequeno), AGUA, UMIDO (× umidade relativa), COMPACTADO, PONTE (o
+  // que ela cruza por cima: rede aberta, colônia, gás, corpo, o caminho da validação), ACASO (sorteio);
+  // BLOQUEIO = mineral duro, céu e outra raiz (ou ela mesma longe da ponta): as raízes não se cruzam (a
+  // mãe só não conta perto da base do filho). As raízes se evitam à distância: em volta de cada ramo
+  // vivo, a AFASTA[família] células da pele dele mais a meia-largura da que chega (até AFASTA_MEIA),
+  // cada ponto olhado perde até AFASTA_PESO (inteiro encostado, nada na borda); o filho não sente a mãe
+  // nas primeiras Lb + AFASTA + AFASTA_SAI células. A fina passa por trás de outra raiz se cruza de través
+  // (seno do ângulo entre as duas de ao menos POR_TRAS_SEN), e cada ponto olhado ali vale POR_TRAS. Um ramo
+  // (fora o eixo) que o desvio vira mais de DESVIO graus do seu alvo para (não cresce para trás). Cada
+  // candidato perde RETO por passo de GIRO que vira, grav × GRAVI por radiano longe do alvo e SUBIR se
+  // aponta para cima (seno abaixo de SOBE); o rumo vira no
   // máximo CURVA radianos por célula; com tudo fechado à frente, deflete (até DEFLETE passos de GIRO
-  // para um lado). Sem rumo livre, espera (PARADA tiques) e tenta de novo;
+  // para um lado, nunca para cima de SOBE). Sem rumo livre, espera (PARADA tiques) e tenta de novo;
   // depois de DESISTE tentativas, para. Fora da fase (BORDA células dos lados, FUNDO acima do fundo),
   // o ramo sai da fase. Solo seco (umidade relativa abaixo de SECO/256) cresce LENTO/256; compactado,
   // DURO/256 (no convencional, o compactado é bloqueio: o pé-de-grade segura a raiz).
-  CANDIDATOS: 5, GIRO: 0.22, OLHA: [3, 6, 10], CURVA: 0.07, DEFLETE: 7, RETO: 2, GRAVI: 4000, SOBE: -0.3, SUBIR: 24,
-  POROS: 3, AGUA: 2, UMIDO: 6, COMPACTADO: -12, OUTRA: -6, PONTE: -3, ACASO: 3, BLOQUEIO: -100,
+  CANDIDATOS: 5, GIRO: 0.22, OLHA: [3, 6, 10], CURVA: 0.07, DEFLETE: 7, RETO: 2, GRAVI: 4000, SOBE: -0.1, SUBIR: 24,
+  POROS: 3, AGUA: 2, UMIDO: 6, COMPACTADO: -12, PONTE: -3, ACASO: 3, BLOQUEIO: -100,
+  AFASTA: { principal: 20, lateral: 14, fina: 8 }, AFASTA_PESO: 16, AFASTA_SAI: 8, AFASTA_MEIA: 8, POR_TRAS: -4, POR_TRAS_SEN: 0.7, DESVIO: 100,
   PARADA: 90, DESISTE: 20, BORDA: 3, FUNDO: 6, SECO: 64, LENTO: 64, DURO: 80,
   // A raiz cresce a cada RODA tiques; ao montar a fase, avança até o dia da partida em passos de AVANCO dias.
   RODA: 2, AVANCO: 0.05,

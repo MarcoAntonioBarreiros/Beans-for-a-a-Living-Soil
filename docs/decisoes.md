@@ -2958,6 +2958,46 @@ nódulos e Fusarium, depois a semente. Antes de pedir teste, imagens da fase dos
 Em aberto (decisão do Marco, com as imagens): o ritmo (a principal sai da fase no dia 2 e a janela enche
 em ~10 dias de uma safra de 90).
 
+## 2026-12-10 — P1: a forma da raiz refeita (leque, sem cruzar, laterais que curvam)
+
+Primeiro passo do plano aprovado ("pode começar"): a forma do sistema radicular, antes de nódulos,
+Fusarium e semente. O que muda (números em `RAIZ_P1`, `params.js`; código em `raizviva.js`):
+- **Basais em leque:** cada uma do verticilo sai no seu ângulo (`BASAL.ANGS`) e o mantém como alvo
+  (sorteio de ±5, antes todas de um lado miravam 58 ± 10 e viravam feixe), cada uma na sua altura
+  (`VERTICILO`, as rasas mais altas) e com o dobro do gravitropismo (0,003): o ângulo resiste à galeria,
+  que antes puxava duas basais para o mesmo caminho.
+- **Raiz não cruza raiz:** a célula de outra raiz (ou a ponte dela) é obstáculo, como pedra (antes
+  `OUTRA` = −6, menos que uma célula úmida). A mãe só é livre nas primeiras Lb + AFASTA + AFASTA_SAI
+  células do filho (ele sai de dentro dela).
+- **Raízes se evitam à distância:** cada ramo vivo marca em volta uma zona (`AFASTA` por família, mais a
+  meia-largura de quem chega, até `AFASTA_MEIA`); cada ponto que a ponta olha ali perde até
+  `AFASTA_PESO`. À frente da própria ponta, a marca dela não cobre a de uma vizinha (cada célula guarda
+  só o ramo mais perto; sem isso a ponta escondia a vizinha de si mesma, e as finas corriam coladas).
+- **Só a fina passa por trás:** cruzando outra raiz de través (seno do ângulo de ao menos
+  `POR_TRAS_SEN`), cada ponto ali custa `POR_TRAS` e a fina não ocupa nada (some atrás). A zona da outra
+  pesa para a fina só o quanto ela anda ao longo dela (1 − seno²).
+- **Filho do lado da gravidade:** se o rumo que o filho vai manter fica do outro lado da mãe (a fina de
+  cima de uma basal deitada), ele nasce do outro lado; antes ela tinha de cruzar a mãe e corria grudada.
+- **Laterais e finas só curvam para baixo:** o alvo nunca é mais deitado do que o rumo de saída. Lateral:
+  sai a 80°, curva até 45 ± 10° da vertical, uma a cada 130–170 células, alternando os lados. Fina: sai a
+  70°, curva até 40 ± 15°, uma a cada 100–180, de 120 a 320 células.
+- **Sem gancho:** a ponta não deflete para cima (`SOBE` −0,1) e um ramo (fora o eixo) que o desvio vira
+  mais de `DESVIO` = 100° do alvo para (antes dava voltas e laços).
+
+Medido no dia 10 (ramos vivos): pares que se cruzam sem nenhuma fina, 0 nas fases 3 e 7 (antes 278 pares
+cruzando ou encostando no esqueleto, na fase 3); pares colados (paralelos a menos de 14 células por mais
+de 30 nós), 1 na fase 3 e 5 na fase 7 (44 na fase 3 na primeira tentativa). Conferido rodando a fase 3 do
+dia 0 ao 20 com tudo (bichos, água, clima), em quadros dos dias 1, 2, 5, 10 e 20 (enviados ao Marco antes
+de publicar). Em aberto: o ritmo (decisão do Marco); a dobra da principal na camada compactada é física
+do solo (antes era um L maior).
+
+Estado em 2026-12-10: o Marco mandou salvar, publicar e registrar ("depois eu volto nisso, tem coisa mais
+importante"). Publicado na `planta-p1` (o Pages serve essa branch). Ao voltar, falta: ele aprovar a forma
+pelas imagens (`deep-roots-arte/capturas-p1-forma/`) e decidir o ritmo (minha recomendação: mais lento,
+a janela enchendo por volta do V4, dia 24); depois nódulos (rizóbio nativo no colo, a partir do V2; na
+bancada, o alvo no meio da tela), Fusarium (lesão marrom no hipocótilo e na principal, com o fungo à
+vista) e a semente de volta da branch `semente-p1`, com as correções listadas na entrada acima.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
