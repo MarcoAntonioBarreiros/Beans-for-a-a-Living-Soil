@@ -1158,7 +1158,7 @@ export const COLEMBOLO = Object.freeze({
   // em 1/256 de ciclo por tique): REMO[0] parado, REMO[1] nadando. Zona morta: o declive da
   // superfície só leva com DECLIVE_MORTO células de desnível ou mais, e a corrente só abaixo de
   // CORRENTE_MORTA/256 de célula por tique não leva.
-  SUBMERSO: 2, NADA: 160, NADA_ACEL: 16, NADA_FREIO: 12, REMO: [9, 24], DECLIVE_MORTO: 2, CORRENTE_MORTA: 24,
+  SUBMERSO: 2, NADA: 160, NADA_ACEL: 16, NADA_FREIO: 12, REMO: [9, 24], DECLIVE_MORTO: 2, CORRENTE_MORTA: 24, LAMINA: 3,
   MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, PARTICULA: 48, PARTICULA_V: [320, -224],
   VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,

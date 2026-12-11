@@ -457,6 +457,8 @@ export class Colembolo {
     const cx = this.cx, cy = this.cy;
     const a = this.apoio(w, cx, cy);
     if (a === 2) { this.modo = AGUA; return; }
+    // A2: a água subiu acima do meio do corpo: ele boia.
+    if (this.aguaNoCasco(w, cx, cy) > K.BOIA[1]) { this.modo = AGUA; return; }
     if (!a) { this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
     // Acabou de contornar um beiral e chegou em cima dele: apertando para o lado da ponta (de onde
@@ -879,8 +881,27 @@ export class Colembolo {
       if (this.ocupa(w, cx, cy + 1)) this.modo = CHAO; else this.cair(0, 0);
       return;
     }
-    // O nível baixou (ou ele está alto demais): desce junto.
-    if (n < K.BOIA[0] && !this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
+    // O nível baixou (ou ele está alto demais): desce junto. Com o chão embaixo e pouca água, anda.
+    if (n < K.BOIA[0]) {
+      if (!this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
+      // Encostou no fundo, mas a água ainda escorre por ele: a lâmina que desce o declive o leva
+      // junto, uma célula na diagonal por tique, só ladeira abaixo e só onde ainda há água.
+      if (n || this.aguaAbaixo(w, cx, cy)) {
+        // O chão de cada lado, logo fora do corpo: ele vai para o lado mais fundo (a V no fundo o para).
+        // Vai na velocidade da lâmina (K.LAMINA células por tique), não fica para trás da água.
+        let foi = false;
+        for (let k = 0; k < K.LAMINA; k++) {
+          const x0 = this.cx, y0 = this.cy;
+          const chao = x => { for (let y = y0; y <= y0 + R + 8; y++) if (this.bloq(w, x, y)) return y; return y0 + R + 9; };
+          const e = chao(x0 - R - 2) + chao(x0 - R - 6), d0 = chao(x0 + R + 2) + chao(x0 + R + 6), d = d0 > e ? 1 : e > d0 ? -1 : 0;
+          if (!d || this.ocupa(w, x0 + d, y0)) break;
+          this.face = d; this.ir(x0 + d, this.ocupa(w, x0 + d, y0 + 1) ? y0 : y0 + 1, false); foi = true;
+        }
+        if (foi) return;
+      }
+      this.modo = CHAO; this.nado = 0;
+      return;
+    }
     // Boiando: só a correnteza de verdade o leva.
     this.correnteza(w, false);
     if (this.modo !== AGUA) return;

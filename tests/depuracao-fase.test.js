@@ -168,7 +168,9 @@ function roteiro() {
   sim.step();
   // A água com amônio escorre e o amônio passa para o solo que prende: confere no total da grade.
   assert.ok(w.nitro.entrou > entrou && sim.alca.naGrade(w).nh4 > nh40, 'água com amônio');
-  assert.equal(w.mat[w.index(px - 6, py - 8)], M.GAS, 'metano');
+  // (o gás pode já ter andado uma célula no tique do pincel: depende do vão onde caiu)
+  let gas = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (w.mat[w.index(px - 6 + dx, py - 8 + dy)] === M.GAS) gas++;
+  assert.ok(gas > 0, 'metano');
   assert.ok(w.mat[w.index(px + 6, py - 8)] === M.VIDA && w.solk[w.index(px + 6, py - 8)] === ESPECIE.RIZOBIO, 'colônia de rizóbio');
   passos(60);
   assert.equal(balance(w), b0, 'balanço da água (ir, kit e pincéis)');

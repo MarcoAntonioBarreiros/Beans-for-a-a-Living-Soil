@@ -10,7 +10,7 @@ import { gerarFase } from '../src/sim/fase.js';
 import { gerarFaseAgua, faseAguaOptions, BLOCOS, blocoDe, FUN } from '../src/sim/fase-agua.js';
 import { retidao } from '../src/sim/retidao.js';
 import { CARGA } from '../src/sim/particles.js';
-import { C_ACIDO, C_VIDA, COLOFORO, MORTO } from '../src/sim/colembolo.js';
+import { C_ACIDO, C_VIDA, COLOFORO, PLASTRAO, MORTO, AGUA as NADANDO_C, CHAO } from '../src/sim/colembolo.js';
 import { ESPECIE } from '../src/sim/recife.js';
 import { NADANDO, ENROLADO, FIXO } from '../src/sim/nematoide.js';
 
@@ -206,6 +206,123 @@ test('fase da água — determinismo: a mesma semente e as mesmas ações dão o
     const h = createHash('sha256');
     for (const l of [w.mat, w.wat, w.sol, w.solk]) h.update(l);
     h.update(JSON.stringify(sim.nematoides.lista.map(n => [n.x, n.y, n.estado])));
+    return h.digest('hex');
+  };
+  assert.equal(rodar(), rodar());
+});
+
+// ---------- Etapa A2: o colêmbolo na água e a carga de profundidade ----------
+// Ele boiando no lago, a `dx` do centro (no nível da água).
+const noLago = (sim, f = F1, dx = 0) => {
+  const w = sim.world; let x = f.lago.x + dx, y = f.lago.nivel - 20;
+  while (w.mat[w.index(x, y)] !== M.AGUA) y++;
+  const c = sim.colembolo; c.colocar(w, x, y);
+  for (let t = 0; t < 60; t++) sim.step();
+  return c;
+};
+const andarX = (sim, mx, n) => { const c = sim.colembolo, x0 = c.cx; c.entrada = { ...c.entrada, mx }; for (let t = 0; t < n; t++) sim.step(); c.entrada = { ...c.entrada, mx: 0 }; return c.cx - x0; };
+// Mundo pequeno de chão liso (e, se pedido, uma poça rasa num buraco do chão).
+const bancada = (poca = 0) => {
+  const W = 224, H = 128;
+  const w = new World(1, { width: W, pageH: H, pages: 1, aw: W, ah: H, chunk: 16, generator: () => 0, fluid: true, evaporate: false, crumble: true });
+  const put = (x, y, m) => { const i = w.index(x, y); w.mat[i] = m; w.wat[i] = m === M.AGUA ? P.W_AGUA : 0; w.touch(x, y); };
+  for (let y = 96; y <= 126; y++) for (let x = 1; x <= 222; x++) { put(x, y, M.AGREGADO); w.anchor[w.index(x, y)] = 1; }
+  if (poca) for (let y = 96; y < 96 + poca; y++) for (let x = 90; x <= 130; x++) put(x, y, M.AGUA);
+  w.ledger.gerada = w.totalWater();
+  return { w, sim: new Simulation(w, false) };
+};
+const tiroDeCima = (sim, f, x) => {
+  const w = sim.world, c = sim.colembolo;
+  let y = f.lago.nivel - 20; while (w.mat[w.index(x, y)] !== M.AGUA) y++;
+  c.colocar(w, x, y); for (let t = 0; t < 30; t++) sim.step();
+  acao(sim, 'DISPARO', { orgao: PLASTRAO, vx: 0, vy: K.AR_V });
+};
+const regiaoDoLago = (sim, f) => regiao(sim, Math.min(f.bacia.x - 20, f.barragem.x) + 280, 312);
+
+test('A2 — boiando parado em água parada: 600 tiques sem sair do lugar', () => {
+  const { sim } = mundo();
+  regiao(sim, F1.lago.x, F1.lago.y);
+  const c = noLago(sim);
+  assert.equal(c.modo, NADANDO_C);
+  const x0 = c.cx, y0 = c.cy;
+  for (let t = 0; t < 600; t++) sim.step();
+  assert.equal(c.cx, x0, `andou ${c.cx - x0} de lado`);
+  assert.ok(Math.abs(c.cy - y0) <= 1, `subiu/desceu ${c.cy - y0}`);
+  assert.equal(c.modo, NADANDO_C);
+});
+
+test('A2 — nadar: anda, mais devagar que a pé; empurrado para baixo, volta à tona', () => {
+  const { sim } = mundo();
+  regiao(sim, F1.lago.x, F1.lago.y);
+  const c = noLago(sim, F1, -40);
+  const nado = andarX(sim, 1, 120);
+  assert.equal(c.modo, NADANDO_C);
+  const b = bancada(); const a = b.sim.colocarColembolo({ x: 40, y: 80 });
+  for (let t = 0; t < 60; t++) b.sim.step();
+  assert.equal(a.modo, CHAO);
+  const pe = andarX(b.sim, 1, 120);
+  assert.ok(nado > 20 && nado < pe, `nadou ${nado}, andou ${pe}`);
+  c.ir(c.cx, c.cy + 12, false); sim.step();
+  assert.ok(c.submerso, 'não afundou com o empurrão');
+  let t = 0; for (; t < 120 && (c.submerso || c.modo !== NADANDO_C); t++) sim.step();
+  assert.ok(t < 120 && !c.submerso && c.modo === NADANDO_C, 'não voltou à tona');
+});
+
+test('A2 — tiro de ar para baixo da superfície do lago (3 pontos): a barragem abre e ≥3.000 na bacia em 900 tiques', () => {
+  for (const dx of [0, -30, 30]) {
+    const { w, sim } = mundo();
+    regiaoDoLago(sim, F1);
+    tiroDeCima(sim, F1, F1.lago.x - 16 + dx);
+    for (let t = 0; t < 900; t++) sim.step();
+    assert.ok(conta(w, F1, [FUN.BACIA]) >= 3000, `dx ${dx}: bacia com ${conta(w, F1, [FUN.BACIA])}`);
+    assert.notEqual(sim.colembolo.modo, MORTO);
+    assert.equal(balance(w), 0);
+  }
+});
+
+test('A2 — tiro de ar numa poça rasa: a carga afunda e explode no fundo', () => {
+  const { w, sim } = bancada(6);
+  w.parts.launch(w, 110, 80, 0, K.AR_V, CARGA.AR);
+  let flash = null;
+  for (let t = 0; t < 300 && !flash; t++) { sim.step(); if (w.parts.flashes.length) flash = w.parts.flashes.at(-1); }
+  assert.ok(flash, 'não explodiu');
+  assert.ok(flash.y >= 100, `explodiu em y ${flash.y} (o fundo da poça está em 101)`);
+});
+
+test('A2 — as outras cápsulas na água: batem na superfície, como antes (nenhuma vira carga de profundidade)', () => {
+  for (const carga of [CARGA.AGUA, CARGA.ACIDO, CARGA.FAISCA, CARGA.METANO, CARGA.CO2]) {
+    const { w, sim } = bancada(6);
+    w.parts.launch(w, 110, 80, 0, K.AR_V, carga);
+    let viu = false;
+    for (let t = 0; t < 120; t++) { sim.step(); if (w.parts.profundas.length) viu = true; }
+    assert.ok(!viu, `a carga ${carga} afundou`);
+  }
+});
+
+test('A2 — boiando quando a barragem abre: a cheia o leva; nunca em sólido, nunca entalado no gargalo, vivo', () => {
+  for (const dx of [0, -30, -50, 30]) {
+    const { w, sim } = mundo(), c = sim.colembolo;
+    regiaoDoLago(sim, F1);
+    tiroDeCima(sim, F1, F1.lago.x - 16 + dx);
+    for (let t = 0; t < 1800; t++) {
+      sim.step();
+      assert.ok(!c.ocupa(w, c.cx, c.cy), `dx ${dx}: dentro de sólido no tique ${t}`);
+    }
+    assert.notEqual(c.modo, MORTO, `dx ${dx}: morreu`);
+    const fun = F1.funcao[w.index(c.cx, c.cy)];
+    assert.notEqual(fun, FUN.GARGALO, `dx ${dx}: ficou no gargalo (${c.cx}, ${c.cy})`);
+    assert.ok([FUN.LAGO, FUN.QUEDA, FUN.NINHO, FUN.CALHA, FUN.BACIA].includes(fun), `dx ${dx}: terminou em (${c.cx}, ${c.cy}), função ${fun}`);
+  }
+});
+
+test('A2 — determinismo: tiro de cima e o colêmbolo na cheia, o mesmo mundo e o mesmo colêmbolo', () => {
+  const rodar = () => {
+    const { w, sim } = mundo(gerarFaseAgua(1));
+    regiaoDoLago(sim, F1); tiroDeCima(sim, F1, F1.lago.x - 16);
+    for (let t = 0; t < 400; t++) sim.step();
+    const h = createHash('sha256');
+    for (const l of [w.mat, w.wat, w.sol, w.solk]) h.update(l);
+    const c = sim.colembolo; h.update(JSON.stringify([c.cx, c.cy, c.modo, c.integ, c.remo, w.parts.profundas.length]));
     return h.digest('hex');
   };
   assert.equal(rodar(), rodar());

@@ -304,7 +304,8 @@ test('J1 — solto debaixo d\'água, sobe (plastrão) e boia na superfície', ()
   let t = 0;
   for (; t < 120 && (c.submerso || c.modo !== AGUA); t++) sim.step();
   assert.ok(!c.submerso && c.modo === AGUA, `boiando (modo ${c.modo}, y ${c.cy})`);
-  assert.ok(c.cy < 66, `chegou à superfície (y ${c.cy})`);
+  // A2 (11/12): boia meio submerso, com a linha d'água (66) passando pelo meio do corpo.
+  assert.ok(c.cy >= 64 && c.cy <= 67, `chegou à superfície, com a linha d'água no meio do corpo (y ${c.cy})`);
   // Fica boiando, sem afundar nem se afogar.
   for (let k = 0; k < 90; k++) { sim.step(); assert.equal(c.modo, AGUA); }
   assert.ok(c.integ === K.VIDA_MAX && c.hid > K.VIDA_MAX * 0.9);

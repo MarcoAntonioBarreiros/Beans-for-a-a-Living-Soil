@@ -32,7 +32,7 @@ export const BLOCOS = Object.freeze([
   { id: 'lago', c: 2, l: 0, nome: 'Lago', linha: 'a água presa: só sai pela barragem ou pelo desvio' },
   { id: 'trichoderma', c: 0, l: 1, nome: 'Trichoderma', linha: 'come o Fusarium: aspire e leve até ele' },
   { id: 'calcario', c: 1, l: 1, nome: 'Calcário', linha: 'tampa o desvio: ácido ou bactéria o abrem' },
-  { id: 'barragem', c: 2, l: 1, nome: 'Barragem', linha: 'um tiro de ar a abre: a água desce pela queda' },
+  { id: 'barragem', c: 2, l: 1, nome: 'Barragem', linha: 'um tiro de ar a abre por baixo (galeria seca) ou por cima (da água): a água desce pela queda' },
   { id: 'acaros', c: 0, l: 2, nome: 'Ácaros', linha: 'caçam o colêmbolo: há um caminho que desvia' },
   { id: 'raiz', c: 1, l: 2, nome: 'Raiz com sede', linha: 'leve água até a ponta desta lateral' },
   { id: 'nematoides', c: 2, l: 2, nome: 'Nematoides', linha: 'secos e enrolados: acordam com a água' },
@@ -410,9 +410,10 @@ function fundoQueDesce(g) {
   const push = (i, c) => { heap.push([c, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   // As saídas: a célula aberta mais funda do gargalo em cima da barragem e a mais funda do funil.
-  const saida = (fun, x0, x1) => { let best = -1; for (let i = 0; i < N; i++) { const x = i % W; if (x < x0 || x > x1 || g.funcao[i] !== fun || g.mat[i] !== M.AR) continue; if (best < 0 || i > best) best = i; } return best; };
+  // (a mais funda acima do fundo do funil: embaixo do tampão a função ainda pode marcar células)
+  const saida = (fun, x0, x1, yMax = H) => { let best = -1; for (let i = 0; i < N; i++) { const x = i % W; if (x < x0 || x > x1 || (i / W | 0) > yMax || g.funcao[i] !== fun || g.mat[i] !== M.AR) continue; if (best < 0 || i > best) best = i; } return best; };
   const b = g.barragem;
-  for (const i of [saida(FUN.GARGALO, b.x - 12, b.x + 12), saida(FUN.FUNIL, 0, W - 1)]) if (i >= 0) { cota[i] = -((i / W) | 0) * K; push(i, cota[i]); }
+  for (const i of [saida(FUN.GARGALO, b.x - 12, b.x + 12), saida(FUN.FUNIL, g.funil.x - 16, g.funil.x + 16, g.funil.y0)]) if (i >= 0) { cota[i] = -((i / W) | 0) * K; push(i, cota[i]); }
   while (heap.length) {
     const [c, i] = pop();
     if (feito[i]) continue;
