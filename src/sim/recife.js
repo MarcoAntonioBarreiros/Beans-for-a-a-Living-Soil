@@ -1358,9 +1358,11 @@ export function semearRecife(g, v) {
   // --- Arsenal (J2, Parte A) -----------------------------------------------------------------------
   // As colônias de munição, semeadas à parte depois do jardim (e da raiz viva: o gerador chama isto
   // no fim, com o colo de cada planta), com mínimo garantido de cada uma e fora do limite de famílias.
-  // O caminho com folga e os abrigos não as barram: o colêmbolo passa pela vegetação (J1).
+  // O caminho com folga não as barra: o colêmbolo passa pela vegetação (J1). Os abrigos, sim (P1: sem as
+  // raízes carimbadas da G4, o sorteio chegou a pôr munição dentro de um abrigo, onde ele renasce).
   const arsenal = (colos, supDe) => {
     proibido.fill(0);
+    for (const a of v.abrigos) veda(a.x, a.y, a.w, a.h);
     const lista = [];
     for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
       const i = y * W + x;
@@ -1435,6 +1437,13 @@ export function semearRecife(g, v) {
       for (let t = 0; t < 4000 && feitas[tipo] < min && lista.length; t++) {
         const i = lista[rnd(470) % lista.length];
         if (filtro[tipo](i)) poe(tipo, i);
+      }
+      // O sorteio não achou o mínimo (o lugar certo é raro nesta fase): varre a lista inteira, a partir de
+      // um ponto sorteado, com passo largo (para não amontoar).
+      if (feitas[tipo] < min && lista.length) {
+        const n = lista.length, ini = rnd(470) % n, passo = Math.max(1, Math.floor(n / 997));
+        for (let q = 0; q < passo && feitas[tipo] < min; q++)
+          for (let k = q; k < n && feitas[tipo] < min; k += passo) { const i = lista[(ini + k) % n]; if (filtro[tipo](i)) poe(tipo, i); }
       }
     }
     return feitas;

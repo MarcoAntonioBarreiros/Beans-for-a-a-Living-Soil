@@ -222,6 +222,8 @@ class Minhoca {
   cauda() { return this.sHead - D(0, this.tau); }
   // ---------- Intestino ----------
   engole(w, S, i) {
+    // P1: a raiz grossa viva segura (a minhoca não a come nem a empurra); a fina quebra ali.
+    if (w.mat[i] === M.RAIZ && S.raizes && !S.raizes.quebrar(w, i)) return;
     const m = w.mat[i], a = w.wat[i];
     this.agua += a; w.ledger.engolida += a;
     if (m === M.GAS) w.gasLedger.escapou += w.sol[i];

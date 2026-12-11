@@ -1,0 +1,489 @@
+{
+ "objeto": "raiz do feijoeiro (Phaseolus vulgaris), vista lateral de fora",
+ "escala": "1 px = 1 celula da grade (~30 um)",
+ "orientacao": "base/colo a esquerda, ponta a direita; eixo do ramo na linha eixo_y; o motor varre a textura pela corrente (ferramentas/corrente.js)",
+ "como_varrer": [
+  "tira: repetir a cada 'periodo' colunas; a fase pode ficar presa ao solo (s medido da base), porque as paredes longitudinais estao em y fixo e o corte em qualquer coluna nao aparece",
+  "ponta (coifa): a borda esquerda da ponta tem a mesma meia-altura da tira; desenhar a ponta no fim do ramo e a tira atras dela",
+  "base de lateral: o pivo (0, eixo_y) fica 'entra' px DENTRO da mae; essas colunas nao tem contorno e cobrem o contorno da mae, entao a junta fica sem linha escura; a borda direita encaixa na tira da lateral",
+  "melhor ainda (recomendado): desenhar a raiz inteira (mae, laterais, bainhas e nodulos) em versao MIOLO numa camada so e passar o contorno de 1 px uma vez, no conjunto (como desenharCorrenteContorno do corrente.js). Assim nenhuma junta tem contorno, em qualquer angulo",
+  "luz: vem do lado de cima da textura (d negativo). Para a luz ficar de cima no mundo, o motor pode espelhar a tira em d quando o ramo aponta para a esquerda"
+ ],
+ "mascara": {
+  "o_que": "mesmo tamanho da peca; o motor tinge so os pixels opacos da mascara (ferida, podridao, suberizacao, lesao por acido); o contorno fica fora",
+  "#FFFFFF": "epiderme e cortex (tecido externo)",
+  "#AAAAAA": "coifa (ponta)",
+  "#606060": "cilindro central visto por transparencia (a podridao do Fusarium escurece tambem; a suberizacao esconde)"
+ },
+ "motor_desenha": "pelos radiculares (linhas de 1 px so na zona de pelos), halo de mucilagem (material da grade), celulas de borda soltas (particula: raiz-celula-de-borda.png)",
+ "miolo": "cada peca tem tambem a versao -miolo (mesma silhueta, o contorno trocado pela cor de dentro) e a sua mascara. Juntas sem linha escura: desenhar os miolos de todo o sistema (laterais finas, nodulos, laterais, principal, bainhas dos nodulos, nessa ordem) numa camada so, lembrar a cor de contorno de cada pixel (a da peca dona) e no fim pintar de contorno todo pixel opaco que toca um transparente (pix.contornar / desenharCorrenteContorno)",
+ "contorno": "#423224",
+ "contorno_suberizada": "#2C2016",
+ "contorno_colo_aereo": "#242C1E",
+ "pecas": {
+  "raiz-principal-1": {
+   "arquivo": "raiz-principal-1.png",
+   "mascara": "raiz-principal-1-mascara.png",
+   "tamanho": [
+    128,
+    55
+   ],
+   "eixo_y": 27,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    27,
+    27
+   ],
+   "junta_esq": [
+    0,
+    27
+   ],
+   "junta_dir": [
+    128,
+    27
+   ],
+   "nota": "zona jovem: creme translucida, cilindro central aparente",
+   "miolo": "raiz-principal-1-miolo.png",
+   "miolo_mascara": "raiz-principal-1-miolo-mascara.png"
+  },
+  "raiz-principal-2": {
+   "arquivo": "raiz-principal-2.png",
+   "mascara": "raiz-principal-2-mascara.png",
+   "tamanho": [
+    128,
+    55
+   ],
+   "eixo_y": 27,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    27,
+    27
+   ],
+   "junta_esq": [
+    0,
+    27
+   ],
+   "junta_dir": [
+    128,
+    27
+   ],
+   "nota": "zona madura: celulas mais longas, um pouco mais opaca, algumas celulas epidermicas mortas",
+   "miolo": "raiz-principal-2-miolo.png",
+   "miolo_mascara": "raiz-principal-2-miolo-mascara.png"
+  },
+  "raiz-principal-suberizada": {
+   "arquivo": "raiz-principal-suberizada.png",
+   "mascara": "raiz-principal-suberizada-mascara.png",
+   "tamanho": [
+    128,
+    55
+   ],
+   "eixo_y": 27,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    27,
+    27
+   ],
+   "junta_esq": [
+    0,
+    27
+   ],
+   "junta_dir": [
+    128,
+    27
+   ],
+   "nota": "mesma geometria, marrom (periderme com fissuras longitudinais); o motor passa de uma para a outra pela idade",
+   "miolo": "raiz-principal-suberizada-miolo.png",
+   "miolo_mascara": "raiz-principal-suberizada-miolo-mascara.png"
+  },
+  "raiz-lateral-1": {
+   "arquivo": "raiz-lateral-1.png",
+   "mascara": "raiz-lateral-1-mascara.png",
+   "tamanho": [
+    64,
+    15
+   ],
+   "eixo_y": 7,
+   "tipo": "tira",
+   "periodo": 64,
+   "meia_altura": [
+    7,
+    7
+   ],
+   "junta_esq": [
+    0,
+    7
+   ],
+   "junta_dir": [
+    64,
+    7
+   ],
+   "nota": "lateral de 1a ordem, jovem",
+   "miolo": "raiz-lateral-1-miolo.png",
+   "miolo_mascara": "raiz-lateral-1-miolo-mascara.png"
+  },
+  "raiz-lateral-2": {
+   "arquivo": "raiz-lateral-2.png",
+   "mascara": "raiz-lateral-2-mascara.png",
+   "tamanho": [
+    64,
+    15
+   ],
+   "eixo_y": 7,
+   "tipo": "tira",
+   "periodo": 64,
+   "meia_altura": [
+    7,
+    7
+   ],
+   "junta_esq": [
+    0,
+    7
+   ],
+   "junta_dir": [
+    64,
+    7
+   ],
+   "nota": "lateral de 1a ordem, madura",
+   "miolo": "raiz-lateral-2-miolo.png",
+   "miolo_mascara": "raiz-lateral-2-miolo-mascara.png"
+  },
+  "raiz-fina-1": {
+   "arquivo": "raiz-fina-1.png",
+   "mascara": "raiz-fina-1-mascara.png",
+   "tamanho": [
+    32,
+    7
+   ],
+   "eixo_y": 3,
+   "tipo": "tira",
+   "periodo": 32,
+   "meia_altura": [
+    3,
+    3
+   ],
+   "junta_esq": [
+    0,
+    3
+   ],
+   "junta_dir": [
+    32,
+    3
+   ],
+   "nota": "lateral fina, jovem",
+   "miolo": "raiz-fina-1-miolo.png",
+   "miolo_mascara": "raiz-fina-1-miolo-mascara.png"
+  },
+  "raiz-fina-2": {
+   "arquivo": "raiz-fina-2.png",
+   "mascara": "raiz-fina-2-mascara.png",
+   "tamanho": [
+    32,
+    7
+   ],
+   "eixo_y": 3,
+   "tipo": "tira",
+   "periodo": 32,
+   "meia_altura": [
+    3,
+    3
+   ],
+   "junta_esq": [
+    0,
+    3
+   ],
+   "junta_dir": [
+    32,
+    3
+   ],
+   "nota": "lateral fina, madura",
+   "miolo": "raiz-fina-2-miolo.png",
+   "miolo_mascara": "raiz-fina-2-miolo-mascara.png"
+  },
+  "raiz-principal-ponta": {
+   "arquivo": "raiz-principal-ponta.png",
+   "mascara": "raiz-principal-ponta-mascara.png",
+   "tamanho": [
+    128,
+    55
+   ],
+   "eixo_y": 27,
+   "tipo": "ponta",
+   "meia_altura_na_junta": [
+    27,
+    27
+   ],
+   "junta_esq": [
+    0,
+    27
+   ],
+   "zonas": {
+    "alongamento": [
+     0,
+     58
+    ],
+    "meristema": [
+     58,
+     75
+    ],
+    "coifa": "cupula a partir de x=75 (13 px de espessura no eixo)"
+   },
+   "pelos": "o motor desenha pelos a partir de ~100 px atras do fim desta peca (zona de pelos ~ 1 a 3 cm)",
+   "nota": "coifa com andares e celulas de borda se soltando; meristema mais opaco e claro; zona de alongamento com celulas que crescem para tras",
+   "miolo": "raiz-principal-ponta-miolo.png",
+   "miolo_mascara": "raiz-principal-ponta-miolo-mascara.png"
+  },
+  "raiz-lateral-ponta": {
+   "arquivo": "raiz-lateral-ponta.png",
+   "mascara": "raiz-lateral-ponta-mascara.png",
+   "tamanho": [
+    44,
+    15
+   ],
+   "eixo_y": 7,
+   "tipo": "ponta",
+   "meia_altura_na_junta": [
+    7,
+    7
+   ],
+   "junta_esq": [
+    0,
+    7
+   ],
+   "nota": "ponta da lateral de 1a ordem",
+   "miolo": "raiz-lateral-ponta-miolo.png",
+   "miolo_mascara": "raiz-lateral-ponta-miolo-mascara.png"
+  },
+  "raiz-fina-ponta": {
+   "arquivo": "raiz-fina-ponta.png",
+   "mascara": "raiz-fina-ponta-mascara.png",
+   "tamanho": [
+    18,
+    7
+   ],
+   "eixo_y": 3,
+   "tipo": "ponta",
+   "meia_altura_na_junta": [
+    3,
+    3
+   ],
+   "junta_esq": [
+    0,
+    3
+   ],
+   "nota": "ponta da lateral fina",
+   "miolo": "raiz-fina-ponta-miolo.png",
+   "miolo_mascara": "raiz-fina-ponta-miolo-mascara.png"
+  },
+  "raiz-celula-de-borda": {
+   "arquivo": "raiz-celula-de-borda.png",
+   "mascara": "raiz-celula-de-borda-mascara.png",
+   "tamanho": [
+    4,
+    3
+   ],
+   "eixo_y": 1,
+   "tipo": "particula",
+   "nota": "celula de borda solta da coifa (~120 x 90 um, ampliada para ler); o motor solta em volta da ponta"
+  },
+  "raiz-base-lateral": {
+   "arquivo": "raiz-base-lateral.png",
+   "mascara": "raiz-base-lateral-mascara.png",
+   "tamanho": [
+    24,
+    27
+   ],
+   "eixo_y": 13,
+   "tipo": "base",
+   "pivo": [
+    0,
+    13
+   ],
+   "entra": 3,
+   "junta_dir": [
+    24,
+    13
+   ],
+   "meia_altura_na_junta": [
+    7,
+    7
+   ],
+   "encaixa": "raiz-lateral-1/2",
+   "mae": "raiz principal",
+   "nota": "broto: a lateral de 1a ordem alarga ao sair da principal (concordancia concava); colunas 0..3 ficam dentro da mae, sem contorno",
+   "miolo": "raiz-base-lateral-miolo.png",
+   "miolo_mascara": "raiz-base-lateral-miolo-mascara.png"
+  },
+  "raiz-base-fina": {
+   "arquivo": "raiz-base-fina.png",
+   "mascara": "raiz-base-fina-mascara.png",
+   "tamanho": [
+    12,
+    13
+   ],
+   "eixo_y": 6,
+   "tipo": "base",
+   "pivo": [
+    0,
+    6
+   ],
+   "entra": 2,
+   "junta_dir": [
+    12,
+    6
+   ],
+   "meia_altura_na_junta": [
+    3,
+    3
+   ],
+   "encaixa": "raiz-fina-1/2",
+   "mae": "lateral de 1a ordem",
+   "nota": "broto: a lateral fina alarga ao sair da lateral de 1a ordem; colunas 0..2 dentro da mae",
+   "miolo": "raiz-base-fina-miolo.png",
+   "miolo_mascara": "raiz-base-fina-miolo-mascara.png"
+  },
+  "raiz-base-adventicia": {
+   "arquivo": "raiz-base-adventicia.png",
+   "mascara": "raiz-base-adventicia-mascara.png",
+   "tamanho": [
+    32,
+    33
+   ],
+   "eixo_y": 16,
+   "tipo": "base",
+   "pivo": [
+    0,
+    16
+   ],
+   "entra": 4,
+   "junta_dir": [
+    32,
+    16
+   ],
+   "meia_altura_na_junta": [
+    7,
+    7
+   ],
+   "encaixa": "raiz-lateral-1/2",
+   "mae": "hipocotilo (colo) abaixo do solo",
+   "nota": "broto: a raiz adventicia sai do hipocotilo alargando mais (cortex grosso); colunas 0..4 dentro do colo",
+   "miolo": "raiz-base-adventicia-miolo.png",
+   "miolo_mascara": "raiz-base-adventicia-miolo-mascara.png"
+  },
+  "raiz-colo-aereo": {
+   "arquivo": "raiz-colo-aereo.png",
+   "mascara": "raiz-colo-aereo-mascara.png",
+   "tamanho": [
+    128,
+    175
+   ],
+   "eixo_y": 87,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    87,
+    87
+   ],
+   "junta_esq": [
+    0,
+    87
+   ],
+   "junta_dir": [
+    128,
+    87
+   ],
+   "sentido": "s = 0 em cima (lado do ar); x cresce para baixo no mundo",
+   "nota": "hipocotilo acima do solo: verde-acinzentado, estomatos",
+   "miolo": "raiz-colo-aereo-miolo.png",
+   "miolo_mascara": "raiz-colo-aereo-miolo-mascara.png"
+  },
+  "raiz-colo-linha-do-solo": {
+   "arquivo": "raiz-colo-linha-do-solo.png",
+   "mascara": "raiz-colo-linha-do-solo-mascara.png",
+   "tamanho": [
+    128,
+    175
+   ],
+   "eixo_y": 87,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    87,
+    87
+   ],
+   "junta_esq": [
+    0,
+    87
+   ],
+   "junta_dir": [
+    128,
+    87
+   ],
+   "sentido": "s = 0 em cima (lado do ar); x cresce para baixo no mundo",
+   "nota": "emenda do verde para o creme na linha do solo (colunas ~40 a ~90), por celula, sem pontilhado",
+   "miolo": "raiz-colo-linha-do-solo-miolo.png",
+   "miolo_mascara": "raiz-colo-linha-do-solo-miolo-mascara.png"
+  },
+  "raiz-colo-solo": {
+   "arquivo": "raiz-colo-solo.png",
+   "mascara": "raiz-colo-solo-mascara.png",
+   "tamanho": [
+    128,
+    175
+   ],
+   "eixo_y": 87,
+   "tipo": "tira",
+   "periodo": 128,
+   "meia_altura": [
+    87,
+    87
+   ],
+   "junta_esq": [
+    0,
+    87
+   ],
+   "junta_dir": [
+    128,
+    87
+   ],
+   "sentido": "s = 0 em cima (lado do ar); x cresce para baixo no mundo",
+   "nota": "hipocotilo abaixo do solo: creme opaco, fissuras finas",
+   "miolo": "raiz-colo-solo-miolo.png",
+   "miolo_mascara": "raiz-colo-solo-miolo-mascara.png"
+  },
+  "raiz-transicao-colo": {
+   "arquivo": "raiz-transicao-colo.png",
+   "mascara": "raiz-transicao-colo-mascara.png",
+   "tamanho": [
+    200,
+    175
+   ],
+   "eixo_y": 87,
+   "tipo": "transicao",
+   "junta_esq": [
+    0,
+    87
+   ],
+   "junta_dir": [
+    200,
+    87
+   ],
+   "meia_altura_esq": [
+    87,
+    87
+   ],
+   "meia_altura_dir": [
+    27,
+    27
+   ],
+   "encaixa_esq": "raiz-colo-solo",
+   "encaixa_dir": "raiz-principal-1/2/suberizada",
+   "nota": "o hipocotilo (175 px) afina para a raiz principal (55 px); as fileiras se juntam duas a duas; o cilindro central aparece no fim",
+   "miolo": "raiz-transicao-colo-miolo.png",
+   "miolo_mascara": "raiz-transicao-colo-miolo-mascara.png"
+  }
+ }
+}

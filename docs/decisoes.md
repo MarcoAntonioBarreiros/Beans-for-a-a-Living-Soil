@@ -2877,6 +2877,127 @@ assim. Agora a cor só vai embora na seca longa, contada em dias seguidos sem ch
 - `c1b` e `c1b3` passam a usar os botões novos; o teste dos blocos do roteiro pula o par com veranico
   longo.
 
+## 2026-12-08 — C1 aprovado; começa a P1 (a raiz na fase), branch `planta-p1`
+
+- **C1 aprovado** pelo Marco (Partes A, B e C, com o B3 "a cor só vai embora na seca longa").
+- **Lote 22 (planta) aprovado.** Arte em `deep-roots-arte/A2/oficiais/lote22-planta/` (raiz,
+  feijoeiro, macro e os motores de prévia em `motor-ciclo/`, que são referência de lógica, não código
+  do jogo); o nódulo é o séssil do lote 13 (`lote13-nodulo/`).
+- **Safra de ~90 minutos:** o dia do jogo tem 1 minuto (`CLIMA.DIA` = 1800 tiques) e a safra, ~90 dias.
+- **Ordem: P1 e depois P2.** P1 = a raiz na fase (esqueleto que cresce, pele do lote 22, nódulos,
+  estados, bancada `?cena=p1`); P2 = feijoeiro animado, macro do solo e zoom.
+- O pedido está em `docs/raiz-p1.md` (cópia do `handoff-p1-raiz.md`) e o plano da planta em
+  `docs/planta.md`.
+- Branch `planta-p1` a partir da `main`; o Pages serve a `planta-p1` enquanto o Marco testa.
+
+## 2026-12-09 — P1: a raiz na fase, pronta para o teste do Marco
+
+O que ficou decidido (os valores marcados "(confirmar)" são escolhas minhas, à espera do teste):
+- **A planta inteira se desenvolve pelos estágios, desde a semeadura** (pedido do Marco: "a planta
+  INTEIRA tem que se desenvolver e pelos vários estágios"). A partida começa no dia 0
+  (`RAIZ_P1.DIA_PADRAO`); `?safra=` abre no dia do estágio (`DIA_SAFRA`), com a raiz daquele tamanho. A
+  P2 faz a parte aérea pelos mesmos estágios.
+- **Germinação** (confirmar os dias): a radícula sai do ponto do colo no dia 0,6 e desce reta pela
+  transição até virar a principal; o hipocótilo sobe do mesmo ponto a partir do dia 1,2 e rompe a
+  superfície no dia 5 (V1). Acima do chão o colo é só desenho (ponte), a planta sobe para o ar.
+- **Engrossamento** (confirmar): um fator por nó do eixo. O hipocótilo engrossa por inteiro (cilindro
+  com cúpula, não ovo); a principal pela idade de cada trecho, mais fina quanto mais funda
+  (`GROSSURA.LONGE`); a transição liga os dois com o afunilamento da peça; cheio em 30 dias. O eixo
+  toma, ao engrossar, as células da base dos ramos que brotaram dele (não as do nódulo nem as da ferida).
+- **O gerador não carimba mais a raiz.** Só escolhe o lugar do colo: uma planta por fase (antes eram
+  três), perto do meio, longe da anécica, por cima de pouca rede aberta. Lentes de calcário ficam fora
+  do retângulo do colo; o sulco (rizóbio e superfosfato) fica dos dois lados, fora da largura do colo.
+- **Pontes:** a raiz passa desenhada por cima da rede aberta, colônia, gás, corpo, água com soluto, o
+  caminho com folga da validação e o colo acima do chão, sem ocupar a célula (corte de um mundo de três
+  dimensões); só o mineral duro (pedra, quartzo, calcário) a para.
+- **O recife aprovado não muda:** é semeado antes de escolher o colo, como antes da P1, e a planta passa
+  por cima dele. O arsenal fica fora dos abrigos da validação (sem as raízes carimbadas, o sorteio
+  chegou a pôr munição dentro de um abrigo) e, se o sorteio não acha o mínimo de uma colônia, varre os
+  candidatos com passo largo.
+- **Recortes das bancadas:** as bancadas do J2 e do C1 que cortavam a fase "entre as duas primeiras
+  plantas" cortam entre as duas primeiras covas da G4 (`covasG4`, o mesmo sorteio de antes): os recortes
+  aprovados não mudam de lugar.
+- **Morte:** a agenda escolhe na hora a fina mais velha (de ao menos 6 dias e 300 células); com nenhuma
+  ainda, espera.
+- **Desenho** (render/raiz.js): só a pele do lote 22 (a raiz pintada antiga saiu), sem linha escura nas
+  juntas, furos de 1 px tapados antes do contorno; nódulo séssil do lote 13 com a bainha dobrada ao
+  longo da raiz; pelos na zona jovem; células de borda soltando da coifa; trecho velho suberizado; seco
+  encolhe (fresta de ar em volta) e os pelos murcham.
+- **Bancada `?cena=p1`** (sim/bancada-p1.js): recorte 512 × 640 da semente 3 em volta do colo, com 64
+  linhas de céu por cima (o painel cobre o alto). Cinco experimentos: crescendo (dia 0, relógio da
+  planta ×4, `op.acel`), úmido × seco, nódulos, feridas e Fusarium, bebe e absorve. Os botões são a
+  ação `P1` (AGUA, RIZOBIO, FERIR, FUSARIUM), aplicada dentro da simulação. A minhoca quebrando as
+  finas fica na fase.
+- **Painel da fase:** seção "P1: a raiz" com "ir" para a planta, a ponta da principal, a ponta mais
+  nova, nódulos, feridas, ramos secos e mortos.
+- **Testes:** os do G4 e o da depuração abrem a fase no dia 14 (`faseOptions(fase, { dia })`, sem mexer
+  na umidade); o do J2 escolhe uma ponta que está na grade; o do canal confere só as células que
+  continuam do ramo. `tests/p1.test.js` é novo.
+- ~~Em aberto: não há arte da semente na escala da fase~~ — errado: a semente existe no ciclo do lote 22
+  (desenhada por código no `ciclo_motor.js`); ver a entrada de 10/12.
+
+## 2026-12-10 — Teste do Marco: a semente sai por enquanto; primeiro a forma da raiz
+
+A semente a 1 cm (decisão do Marco) foi feita e entregue no commit `ddde22c`; no teste ele reprovou
+("serviço péssimo") e disse que já ia pedir para acertar a raiz antes da semente. O que se mediu:
+- **Semente:** na fase ela nunca germinava (qualquer nematoide ou protozoário na área dela travava a
+  plântula inteira); ao sair do solo deixava uma cratera de ~81 mil células de ar; frestas de ar atrás
+  dela; bichos desenhados por cima; o gancho era a peça reta do colo dobrada (anéis, borda borrada); a
+  semente chapada, com faixas de veio de madeira; subida aos saltos depois do V1.
+- **Raiz:** as basais de um lado miram todas o mesmo ângulo (`BASAL.alvo` 58 ± 10) e viram um feixe
+  colado; encostar ou cruzar outra raiz custa só `OUTRA` = −6 (o que ganha numa célula úmida) e não é
+  proibido, então uma cresce sobre a outra; não há repulsão à distância.
+- **Nódulos:** na bancada nascem na borda de baixo da tela, metade sob a barra; na fase só com rizóbio
+  depositado (não há rizóbio nativo perto da raiz).
+- **Fusarium:** a podridão é só uma faixa lilás clara numa lateral; não parece doença.
+
+Decisão do Marco ("pode começar"): **a semente sai da `planta-p1`** (este commit reverte o `ddde22c`; ela
+fica guardada na branch `semente-p1`) e volta depois, com as correções. Ordem: a forma da raiz (basais em
+leque com ângulo próprio, raízes que se evitam e não se cruzam, laterais em intervalos regulares), depois
+nódulos e Fusarium, depois a semente. Antes de pedir teste, imagens da fase dos dias 1, 2, 5, 10 e 20.
+Em aberto (decisão do Marco, com as imagens): o ritmo (a principal sai da fase no dia 2 e a janela enche
+em ~10 dias de uma safra de 90).
+
+## 2026-12-10 — P1: a forma da raiz refeita (leque, sem cruzar, laterais que curvam)
+
+Primeiro passo do plano aprovado ("pode começar"): a forma do sistema radicular, antes de nódulos,
+Fusarium e semente. O que muda (números em `RAIZ_P1`, `params.js`; código em `raizviva.js`):
+- **Basais em leque:** cada uma do verticilo sai no seu ângulo (`BASAL.ANGS`) e o mantém como alvo
+  (sorteio de ±5, antes todas de um lado miravam 58 ± 10 e viravam feixe), cada uma na sua altura
+  (`VERTICILO`, as rasas mais altas) e com o dobro do gravitropismo (0,003): o ângulo resiste à galeria,
+  que antes puxava duas basais para o mesmo caminho.
+- **Raiz não cruza raiz:** a célula de outra raiz (ou a ponte dela) é obstáculo, como pedra (antes
+  `OUTRA` = −6, menos que uma célula úmida). A mãe só é livre nas primeiras Lb + AFASTA + AFASTA_SAI
+  células do filho (ele sai de dentro dela).
+- **Raízes se evitam à distância:** cada ramo vivo marca em volta uma zona (`AFASTA` por família, mais a
+  meia-largura de quem chega, até `AFASTA_MEIA`); cada ponto que a ponta olha ali perde até
+  `AFASTA_PESO`. À frente da própria ponta, a marca dela não cobre a de uma vizinha (cada célula guarda
+  só o ramo mais perto; sem isso a ponta escondia a vizinha de si mesma, e as finas corriam coladas).
+- **Só a fina passa por trás:** cruzando outra raiz de través (seno do ângulo de ao menos
+  `POR_TRAS_SEN`), cada ponto ali custa `POR_TRAS` e a fina não ocupa nada (some atrás). A zona da outra
+  pesa para a fina só o quanto ela anda ao longo dela (1 − seno²).
+- **Filho do lado da gravidade:** se o rumo que o filho vai manter fica do outro lado da mãe (a fina de
+  cima de uma basal deitada), ele nasce do outro lado; antes ela tinha de cruzar a mãe e corria grudada.
+- **Laterais e finas só curvam para baixo:** o alvo nunca é mais deitado do que o rumo de saída. Lateral:
+  sai a 80°, curva até 45 ± 10° da vertical, uma a cada 130–170 células, alternando os lados. Fina: sai a
+  70°, curva até 40 ± 15°, uma a cada 100–180, de 120 a 320 células.
+- **Sem gancho:** a ponta não deflete para cima (`SOBE` −0,1) e um ramo (fora o eixo) que o desvio vira
+  mais de `DESVIO` = 100° do alvo para (antes dava voltas e laços).
+
+Medido no dia 10 (ramos vivos): pares que se cruzam sem nenhuma fina, 0 nas fases 3 e 7 (antes 278 pares
+cruzando ou encostando no esqueleto, na fase 3); pares colados (paralelos a menos de 14 células por mais
+de 30 nós), 1 na fase 3 e 5 na fase 7 (44 na fase 3 na primeira tentativa). Conferido rodando a fase 3 do
+dia 0 ao 20 com tudo (bichos, água, clima), em quadros dos dias 1, 2, 5, 10 e 20 (enviados ao Marco antes
+de publicar). Em aberto: o ritmo (decisão do Marco); a dobra da principal na camada compactada é física
+do solo (antes era um L maior).
+
+Estado em 2026-12-10: o Marco mandou salvar, publicar e registrar ("depois eu volto nisso, tem coisa mais
+importante"). Publicado na `planta-p1` (o Pages serve essa branch). Ao voltar, falta: ele aprovar a forma
+pelas imagens (`deep-roots-arte/capturas-p1-forma/`) e decidir o ritmo (minha recomendação: mais lento,
+a janela enchendo por volta do V4, dia 24); depois nódulos (rizóbio nativo no colo, a partir do V2; na
+bancada, o alvo no meio da tela), Fusarium (lesão marrom no hipocótilo e na principal, com o fungo à
+vista) e a semente de volta da branch `semente-p1`, com as correções listadas na entrada acima.
+
 ## 2026-12-10 — Colêmbolo V6: o personagem novo e a boca de túnel
 
 Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do Marco em 10/12/2026.
@@ -2907,6 +3028,35 @@ Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do M
 - Bancada nova: `?cena=j2&exp=boca`.
 
 Aprovado pelo Marco e levado à main em 10/12/2026.
+
+## 2026-12-11 — Direção: jogo primeiro; a fase da água refeita, orgânica, com os 12 blocos
+
+### O que o Marco decidiu
+- **Jogo primeiro, não simulador.** A ciência é opção, nunca veto a uma ideia dele. Sai a regra "nada
+  decorativo que possa ser confundido com processo físico ou biológico" (removida do `AGENTS.md`).
+- **Formato:** sistemas em dominó com objetivo, à moda do PixelJunk Shooter; a raiz é a peça central,
+  parada, ligada à superfície; salvar a raiz abre a fase. Fase montada a partir do objetivo, em grade
+  de blocos, cada fase com um tema. **Primeiro tema: a água.**
+- **A tarefa da vez fica num arquivo só, `docs/tarefa.md`**, sobrescrito a cada entrega.
+- **A fase da água segue o diagrama de 12 blocos** (3 × 4): Entrada, Planta, Lago / Trichoderma,
+  Calcário, Barragem / Ácaros, Raiz com sede, Nematoides / Bactéria que faz ácido, Fusarium, Ácido.
+- **As galerias têm de existir e ser orgânicas**, como na fase que está no ar, feitas dentro de cada
+  bloco ou abertas depois que os blocos estão montados.
+- **O ácido forte fere a ponta da raiz; ponta apodrecida é fim de jogo.** A raiz não cresce na fase.
+- **Regra nova: o colêmbolo carrega ácido puro.** O lago de ácido fica embaixo à direita, como no
+  diagrama; o colêmbolo enche o colóforo na margem e atira no calcário.
+- **A raiz da fase é a da P1.** Por isso a branch `agua-a2` junta a `main` e a `planta-p1`.
+- O enxame de bactérias atraído pelo exsudato e a minhoca ficam para depois.
+
+### O que foi reprovado nesta data (fica nas branches, não entra)
+- `agua-a1`: a cena `?cena=sede`, montada com caixas ("parece gráfico de 8 bit", "tudo extremamente
+  artificial", o colêmbolo não descia, e as peças que resolvem tinham ficado para outra etapa). O
+  `docs/fase-agua.md` daquela branch não vale mais; vale o `docs/tarefa.md`.
+- `lugares-l1`: a luz do recife.
+
+### Em paralelo
+- A vegetação aprovada (Lote 24) está sendo levada ao jogo na `vegetacao-v1`, a partir da `main` pura.
+  Entra na fase da água por merge, depois de aprovada.
 
 ## Em aberto
 

@@ -40,10 +40,10 @@ export const SECAS = [[2, 170, 'Normal (2 dias sem chuva)'], [RD[0], 130, `${RD[
 const botoesSeca = () => SECAS.map(([d, m, rotulo]) => ({ rotulo, gerar: t => [chover(t, 0), umidade(t, m), seca(t, d)] }));
 const diasTxt = (sim, w) => { const d = sim.clima.diasSemChuva(w); return w.rain > 0 ? 'chovendo' : `${d < 10 ? d.toFixed(1) : Math.round(d)} dias sem chuva`; };
 const relogio = (h, dia) => { const m = Math.floor(h * 24 * 60 / dia); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-// O trecho de um corte da fase entre os dois primeiros colos (longe da planta): x0 e o alto y0 (a
+// O trecho de um corte da fase entre as duas primeiras covas da G4 (fase.js, covasG4): x0 e o alto y0 (a
 // superfície a `acima` linhas do alto).
 function trecho(f, jw, acima) {
-  const sup = f.faixas.superficie, colos = [...f.colos].sort((a, b) => a - b);
+  const sup = f.faixas.superficie, colos = [...f.covas].sort((a, b) => a - b);
   const meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : f.width >> 1;
   return [meio - (jw >> 1), Math.max(0, sup[meio] - acima)];
 }
@@ -122,7 +122,7 @@ const MAN = { semente: 1, jw: 77, acima: 46, ralo: 3 };
 function manejo() {
   const F = MAN;
   const direto = gerarFase(F.semente), conv = gerarFase(F.semente, { manejo: 'convencional' });
-  const sup = direto.faixas.superficie, colos = [...direto.colos].sort((a, b) => a - b);
+  const sup = direto.faixas.superficie, colos = [...direto.covas].sort((a, b) => a - b);
   const meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : direto.width >> 1;
   const x0 = meio - (F.jw >> 1), y0 = Math.max(0, sup[meio] - F.acima);
   const c = cena(); caixa(c, 0, W - 1, 0, H - 1, M.PEDRA);
@@ -226,7 +226,7 @@ function raizBebe() {
 const LONGA = { semente: 1, w: 320, h: 192, acima: 30, ralo: 4 };
 function longa() {
   const F = LONGA, f = gerarFase(F.semente), sup = f.faixas.superficie;
-  const colos = [...f.colos].sort((a, b) => a - b), meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : f.width >> 1;
+  const colos = [...f.covas].sort((a, b) => a - b), meio = colos.length > 1 ? (colos[0] + colos[1]) >> 1 : f.width >> 1;
   const x0 = Math.max(0, Math.min(f.width - F.w, meio - (F.w >> 1))), y0 = Math.max(0, sup[meio] - F.acima);
   const c = cena(F.w, F.h); caixa(c, 0, F.w - 1, 0, F.h - 1, M.PEDRA);
   colar(c, f, epsDaFase(f), x0 + 2, y0, 2, F.w - 4, F.h - 2);

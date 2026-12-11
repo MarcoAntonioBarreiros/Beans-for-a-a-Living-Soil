@@ -11,7 +11,7 @@ import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
-import { pintarNodulos,carregarNodulos } from './render/nodulo.js';
+import { pintarRaizes,carregarRaiz } from './render/raiz.js';
 import { pintarColembolo,carregarColembolo } from './render/colembolo.js';
 import { jogoColembolo } from './ui/colembolo.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
@@ -24,6 +24,7 @@ import { controleZoom } from './ui/zoom.js';
 import { experimento,EXPERIMENTOS } from './sim/bancada-j2.js';
 import { experimento as experimentoE1,EXPERIMENTOS as EXPERIMENTOS_E1 } from './sim/bancada-e1.js';
 import { experimento as experimentoC1,EXPERIMENTOS as EXPERIMENTOS_C1 } from './sim/bancada-c1.js';
+import { experimento as experimentoP1,EXPERIMENTOS as EXPERIMENTOS_P1 } from './sim/bancada-p1.js';
 import { painelBancada } from './ui/bancada-j2.js';
 import { pintarAlca,carregarProtozoarios } from './render/alca.js';
 import { pintarAcaros,carregarAcaro } from './render/acaro.js';
@@ -89,7 +90,9 @@ async function start() {
   const bancadaE1=query.get('cena')==='e1';
   // ?cena=c1&exp=<id>: a bancada do C1 (clima, Parte A; sim/bancada-c1.js).
   const bancadaC1=query.get('cena')==='c1';
-  const bancadaCena=bancadaJ2 || bancadaE1 || bancadaC1;
+  // ?cena=p1&exp=<id>: a bancada da P1 (a raiz na fase; sim/bancada-p1.js).
+  const bancadaP1=query.get('cena')==='p1';
+  const bancadaCena=bancadaJ2 || bancadaE1 || bancadaC1 || bancadaP1;
   const painted=testScene || faseScene || bancadaCena;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
@@ -99,7 +102,7 @@ async function start() {
   let banc=null, exp=null;
   if(bancadaCena){
     // Os recortes da fase levam um ou dois segundos para gerar: o aviso aparece antes.
-    exp=(bancadaE1?experimentoE1:bancadaC1?experimentoC1:experimento)(query.get('exp'));
+    exp=(bancadaE1?experimentoE1:bancadaC1?experimentoC1:bancadaP1?experimentoP1:experimento)(query.get('exp'));
     const aviso=document.querySelector('#diagnostico');
     aviso.textContent='Montando a bancada…';
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -119,6 +122,8 @@ async function start() {
   // Zoom das cenas pintadas: botões na barra (ui/zoom.js); ?px=N abre com N pixels da tela por
   // célula e ?zoom=N aproxima N vezes (arraste com o botão direito, ou "Câmera", para mover).
   if(painted){view.tints=new Uint8Array(w.maxAw*w.maxAh*4);view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
+  // Bancada que pede outro ponto de partida para a câmera (b.camera: x do meio e a linha do alto).
+  if(banc?.camera){view.center={x:banc.camera[0],y:banc.camera[1]};view.resize();}
   if(fase){
     // Câmera livre; ?cx=&cy= (células) abre num ponto da fase.
     view.free=true;view.resize();
@@ -137,8 +142,8 @@ async function start() {
   if(fase || sim.acaros || bancadaE1) await carregarAcaro(pixels).catch(e=>console.warn(e));
   // O colêmbolo do jogador (J1): a textura reta deformada pela corrente, pernas e antenas em linhas.
   if(fase || sim.colembolo) await carregarColembolo(pixels).catch(e=>console.warn(e));
-  // Nódulos do rizóbio (J2, Parte B): sprites do lote 13.
-  if(sim.cargas) await carregarNodulos(pixels).catch(e=>console.warn(e));
+  // P1: a pele da raiz (lote 22) e os nódulos sésseis com bainha (render/raiz.js).
+  if(sim.raizes||sim.cargas) await carregarRaiz(pixels).catch(e=>console.warn(e));
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
@@ -186,7 +191,8 @@ async function start() {
   // E1 (Parte A): solutos, bactérias e os pastadores.
   const e1={AMONIO:'Água com amônio',NITRATO:'Água com nitrato',EXSUDATO:'Água com exsudato',BACTERIAS:'Bactérias',AMEBA:'Ameba',CILIADO:'Ciliado',TESTACEA:'Testácea',RABDITIDEO:'Rabditídeo',ACARO:'Ácaro'};
   // Na bancada, poucos pincéis, e abre com "Câmera" (tocar na tela não cava sem querer).
-  const input=bancadaC1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',PALHA:'Palha'},extra:{NITRATO:'Água com nitrato',AMONIO:'Água com amônio'},extraRotulo:'E1',follow:false,inicial:'CAMERA'})
+  const input=bancadaP1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},follow:false,inicial:'CAMERA'})
+    : bancadaC1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',PALHA:'Palha'},extra:{NITRATO:'Água com nitrato',AMONIO:'Água com amônio'},extraRotulo:'E1',follow:false,inicial:'CAMERA'})
     : bancadaE1 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água'},extra:e1,extraRotulo:'E1',follow:false,inicial:'CAMERA'})
     : bancadaJ2 ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',FOGO:'Fogo'},extra:j2,extraRotulo:'J2',follow:false,inicial:'CAMERA'})
     // Cena de teste e fase: os pincéis do J2 e os do E1 (regra de 07/12/2026: cada etapa também na fase).
@@ -196,7 +202,8 @@ async function start() {
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
     : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}
-      : bancadaC1?{lista:EXPERIMENTOS_C1,cena:'c1',rotulo:'Bancada do C1',custo}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
+      : bancadaC1?{lista:EXPERIMENTOS_C1,cena:'c1',rotulo:'Bancada do C1',custo}
+      : bancadaP1?{lista:EXPERIMENTOS_P1,cena:'p1',rotulo:'Bancada da P1',custo}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
   // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração). No
   // modo jogo, o kit de teste e os mesmos pincéis da depuração, num painel que abre e fecha.
   const jogo=fase || sim.colembolo ? jogoColembolo({canvas,view,sim,bar:document.querySelector('#ferramentas'),pinceis:input}) : null;
@@ -239,7 +246,7 @@ async function start() {
     jogo?.();
     seguirCamera();
     view.snapshot(sim.root);
-    if(sim.cargas)pintarNodulos(view,sim.cargas.nodulos);
+    if(sim.raizes)pintarRaizes(view,sim);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     if(sim.alca)pintarAlca(view,sim,w.tick);
     if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);

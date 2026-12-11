@@ -28,7 +28,8 @@ int material(ivec2 p){
   if(p.x<0||p.y<0||p.x>=uSize.x||p.y>=uSize.y)return -1;
   return int(texelFetch(uState,p,0).r*255.0+.5);
 }
-bool open(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
+// A pele da raiz (205, P1) é sólida: faz sombra e borda como o solo.
+bool open(int m){return m==${M.AR}||m==${M.GAS}||(m>=200&&m!=205);}
 // Fundo visto pelos poros: paralaxe leve (0,8) e sombra perto das paredes (oclusão simples).
 vec3 behind(ivec2 p,ivec2 world){
   if(uFundo==0)return vec3(.035,.03,.028);

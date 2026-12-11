@@ -15,7 +15,8 @@ import { Recife } from './recife.js';
 import { RecifeAgua } from './recife-agua.js';
 import { Minhocas } from './minhoca.js';
 import { Raizes } from './raizviva.js';
-import { Nematoides, BACTERIVORO } from './nematoide.js';
+import { acaoP1 } from './bancada-p1.js';
+import { Nematoides, BACTERIVORO, pontoDoCorpo } from './nematoide.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
@@ -24,7 +25,7 @@ import { Protozoarios } from './protozoarios.js';
 import { Acaros } from './acaro.js';
 import { Fezes } from './fezes.js';
 import { Clima } from './clima.js';
-import { CLIMA } from './params.js';
+import { CLIMA, RAIZ_P1 } from './params.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -54,7 +55,9 @@ export class Simulation {
     // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
     this.minhocas = world.g4 ? new Minhocas(world, world.g4) : null;
     // G4: a raiz viva (ramos morrem e viram canal), os nematoides e a argila que incha com a chuva.
-    this.raizes = world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0) : null;
+    // P1: a raiz da planta cresce pela ponta; a partida começa no dia da safra, com ela já desse tamanho.
+    this.raizes = world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0,
+      { dia: world.g4.dia ?? RAIZ_P1.DIA_SAFRA[world.g4.safra] ?? RAIZ_P1.DIA_PADRAO }) : null;
     this.nematoides = world.g4 ? new Nematoides(world, this.raizes) : null;
     this.argila = world.g4?.rede ? new Argila(world, world.g4) : null;
     // J1 (fase gerada): o colêmbolo do jogador. As entradas chegam como ações 'COL'; as explosões
@@ -112,13 +115,16 @@ export class Simulation {
     // sem chuva (o recife desbota, encolhe e chega ao extremo por eles); ENDOGICA chama a
     // minhoca endógica agora (o evento, sem esperar a chuva; dir e alt: o lado e a altura da entrada).
     // B2b: MINHOCA_TESTE põe um estímulo perto da minhoca (tipo: ACIDO_CABECA, ACIDO_CAUDA, EXPLOSAO,
-    // FOGO, VIBRA, ESTIMULOS; minhoca.js, Minhocas.teste).
+    // FOGO, VIBRA, ESTIMULOS; minhoca.js, Minhocas.teste). P1 (bancada da P1): tipo AGUA (o solo inteiro
+    // para x/256 da capacidade), RIZOBIO e FERIR (na lateral mais perto de x, y), FUSARIUM (nas feridas);
+    // bancada-p1.js, acaoP1.
     this.paint = (w,tool,x,y,raio,action) => tool==='FOCO' ? (w.fx=x|0, w.fy=y|0) : tool==='REGIAO' ? w.resize(x|0, y|0) : tool==='LANCAR' ? this.particles?.launch(w,x,y,action.vx|0,action.vy|0,action.carga|0)
       : tool==='COL' ? this.colembolo?.comando(action,w)
       : tool==='CLIMA' ? this.clima?.comando(w,action) : tool==='HORA' ? this.clima?.porHora(w,x|0)
       : tool==='LENCOL' ? (y ? this.clima?.suspenso : this.clima?.lencol)?.mexer(w,this.clima,x|0)
       : tool==='UMIDADE' ? this.clima?.porUmidade(x|0) : tool==='SECA' ? this.clima?.porDias(w,x|0) : tool==='ENDOGICA' ? this.minhocas?.chamar(w,action.dir|0,action.alt ?? -1,action.avanco|0)
       : tool==='MINHOCA_TESTE' ? this.minhocas?.teste(w,action.tipo)
+      : tool==='P1' ? acaoP1(this,w,action)
       : tool==='CHUVA' && this.clima ? this.clima.manual(w,raio|0)
       : this.alca?.pincel(w,tool,x,y) ? true : this.pastador(w,tool,x,y) ? true
       : tool==='FERIDA' ? (w.inside(x,y) && w.mat[w.index(x,y)]===M.RAIZ && this.raizes?.feridas.add(w.index(x,y)))
@@ -139,6 +145,10 @@ export class Simulation {
   ligarAlca() {
     // C1: a raiz viva bebe.
     if (this.clima) this.clima.raizes = this.clima.semRaiz ? null : this.raizes;
+    // P1: a raiz que cresce espera onde há um bicho (nunca prende ninguém dentro dela); a minhoca quebra
+    // as finas e não passa pelas grossas.
+    if (this.raizes) this.raizes.ocupado = (x, y) => this.bichoEm(x, y);
+    if (this.minhocas) this.minhocas.raizes = this.raizes;
     // B2: o pontinho de colônia que cai do colêmbolo começa colônia no recife.
     if (this.colembolo) this.colembolo.recife = this.recife;
     if (this.minhocas) { this.minhocas.recife = this.recife; this.minhocas.anoxia = this.anoxia; }
@@ -154,6 +164,15 @@ export class Simulation {
     if (this.nematoides) this.nematoides.alca = this.alca;
     if (this.protozoarios) this.protozoarios.alca = this.alca;
     this.alca.pastadores = [this.protozoarios, this.nematoides, this.acaros].filter(Boolean);
+  }
+  // P1: algum bicho em (x, y) (ou perto o bastante para a célula ser do corpo dele)?
+  bichoEm(x, y) {
+    const c = this.colembolo, B = RAIZ_P1.BICHO;
+    if (c && Math.abs(c.cx - x) <= B.COLEMBOLO && Math.abs(c.cy - y) <= B.COLEMBOLO) return true;
+    for (const n of this.nematoides?.lista ?? []) if (Math.abs(n.x - x) < 40 && Math.abs(n.y - y) < 40 && pontoDoCorpo(n, x, y)[2] <= B.NEMATOIDE ** 2) return true;
+    for (const p of this.protozoarios?.lista ?? []) if (Math.abs(p.x - x) <= B.PROTOZOARIO && Math.abs(p.y - y) <= B.PROTOZOARIO) return true;
+    for (const a of this.acaros?.lista ?? []) if (Math.abs((a.x >> 8) - x) <= B.ACARO && Math.abs((a.y >> 8) - y) <= B.ACARO) return true;
+    return false;
   }
   // Pincéis da bancada do E1 que põem um pastador em (x, y), num poro (um por pincelada: nada se já há
   // um do mesmo tipo a até 6 células). Parte B: ACARO põe um ácaro na posição boa mais perto (nada se
@@ -191,7 +210,8 @@ export class Simulation {
   bancada(b) {
     const w = this.world;
     if (b.raizes) {
-      this.raizes = new Raizes(w, b.raizes, 0, { semAgenda: true });
+      // P1: b.raizes pode ser o plano da planta que cresce ({ plano }); b.raizOp: dia, sup, fundo, agenda.
+      this.raizes = new Raizes(w, b.raizes, 0, { semAgenda: true, ...(b.raizOp ?? {}) });
       if (this.cargas) this.cargas.raizes = this.raizes;
       for (const i of b.feridas ?? []) this.raizes.feridas.add(i);
     }
