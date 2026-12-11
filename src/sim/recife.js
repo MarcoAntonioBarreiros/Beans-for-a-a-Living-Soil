@@ -35,7 +35,9 @@ export const ESPECIE = Object.freeze({ MUSGO: 1, TRICHODERMA: 2, LIQUEN: 3, MICE
   // J2 (arsenal: colônias de munição, fora do jardim e do limite de famílias por tela).
   SOLUBILIZADORA: 30, PSEUDOMONAS: 31, BACILLUS: 32, DESNITRIFICANTE: 33, RIZOBIO: 34,
   // Lote 24: as duas plantas que não existiam (plântula; alga, só dentro d'água).
-  PLANTULA: 35, ALGA: 36 });
+  PLANTULA: 35, ALGA: 36,
+  // Dose que vira forma (11/12/2026): o Fusarium que o Trichoderma comeu (cordão murcho do Lote 26).
+  MURCHO: 37 });
 export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermelho', 'micélio branco',
   'mixomiceto amarelo (rede)', 'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'Fusarium (tapete roxo)',
   'agulhas de gesso', 'concreção de ferro', 'concreção de manganês', 'montinho de coprólito', 'esporodóquio de Fusarium',
@@ -43,7 +45,7 @@ export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermel
   'Cladonia (líquen ramificado)', 'ponta vermelha da Cladonia', 'Aspergillus', 'conidióforo do Aspergillus', 'Pilobolus',
   'chapéu do Pilobolus', 'esporângios de mixomiceto', 'pé dos esporângios', 'cápsula do musgo', 'eixo do Trichoderma', 'parede da levedura',
   'solubilizadora de fosfato', 'Pseudomonas fluorescente', 'Bacillus', 'desnitrificante', 'rizóbio (faixa do sulco)',
-  'plântula', 'alga em fios'];
+  'plântula', 'alga em fios', 'Fusarium murcho'];
 // Família de cor de cada espécie, no limite por tela (0 = não conta: as peças da cor da própria terra).
 // Os esporângios e a rede são mixomicetos amarelos: uma família só.
 // As do arsenal (J2) têm família própria, mas ficam fora do limite (são munição; RECIFE.FAMILIAS vale
@@ -136,7 +138,10 @@ const PLANA = [];
 for (const [e, c] of [[E.MUSGO, '#3f7a22'], [E.LIQUEN, '#d86a1a'], [E.MICELIO, '#dcd7cc'], [E.SERRATIA, '#bc1a32'], [E.FUSARIUM, '#a44a8a'],
   [E.CLADONIA, '#7c9068'], [E.CLADONIA_PONTA, '#c62020'], [E.ASPERGILLUS, '#2884a0'], [E.ASPERGILLUS_PE, '#a89c76'],
   [E.PILOBOLUS, '#7c9ca6'], [E.PILOBOLUS_CHAPEU, '#34343e'], [E.ESPORANGIO, '#d6aa18'], [E.ESPORANGIO_PE, '#664028'],
-  [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a'], [E.TRICHODERMA, '#2a9672'], [E.TRICHO_EIXO, '#4a8a6c']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a'], [E.TRICHODERMA, '#2a9672'], [E.TRICHO_EIXO, '#4a8a6c'],
+  // Lote 27: as bactérias do arsenal como colônia de placa (cor do desenho); o Fusarium murcho (Lote 26).
+  [E.SOLUBILIZADORA, '#a8582a'], [E.PSEUDOMONAS, '#1c7a30'], [E.BACILLUS, '#9a7e46'], [E.DESNITRIFICANTE, '#28346e'], [E.RIZOBIO, '#a87a70'],
+  [E.MURCHO, '#5e4e5a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 // A espécie é da vegetação do Lote 24 (cor carimbada).
 export const carimbada = e => PLANA[e] !== undefined;
 // O valor da camada vcor para a espécie e e a cor rgb.

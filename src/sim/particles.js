@@ -471,6 +471,10 @@ export class Particles {
       this.vx[k] = vx; this.vy[k] = vy;
       return true;
     }
+    // A dose do colóforo (pó de esporo, 11/12/2026) gruda na primeira superfície que toca.
+    if (m === M.VIDA && this.vida?.tiros.has(this.id[k]) && hit !== M.CORPO && this.free(w, cx, cy)) {
+      this.vida.pousar(w, this, k, cx, cy, true); this.remove(k); return false;
+    }
     // As reações (M4) olham o impacto antes da física: gota na superfície, gota em torrão seco.
     // impact devolve 0 (nada aconteceu), 1 (a partícula segue) ou 2 (ela saiu da lista).
     const reacted = this.reactions ? this.reactions.impact(w, this, k, hx, hy, blockX, blockY, speed) : 0;

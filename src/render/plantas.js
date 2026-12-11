@@ -77,6 +77,16 @@ export class Dobra {
     this.ligada = true;
     this.contatos = 0; this.ativas = 0; this.ms = 0;
   }
+  // As formas que a dose pôs durante a partida (cargas.plantas): entram as novas com haste, saem as
+  // refeitas. `versao`: a de cargas, para só refazer quando a lista muda.
+  sincronizar(cargas) {
+    if (!cargas || cargas.versao === this.versaoCargas) return;
+    this.versaoCargas = cargas.versao;
+    const vivas = new Set(cargas.plantas.filter(p => p.viva && !p.rasteira && p.P));
+    this.lista = this.lista.filter(r => !r.p.carga || vivas.has(r.p));
+    const ja = new Set(this.lista.map(r => r.p));
+    for (const p of vivas) if (!ja.has(p)) this.lista.push(montar(p));
+  }
   // Um passo da física, com os colisores do colêmbolo ({x, y, r}, em células do mundo).
   passo(w, col) {
     const t0 = performance.now();

@@ -374,6 +374,8 @@ export const LUZ = Object.freeze({
     // ~60 a 80 cachos somados, mais fraca no escuro que uma lanterna de conídios isolada) pediu 0,03:
     // pico da poça 105 (moita-mãe da semente 1) e 118 (moita da fase normal) contra 135 da lanterna; com 0,20, 227.
     TRICHODERMA: 0.03,
+    // Lote 27: só a Pseudomonas emite, a colônia inteira de leve (cor [190, 255, 120], raio 11).
+    PSEUDOMONAS: 0.25,
     POCA_SOLO: 0.93, POCA_PEDRA: 0.85, POCA_RAIO: 1.8, POCA_PICO: 0.8, POCA_EXPOENTE: 2.5, POCA_TETO: 0.9,
     POCA_BRANCO: 0.25, POCA_POR_QUADRO: 8, POCA_ACENDE: 0.4, NIVEIS: [0, 50, 100, 150, 200] }),
   // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
@@ -584,9 +586,21 @@ export const CARGAS = Object.freeze({
   COLA_R: 2, COLA_EPS: 220, ESPUMA: 300, ESPUMA_R: 7, ESPUMA_BOLHAS: 3, INFILTRA: 60,
   // Inibição do Fusarium: Bacillus e Trichoderma depositados, e pioverdina, a até INIBE_R.
   INIBE_R: 8,
-  // Trichoderma: cresce sobre o Fusarium (e o micélio branco) encostado; procura Fusarium a até
-  // BUSCA_R e cresce na direção dele, até TRICHO_MAX células por colônia.
+  // Trichoderma: come o Fusarium (e o micélio branco) encostado; procura Fusarium a até BUSCA_R e
+  // cresce na direção dele. Até TRICHO_MAX células por colônia: na dose que vira forma (11/12/2026),
+  // TRICHO_MAX / DOSE_CEL conidióforos (cada dose de 8 células vale um).
   TRICHO_MAX: 160, BUSCA_R: 14,
+  // A dose que vira forma (aprovada pelo Marco em 11/12/2026). No voo é pó de esporo na cor da espécie
+  // (PO_CLARO: quanto clareia); gruda na primeira superfície que toca (chão, parede, teto) e só assenta
+  // (ASSENTA) se não tocou nada. BROTA tiques (2,5 s) depois de o primeiro pó grudar, o pó vira a
+  // forma da espécie, que cresce da base à ponta em CRESCE tiques. Trichoderma: conidióforo de
+  // TRICHO_ALTO (8 a 11), girado pela normal do apoio; dose repetida a até MESMO_R de um conidióforo
+  // dele o deixa TRICHO_SOBE mais alto (até TRICHO_TETO) e soma um vizinho a TRICHO_AVANCO células pela
+  // superfície. As bactérias: a forma 'dep' do Lote 27 (20 a 40 células); a dose repetida soma uma
+  // colônia ao lado. O avanço do Trichoderma: a cada TRICHO_PASSO tiques, um conidióforo novo brota
+  // TRICHO_AVANCO células à frente (pela superfície) rumo ao Fusarium mais perto.
+  PO_CLARO: 0.35, BROTA: 75, CRESCE: 30, MESMO_R: 6,
+  TRICHO_ALTO: Object.freeze([8, 11]), TRICHO_SOBE: 3, TRICHO_TETO: 18, TRICHO_AVANCO: Object.freeze([4, 5]), TRICHO_PASSO: 48,
   // Desnitrificante: só encharcada (ENCHARCA vizinhas molhadas de 4: água, ou umidade ≥
   // INSUMOS.DESNIT_UMIDO/256 da capacidade); uma célula de N₂O no ar a cada N2O_CELULAS células
   // encharcadas por ação, no ar a até N2O_BUSCA células.

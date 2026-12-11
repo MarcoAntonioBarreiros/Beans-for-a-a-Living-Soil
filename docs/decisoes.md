@@ -3324,6 +3324,48 @@ tapete em lugar nenhum.
   → depois: 30 → 30 fps; simulação média 2,3–2,7 → 2,6–2,9 ms; preparo 15–26 → 15–21 ms; GPU luz
   1,31–1,44 → 1,37–1,44 ms; 436 → 368 fontes de luz da vegetação.
 
+## 11/12/2026 — A dose vira forma (aprovada pelo Marco em 11/12/2026)
+
+A dose de colônia do colóforo deixa de ser 8 células soltas.
+- **No voo** é pó de esporo na cor da espécie, clareada `CARGAS.PO_CLARO` (0,35).
+- **Gruda** na primeira superfície que toca, seja chão, parede ou teto (`particles.js`, `collide`). Só
+  assenta (`ASSENTA`) se pousou sem tocar nada. Na água, afunda como antes.
+- **Brota** `CARGAS.BROTA` tiques (2,5 s) depois de o primeiro pó grudar. O pó sai e, no ponto do meio
+  dele, nasce a forma da espécie. Ela cresce da base à ponta em `CARGAS.CRESCE` tiques (1 s) e fica
+  girada pela normal do apoio.
+  - Trichoderma: conidióforo `G.trichoderma` do Lote 25, de 8 a 11 de altura (`TRICHO_ALTO`); no teto
+    ele pende.
+  - As cinco bactérias: a colônia `'dep'` do Lote 27 (`src/sim/bacterias.js`, porte de
+    `lote27-bacterias/scripts/bacterias.js`), com o halo da solubilizadora e os fios do rizóbio.
+- **Dose repetida** a até `MESMO_R` (6) de uma forma da mesma espécie: o conidióforo é refeito
+  `TRICHO_SOBE` (3) mais alto, até `TRICHO_TETO` (18), e ganha um vizinho a `TRICHO_AVANCO` (4 a 5)
+  células pela superfície. A bactéria ganha uma colônia ao lado.
+- **Avanço do Trichoderma:** a regra de hoje continua. Ele come o Fusarium (e o micélio) encostado em
+  qualquer célula dos conidióforos e procura o Fusarium a até `BUSCA_R` (14). Cada passo agora é um
+  conidióforo novo, brotando `TRICHO_AVANCO` células à frente pela superfície, a cada
+  `TRICHO_PASSO` (48) tiques. O cordão de Fusarium (vivo ou murcho) serve de apoio.
+  - O teto é `TRICHO_MAX / DOSE_CEL` = 20 conidióforos por colônia: cada dose de 8 células vale um.
+  - O Fusarium comido vira cordão murcho (`ESPECIE.MURCHO`, `#5e4e5a` do Lote 26): fica, apagado, sem
+    luz, e não conta para a infecção.
+  - A carga esfregada (célula a célula, sem forma) come e cresce como antes.
+- **Continuam:** `cargas.marca`, `INIBE_R` e as contas. As células da forma da espécie são a colônia
+  que age. O eixo do conidióforo é `TRICHO_EIXO`, aspirado como Trichoderma, como na moita.
+- **Dobra e luz:** as formas ficam em `cargas.plantas`; `Dobra.sincronizar` e
+  `LuzVegetacao.sincronizar` as pegam a cada quadro.
+  - O conidióforo dobra e acende como o da moita.
+  - A Pseudomonas emite `LUZ.VEG.PSEUDOMONAS` (0,25), cor [190, 255, 120], raio 11, a colônia inteira.
+- **Cor chapada:** as cinco bactérias passam a ser vegetação de cor carimbada (`PLANA`, a cor do
+  desenho). As crostas que ainda existem nas colônias-mãe e no recife normal ficam na cor média até
+  os commits seguintes trocá-las pelas formas do Lote 27.
+- **Dentro d'água:** a dose que afunda brota igual. Cada célula da forma que nasce em água troca de
+  lugar com o ar acima da coluna d'água (a água sobe; nada se perde). Assim o colóforo de
+  solubilizadora no funil ainda abre o tampão.
+- **Avanço por dentro da copa:** a busca do próximo conidióforo anda pelo ar rente ao substrato e
+  também por dentro dos conidióforos da colônia; sem isso a copa fechava o caminho e o avanço parava.
+- **Teste antigo de conservação (J2 B):** a matéria se conserva no voo e no pó grudado; depois de
+  brotar, a forma é maior que a dose (é o pedido), então o teste só cobra conservação até brotar.
+- Testes: `tests/dose.test.js`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

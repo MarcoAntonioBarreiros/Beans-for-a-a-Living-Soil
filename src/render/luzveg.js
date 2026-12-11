@@ -22,6 +22,8 @@ const V = LUZ.VEG;
 // Força por espécie, para as que acendem inteiras (rasteiras e o que cresce durante a partida).
 const FORCA = [];
 FORCA[E.FUSARIUM] = V.FUSARIUM; FORCA[E.MICELIO] = V.MICELIO; FORCA[E.SERRATIA] = V.SERRATIA;
+// Lote 27: a Pseudomonas, a colônia inteira de leve.
+FORCA[E.PSEUDOMONAS] = V.PSEUDOMONAS;
 // Nas plantas com haste, só os pixels de peça que acendem; pela peça e pela cor.
 const PECA = [['fungo-conidios', 1, V.CONIDIOS], ['fungo-esporangio', 2, V.ESPORANGIOS], ['fungo-chapeu', 3, V.CHAPEU], ['tricho-cacho', 4, V.TRICHODERMA]];
 const NAO = { 1: new Set(['#c8bc92']), 3: new Set(['#34343e']), 4: new Set(['#2c6a50']) };
@@ -74,6 +76,47 @@ export class LuzVegetacao {
       }
     }
     this.buf = null; this.bytes = null; this.versao = -1;
+    this.W = W; this.H = H;
+  }
+  // As fontes de uma forma: uma por peça acesa (como no construtor); a Pseudomonas do Lote 27, uma só,
+  // a colônia inteira (cor [190, 255, 120], raio 11).
+  fontesDe(p) {
+    const W = this.W, H = this.H, out = [];
+    if (p.especie === E.PSEUDOMONAS) {
+      let sx = 0, sy = 0;
+      for (const i of p.cel) { sx += i % W; sy += Math.floor(i / W); }
+      if (p.cel.length) out.push({ cx: sx / p.cel.length + .5, cy: sy / p.cel.length + .5, cor: [190 / 255, 1, 120 / 255], f: V.PSEUDOMONAS, r: 11, perigo: false,
+        sol: p.sol, cel: p.cel.slice(), carimbo: null, planta: p });
+      return out;
+    }
+    if (!p.P) return out;
+    const porPeca = new Map();
+    rasterizar(p.P, (x, y, cor, c) => {
+      if (!c || x < 0 || y < 0 || x >= W || y >= H) return;
+      const t = POCA.find(([pre]) => c.peca.startsWith(pre));
+      if (!t || (t[0] === 'tricho-cacho' && NAO[4].has(cor))) return;
+      if (t[0] === 'tricho-cacho') this.acende[y * W + x] = 4;
+      let f = porPeca.get(c);
+      if (!f) porPeca.set(c, f = { t, sx: 0, sy: 0, cel: [] });
+      f.sx += x; f.sy += y; f.cel.push(y * W + x);
+    }, p.x, p.y, p.giro);
+    for (const f of porPeca.values()) {
+      const n = f.cel.length;
+      out.push({ cx: f.sx / n + .5, cy: f.sy / n + .5, cor: f.t[1].map(v => v / 255), f: f.t[2], r: f.t[3], perigo: !!f.t[4], sol: p.sol, cel: f.cel, carimbo: null, planta: p });
+    }
+    return out;
+  }
+  // As formas que a dose pôs (cargas.plantas): fontes novas entram; as das refeitas saem. A Pseudomonas
+  // ainda crescendo refaz a fonte dela quando a forma muda de tamanho.
+  sincronizar(cargas) {
+    if (!cargas) return;
+    const chave = cargas.versao * 1e6 + cargas.plantas.reduce((n, p) => n + (p.especie === E.PSEUDOMONAS ? p.cel.length : 0), 0);
+    if (chave === this.chaveCargas) return;
+    this.chaveCargas = chave;
+    const vivas = new Set(cargas.plantas.filter(p => p.viva));
+    this.fontes = this.fontes.filter(f => !f.planta || (vivas.has(f.planta) && f.planta.especie !== E.PSEUDOMONAS));
+    const ja = new Set(this.fontes.map(f => f.planta).filter(Boolean));
+    for (const p of vivas) if (!ja.has(p)) this.fontes.push(...this.fontesDe(p));
   }
   // A poça de uma fonte (decisão do Marco de 11/12/2026, no lugar da casca de 5 células da prévia): em
   // cada raio a luz atravessa o que encontra e perde por célula (ar, água e vegetação nada; solo

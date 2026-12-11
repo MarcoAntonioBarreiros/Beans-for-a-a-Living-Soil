@@ -59,9 +59,13 @@ test('J2 B — o colóforo aspira a colônia (uma espécie), atira e ela assenta
   const antes = c.coloforo.celulas;
   // Atira na poça (para a direita e um pouco para cima).
   acao(sim, 'DISPARO', { orgao: COLOFORO, vx: K.VIDA_V, vy: -K.VIDA_V >> 2 });
-  roda(sim, 90, () => assert.equal(vida(sim, ESPECIE.SOLUBILIZADORA), n0, `t${w.tick}: conserva no voo`));
+  // Conserva no voo e no pó grudado; depois de CG.BROTA o pó vira a forma da espécie (Lote 27), que
+  // é maior que a dose (decisão de 11/12/2026: a dose vira forma).
+  const jato = () => w.cargas.colonias.find(o => o.tipo === 'jato');
+  roda(sim, 60, () => { if (!jato()?.formas.length) assert.equal(vida(sim, ESPECIE.SOLUBILIZADORA), n0, `t${w.tick}: conserva no voo`); });
   assert.equal(c.coloforo.celulas, antes - K.DOSE_CEL);
-  const col = w.cargas.colonias.find(o => o.tipo === 'jato');
+  roda(sim, CG.BROTA + CG.CRESCE);
+  const col = jato();
   assert.ok(col && col.celulas.length > 0, `colônia nova: ${col?.celulas.length}`);
   let k = 0; for (let q = 0; q < w.parts.n; q++) k += w.parts.mat[q] === M.VIDA;
   assert.equal(k, 0, 'tudo pousou');
