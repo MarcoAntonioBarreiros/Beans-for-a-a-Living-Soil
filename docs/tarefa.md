@@ -169,6 +169,57 @@ os nematoides agirem até o ramo apodrecer; (4) recarregar a página e salvar a 
 a lado, os números (retidão, custo por tique com `?painel=1` durante a enxurrada, tempos de andar) e
 o que ficou diferente deste documento.
 
+## Etapa A2 — o colêmbolo na água (decisão do Marco, 11/12)
+
+Antes da Etapa B. Jogando a Etapa A, o Marco não conseguiu abrir a barragem de cima: o colêmbolo e o
+tiro do plastrão não afundam. Decidiu: ele **nada na superfície** e o tiro de ar vira **carga de
+profundidade**. Não faça a Etapa B.
+
+**1. Nadar na superfície** (modo `AGUA`, `src/sim/colembolo.js` e `src/render/colembolo.js`)
+- Semi-mergulhado: a linha d'água passa pelo meio do corpo desenhado; a metade de baixo aparece
+  dentro da água, com uma ondinha na linha d'água. (Hoje ele fica por cima: no máximo `BOIA` = 6
+  células do casco na água.)
+- As patinhas remam o tempo todo na água, também parado; mais depressa quando se desloca. Animação
+  própria, no estilo do V6 (não o passo de andar: hoje `boiar()` anda com `passoChao`).
+- Parado, não sai do lugar. Hoje a regra do declive em `correnteza()` (`K.DECLIVE`) o empurra com 1
+  célula de desnível na superfície. Zona morta: em água parada ele não deriva; só a correnteza de
+  verdade (enxurrada, lago esvaziando) o leva.
+- Com esquerda/direita ele nada: mais lento que andar, com um pouco de inércia. O balanço com a onda
+  é só desenho.
+- Continua mirando, atirando, aspirando e bebendo. Nunca afunda: empurrado para baixo, sobe, como
+  hoje. Sai andando ao encostar na margem, como hoje. O salto a partir da água fica como está.
+
+**2. Carga de profundidade** (`src/sim/particles.js`, `collide`)
+- Hoje a cápsula que bate em líquido abre a cratera e estoura na superfície. A cápsula de **ar** do
+  plastrão passa a entrar na água, perder velocidade e afundar devagar, soltando bolhas. Ao tocar o
+  fundo, escorrega pelo declive até o ponto mais baixo e estoura quando para (com um pavio máximo). A
+  explosão embaixo d'água é a mesma do seco.
+- Sem botão novo: é o tiro de ar de sempre, mirado para a água, e gasta a mesma dose. As outras
+  cápsulas (água, ácido, bactéria, gás) continuam como estão.
+- Na fase: o gargalo desce inclinado do fundo do lago até a barragem (`src/sim/fase-agua.js`). A carga
+  solta da superfície tem de chegar ao topo da barragem escorregando por ele; se o fundo do lago tiver
+  bacia mais funda que a boca do gargalo, acerte o fundo no gerador.
+- Abrindo por cima, o lago esvazia debaixo dele e a correnteza o leva pelo gargalo e pela queda. Ele
+  tem de passar sem travar.
+- A galeria de tiro por baixo continua valendo. Rótulo da Barragem: abre por baixo (galeria seca) ou
+  por cima (da água).
+
+**Testes da A2**
+- parado em água parada por 600 tiques: deslocamento zero;
+- nadando: desloca, mais lento que andando; empurrado para baixo, volta à tona;
+- tiro de ar para baixo, da superfície do lago, de 3 pontos (em cima da boca do gargalo e a 30
+  células de cada lado): a barragem abre e pelo menos 3.000 células chegam à bacia em 900 tiques;
+- tiro de ar em poça rasa: estoura no fundo;
+- as outras cápsulas na água: como antes;
+- ele boiando em cima quando a barragem abre: termina boiando no que sobrou do lago ou no chão abaixo
+  da queda; nunca dentro de sólido, nunca preso no gargalo, e vivo;
+- determinismo: mesma semente e mesmas ações, mesmo hash.
+
+**Entrega da A2.** Antes, jogue de verdade: nadar pelo lago, soltar a carga e descer com a enxurrada.
+`npm test` antes do push. Push da `agua-a2` e **pare**. Mande uma gravação curta de cada coisa: ele
+parado remando, ele nadando, a carga afundando e abrindo a barragem, e ele descendo com a enxurrada.
+Se algo não funcionar, pare e avise em vez de trocar a solução.
+
 ## Etapa B — o placar (só depois de o Marco aprovar a A)
 
 - **Goteira:** fonte no teto do lago, sempre pingando; enche mais depressa quando o lago baixa da

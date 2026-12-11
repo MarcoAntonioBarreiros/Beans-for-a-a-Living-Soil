@@ -328,6 +328,7 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   }
   const parts=w.parts;
   if(!parts) return total;
+  const BOLHA=[214,238,244];
   const put=(x,y,code,c,glow,fade)=>{
     x-=x0;y-=y0;
     if(x<0||y<0||x>=width||y>=height) return;
@@ -368,6 +369,11 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
       for(let t=n;t>=1;t--) put((parts.x[k]-sx*t)>>8,(parts.y[k]-sy*t)>>8,DRAW.TRAIL,c,glow,(fade*(t===1?150:90))>>8);
     }
     put(x,y,DRAW.PART,c,glow,fade);
+  }
+  // A2: a carga de profundidade (cápsula clara, brilhando um pouco) e as bolhas que ela solta.
+  for(const c of parts.profundas){
+    for(const b of c.bolhas) put(b.x,b.y,DRAW.PART,BOLHA,0,200);
+    put(c.x,c.y,DRAW.PART,[235,235,225],60,256);
   }
   total+=drawFire(w,x0,y0,width,height,data,tints,extra);
   if(extra) stain(w,x0,y0,width,height,data,extra,hung);

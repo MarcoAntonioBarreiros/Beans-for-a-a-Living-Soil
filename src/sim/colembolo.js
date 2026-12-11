@@ -115,7 +115,7 @@ export class Colembolo {
     this.x = this.y = 0; this.vx = this.vy = 0;
     this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
     this.ang = 0; this.giro = 0; this.espelho = false;
-    this.passo = 0; this.deriva = 0; this.odo = 0;
+    this.passo = 0; this.deriva = 0; this.odo = 0; this.nado = 0; this.remo = 0;
     this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null; this.chegouTeto = null;
     this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
     this.morto = 0; this.causa = '';
@@ -818,7 +818,7 @@ export class Colembolo {
         return;
       }
       this.x = nx; this.y = ny; cx = ncx; cy = ncy;
-      if (voo && this.aguaNoCasco(w, cx, cy) && this.tocarAgua(w)) return;
+      if (voo && this.vy > 0 && this.aguaNoCasco(w, cx, cy) && this.tocarAgua(w)) return;
     }
   }
   // Bateu: (cx, cy) é a última posição livre. O colóforo gruda no pouso; superfície ruim, quica.
@@ -858,9 +858,12 @@ export class Colembolo {
   // ---------- Na água ----------
   boiar(w) {
     const cx = this.cx, cy = this.cy;
-    this.submerso = this.aguaEm(w, cx, cy);
+    // As patinhas remam sempre na água; mais depressa nadando (o ciclo vai para o desenho).
+    this.remo = (this.remo + (this.entrada.mx || this.nado ? K.REMO[1] : K.REMO[0])) & 0xffff;
+    this.submerso = this.aguaEm(w, cx, cy - K.SUBMERSO);
     if (this.submerso) {
       // Debaixo d'água o plastrão segura o ar em volta do corpo e ele sobe.
+      this.nado = 0;
       this.vy = Math.max(-K.SOBE_AGUA, this.vy - K.EMPUXO);
       this.vx = (this.vx * 200) >> 8;
       this.correnteza(w, true);
@@ -868,25 +871,49 @@ export class Colembolo {
       return;
     }
     this.vx = this.vy = 0;
+    // Semi-mergulhado: a linha d'água passa pelo meio do corpo.
     const n = this.aguaNoCasco(w, cx, cy);
-    if (n > K.BOIA && !this.ocupa(w, cx, cy - 1)) { this.ir(cx, cy - 1, false); return; }
+    if (n > K.BOIA[1] && !this.ocupa(w, cx, cy - 1)) { this.ir(cx, cy - 1, false); return; }
     if (!n && !this.aguaAbaixo(w, cx, cy)) {
+      this.nado = 0;
       if (this.ocupa(w, cx, cy + 1)) this.modo = CHAO; else this.cair(0, 0);
       return;
     }
-    // O nível baixou uma linha: desce junto.
-    if (!n && !this.aguaEm(w, cx, cy + R + 1) && !this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
-    // Boiando: a corrente leva; anda devagar.
+    // O nível baixou (ou ele está alto demais): desce junto.
+    if (n < K.BOIA[0] && !this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
+    // Boiando: só a correnteza de verdade o leva.
     this.correnteza(w, false);
+    if (this.modo !== AGUA) return;
+    // Nado: esquerda/direita, mais lento que andar e com um pouco de inércia.
     const { mx } = this.entrada;
-    if (!mx) { this.passo = 0; return; }
-    this.face = mx;
-    this.passo += (K.ANDA * K.LENTO) >> 8;
+    if (mx) this.face = mx;
+    const alvo = mx * ((K.NADA * this.lento(w)) >> 7);
+    if (this.nado < alvo) this.nado = Math.min(alvo, this.nado + (mx ? K.NADA_ACEL : K.NADA_FREIO));
+    else if (this.nado > alvo) this.nado = Math.max(alvo, this.nado - (mx ? K.NADA_ACEL : K.NADA_FREIO));
+    if (!this.nado) { this.passo = 0; return; }
+    this.passo += Math.abs(this.nado);
     while (this.passo >= ONE) {
       this.passo -= ONE;
-      if (!this.passoChao(w, mx)) { this.passo = 0; break; }
-      if (this.modo !== AGUA && this.modo !== CHAO) break;
+      if (!this.bracada(w, sign(this.nado))) { this.passo = 0; this.nado = 0; break; }
+      if (this.modo !== AGUA) break;
     }
+  }
+  // Uma célula de nado no sentido d. Na margem, sobe nela andando (até R + DEGRAU, a metade do
+  // corpo que está na água mais o degrau de sempre); diante de parede áspera, agarra.
+  bracada(w, d) {
+    const cx = this.cx, cy = this.cy, nx = cx + d;
+    if (this.ocupa(w, nx, cy)) this.empurrar(w, nx, cy, d);
+    if (!this.ocupa(w, nx, cy)) { this.ir(nx, cy, false); return true; }
+    for (let k = 1; k <= R + K.DEGRAU; k++) {
+      if (this.ocupa(w, cx, cy - k)) break;
+      if (!this.ocupa(w, nx, cy - k)) {
+        this.ir(nx, cy - k, false);
+        if (this.ocupa(w, nx, cy - k + 1)) { this.modo = CHAO; this.nado = 0; this.pisar(w, d); }
+        return true;
+      }
+    }
+    if (this.classe(w, cx, cy, d, 0) === 1) { this.modo = PAREDE; this.lado = d; this.vert = -1; this.nado = 0; }
+    return false;
   }
   // Velocidade média da água no casco e logo abaixo (1/8 de célula por subpasso dos fluidos).
   correnteza(w, submerso) {
@@ -909,7 +936,10 @@ export class Colembolo {
       return -1;
     };
     const [D, porCelula, max] = K.DECLIVE, a = nivel(cx - D), b = nivel(cx + D);
-    if (a >= 0 && b >= 0) ux += (b - a) * porCelula;
+    // Zona morta (A2): em água parada ele não deriva; só a correnteza de verdade o leva.
+    if (Math.abs(ux) < K.CORRENTE_MORTA) ux = 0;
+    if (a >= 0 && b >= 0 && Math.abs(b - a) >= K.DECLIVE_MORTO) ux += (b - a) * porCelula;
+    if (!ux) { this.deriva = 0; return; }
     ux = Math.max(-max, Math.min(max, ux));
     this.deriva += ux;
     while (Math.abs(this.deriva) >= ONE) {

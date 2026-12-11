@@ -102,6 +102,12 @@ export const P = Object.freeze({
   LIQ_EMPURRA_V: 600, LIQ_EMPURRA_LEVE: 900, LIQ_RESPINGO: 300, LIQ_ARRASTO: 200,
   LIQ_EXPLO_X: 200, LIQ_EXPLO_Y: 200, LIQ_EXPLO_UP: 900,
   LIQ_CRATERA_V: 900, LIQ_CRATERA_MAX: 5, LIQ_ONDA: 4, LIQ_ONDA_V: 60, LIQ_CAPSULA: 2,
+  // Carga de profundidade (Etapa A2, Marco, 11/12/2026): a cápsula de ar que entra na água fica com
+  // PROF_V0/256 da velocidade e afunda acelerando PROF_G até PROF_VMAX (1/256 de célula por tique).
+  // No fundo escorrega pelo declive a até PROF_ROLA, procurando descida até PROF_OLHA células para
+  // cada lado; parada PROF_PARADO tiques (ou com PROF_PAVIO tiques de vida), estoura: a explosão
+  // do seco, na célula em que ela se apoia. Solta uma bolha a cada PROF_BOLHA tiques (desenho).
+  PROF_V0: 40, PROF_G: 8, PROF_VMAX: 128, PROF_ROLA: 320, PROF_OLHA: 12, PROF_PARADO: 12, PROF_PAVIO: 1500, PROF_BOLHA: 5,
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
@@ -462,6 +468,10 @@ export const FASE_AGUA = Object.freeze({
   REVESTE: 7,
   // Lago: semi-eixos e células de água; o gargalo da barragem (largura no ponto mais fino) e o tampão.
   LAGO_RX: 132, LAGO_RY: 42, LAGO_AGUA: 9600, GARGALO: 12, BARRAGEM: 12,
+  // A2: o fundo do lago, do braço e do gargalo desce sempre até a barragem (ou até o tampão, no
+  // braço): as covas viram terra e o fundo sobe ao menos 1 linha a cada FUNDO_K colunas de plano
+  // (a carga de profundidade escorrega até a barragem).
+  FUNDO_K: 10,
   // Desvio: o tampão de calcário (espessura) no chão do funil.
   TAMPAO: 6,
   // Lago de ácido: enche até o chão da margem; precisa de ACIDO_MIN células ou mais (força P.ACID_DOSE).
@@ -1118,7 +1128,15 @@ export const COLEMBOLO = Object.freeze({
   // de até PONTE células de altura alinhado à parede, apoiado nos dois lábios (meio corpo de alcance).
   PONTE: 14,
   SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
-  QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
+  QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: [26, 42], CORRENTE: 256, DECLIVE: [8, 48, 768],
+  // Etapa A2 (Marco, 11/12/2026): nadar na superfície. Semi-mergulhado: com mais de BOIA[1] células
+  // d'água no casco sobe uma célula, com menos de BOIA[0] desce (a linha d'água fica no meio do
+  // corpo); submerso = água SUBMERSO células acima do centro. Nado: até NADA/256 de célula por tique
+  // (andar é ANDA), acelerando NADA_ACEL e freando NADA_FREIO por tique. Remo (o ciclo das patinhas,
+  // em 1/256 de ciclo por tique): REMO[0] parado, REMO[1] nadando. Zona morta: o declive da
+  // superfície só leva com DECLIVE_MORTO células de desnível ou mais, e a corrente só abaixo de
+  // CORRENTE_MORTA/256 de célula por tique não leva.
+  SUBMERSO: 2, NADA: 160, NADA_ACEL: 16, NADA_FREIO: 12, REMO: [9, 24], DECLIVE_MORTO: 2, CORRENTE_MORTA: 24,
   MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, PARTICULA: 48, PARTICULA_V: [320, -224],
   VIDA_MAX: 10000, SECO: 96, SECA: 24, BEBE: 3, HID_AGUA: 2, SECA_DANO: 11, ACIDO_DANO: 60,
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,

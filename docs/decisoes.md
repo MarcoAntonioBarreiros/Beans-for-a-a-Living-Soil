@@ -3120,6 +3120,19 @@ Trichoderma salva, ácido forte abre em ≤ 600 tiques com a barragem inteira (n
 solubilizadora abre em ≤ 1.800, aspirar ácido na margem, ácaro ataca, partícula solta no voo,
 determinismo.
 
+## 2026-12-11 — Etapa A2: o colêmbolo nada na superfície e o tiro de ar vira carga de profundidade
+
+Jogando a Etapa A, o Marco não conseguiu abrir a barragem de cima: o colêmbolo boia por cima da água
+(o plastrão o empurra) e a cápsula de ar estoura na superfície. Opções que ele avaliou: esvaziar o
+plastrão para mergulhar, ou um tiro que afunde. **Decisão do Marco (11/12):**
+- o colêmbolo **nada na superfície**, semi-mergulhado, remando sempre, sem derivar em água parada,
+  mais lento que andando; nunca afunda (o plastrão é o que o segura, como o bicho real);
+- a cápsula de **ar** do plastrão, mirada para a água, vira **carga de profundidade**: afunda devagar
+  soltando bolhas, escorrega pelo fundo até parar e estoura lá (mesma explosão do seco, mesma dose,
+  sem botão novo). As outras cápsulas não mudam.
+- A barragem passa a abrir por baixo (galeria seca) ou por cima (da água).
+Detalhes de afinação e medidas: ver a entrega da A2 abaixo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

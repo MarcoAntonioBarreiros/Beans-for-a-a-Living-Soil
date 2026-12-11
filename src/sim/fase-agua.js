@@ -392,6 +392,51 @@ function revestir(g, esq) {
 
 // Linhas de uma região (células com a marca de função `funs`, abertas), de baixo para cima, até `n`
 // células: o que um líquido parado ocupa. Devolve as células e a linha do nível.
+// A2: o fundo do lago, do braço e do gargalo desce sempre até uma saída (o alto da barragem; no braço,
+// o tampão, no fundo do funil). Inundação por prioridade a partir das saídas, pela água aberta (4
+// vizinhos): a "cota" de cada célula é a linha × FUNDO_K, e andar de lado custa 1; a célula mais
+// baixa que a cota que a alcança é cova (a carga pararia nela) e vira o sólido de baixo dela. Assim
+// as covas se enchem e o plano ganha uma linha a cada FUNDO_K colunas, descendo para a saída.
+// Devolve quantas células viraram terra.
+function fundoQueDesce(g) {
+  const { W, H } = g, K = A.FUNDO_K, N = W * H;
+  const dentro = i => g.mat[i] === M.AR && (g.funcao[i] === FUN.LAGO || g.funcao[i] === FUN.GARGALO || g.funcao[i] === FUN.FUNIL);
+  const cota = new Float64Array(N).fill(-Infinity), feito = new Uint8Array(N);
+  // Fila de prioridade (heap) pela cota mais baixa: cota = -(linha × K) + passos de lado (alto = pior).
+  const heap = [];
+  const push = (i, c) => { heap.push([c, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+  // As saídas: a célula aberta mais funda do gargalo em cima da barragem e a mais funda do funil.
+  const saida = (fun, x0, x1) => { let best = -1; for (let i = 0; i < N; i++) { const x = i % W; if (x < x0 || x > x1 || g.funcao[i] !== fun || g.mat[i] !== M.AR) continue; if (best < 0 || i > best) best = i; } return best; };
+  const b = g.barragem;
+  for (const i of [saida(FUN.GARGALO, b.x - 12, b.x + 12), saida(FUN.FUNIL, 0, W - 1)]) if (i >= 0) { cota[i] = -((i / W) | 0) * K; push(i, cota[i]); }
+  while (heap.length) {
+    const [c, i] = pop();
+    if (feito[i]) continue;
+    feito[i] = 1;
+    const x = i % W;
+    for (const [j, lado] of [[i - W, 0], [i + W, 0], [x > 0 ? i - 1 : -1, 1], [x < W - 1 ? i + 1 : -1, 1]]) {
+      if (j < 0 || j >= N || feito[j] || !dentro(j)) continue;
+      const cj = Math.max(-((j / W) | 0) * K, c + lado);
+      if (cj > cota[j] && cota[j] !== -Infinity) continue;
+      if (cota[j] === -Infinity || cj < cota[j]) { cota[j] = cj; push(j, cj); }
+    }
+  }
+  // Cova: a cota que chega é mais alta que a célula (linha × K). Enche de baixo para cima, copiando
+  // o sólido de baixo (textura, cor, âncora).
+  let n = 0;
+  for (let y = H - 2; y >= 0; y--) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (!dentro(i) || !feito[i] || cota[i] <= -y * K) continue;
+    const s = i + W;
+    g.mat[i] = g.mat[s]; g.anchor[i] = g.anchor[s]; g.wat[i] = 0;
+    g.rgb[3 * i] = g.rgb[3 * s]; g.rgb[3 * i + 1] = g.rgb[3 * s + 1]; g.rgb[3 * i + 2] = g.rgb[3 * s + 2];
+    if (g.sol) { g.sol[i] = g.sol[s]; g.solk[i] = g.solk[s]; }
+    g.funcao[i] = 0;
+    n++;
+  }
+  return n;
+}
 function encher(g, funs, n) {
   const { W, H } = g, porLinha = new Map();
   for (let i = 0; i < W * H; i++) if (funs.includes(g.funcao[i]) && g.mat[i] === M.AR) {
@@ -580,6 +625,9 @@ function tentar(s, semente, op, registro, tentativa) {
   const mae = (no, e, alto) => colonia(g, chao(g, i => dentroNo(no)(i, W), alto).map(([i]) => i), e, solMae);
   const nTri = mae(nos.T, ESPECIE.TRICHODERMA, 4), nSol = mae(nos.S, ESPECIE.SOLUBILIZADORA, 4), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
   const lingua = linguaDoFusarium(g, nos.Fu, solMae);
+  // A2: o fundo do lago desce até a barragem (a carga de profundidade escorrega até ela).
+  const cova = fundoQueDesce(g);
+  if (cova) registro.push(pre(`Fundo do lago: ${cova} células de cova viraram terra (o fundo desce até a barragem).`));
   // Líquidos: o lago (com o braço e o funil) e o lago de ácido.
   const lago = encher(g, [FUN.LAGO, FUN.FUNIL, FUN.GARGALO], A.LAGO_AGUA);
   for (const i of lago.cel) { g.mat[i] = M.AGUA; g.wat[i] = P.W_AGUA; g.anchor[i] = 0; g.rgb[i * 3] = 40; g.rgb[i * 3 + 1] = 90; g.rgb[i * 3 + 2] = 160; }

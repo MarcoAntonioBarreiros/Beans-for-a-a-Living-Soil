@@ -53,6 +53,9 @@ export class Particles {
     // Fase da água: a cápsula que sai do colóforo leva a água dele (id do projétil → { agua, forca }):
     // no estouro vira só essa água, com o soluto na força que tinha (nada é criado).
     this.doses = new Map();
+    // Etapa A2: cargas de profundidade (a cápsula de ar que entrou na água). Não ocupam a grade:
+    // {x, y, s (velocidade), a (fração de célula), d (sentido no fundo), parado, idade, id, bolhas}.
+    this.profundas = [];
     this.w = w;
   }
   // Água guardada nas partículas (entra no livro-caixa do mundo).
@@ -183,6 +186,71 @@ export class Particles {
     for (let k = 0; k < this.n;) {
       if (this.update(w, k)) k++;
     }
+    if (this.profundas.length) this.afundar(w);
+  }
+  // ---------- Carga de profundidade (A2) ----------
+  // A cápsula de ar k entra na água em (x, y): sai da lista de partículas e vira carga.
+  mergulhar(w, k, x, y) {
+    const s = Math.min(P.PROF_VMAX, ((abs(this.vx[k]) + abs(this.vy[k])) * P.PROF_V0) >> 8);
+    this.profundas.push({ x, y, s, a: 0, d: sign(this.vx[k]), parado: 0, idade: 0, id: this.id[k], fundo: false, bolhas: [] });
+    this.remove(k);
+  }
+  afundar(w) {
+    const agua = (x, y) => w.inside(x, y) && w.mat[w.index(x, y)] === M.AGUA;
+    const vazio = (x, y) => w.inside(x, y) && (w.mat[w.index(x, y)] === M.AR || w.mat[w.index(x, y)] === M.GAS);
+    for (let n = 0; n < this.profundas.length;) {
+      const c = this.profundas[n];
+      // Fora da região ativa nada anda (nem a água em volta): ela espera.
+      if (!w.inside(c.x, c.y)) { n++; continue; }
+      c.idade++;
+      // Bolhas (só desenho): sobem até sair da água.
+      for (let b = c.bolhas.length - 1; b >= 0; b--) { const q = c.bolhas[b]; q.t++; if (q.t & 1) q.y--; if (!agua(q.x, q.y) || q.t > 90) c.bolhas.splice(b, 1); }
+      if (c.idade % P.PROF_BOLHA === 0 && c.bolhas.length < 12) c.bolhas.push({ x: c.x + ((hash(w.seed, c.id, c.idade, 120) % 3) - 1), y: c.y - 1, t: 0 });
+      let estoura = c.idade >= P.PROF_PAVIO;
+      if (!estoura && !agua(c.x, c.y)) {
+        // Fora da água (a cratera da entrada, um bolsão de ar): cai até a água ou até bater.
+        if (vazio(c.x, c.y + 1) || agua(c.x, c.y + 1)) c.y++; else estoura = true;
+      } else if (!estoura) {
+        if (!agua(c.x, c.y + 1)) c.fundo = true;
+        // Afundando na água aberta, devagar; depois de tocar o fundo, escorregando pelo declive.
+        c.s = Math.min(c.fundo ? P.PROF_ROLA : P.PROF_VMAX, c.s + P.PROF_G);
+        c.a += c.s;
+        // Parada: nem afunda nem tem declive para descer (no ponto mais baixo).
+        let parou = !agua(c.x, c.y + 1) && !this.descida(w, c, agua);
+        while (!parou && c.a >= 256) {
+          c.a -= 256;
+          // Afunda; no fundo, desce o declive (a diagonal ou o lado que leva a uma descida perto).
+          if (agua(c.x, c.y + 1)) { c.y++; continue; }
+          const lado = this.descida(w, c, agua);
+          if (!lado) { parou = true; break; }
+          c.d = lado;
+          if (agua(c.x + lado, c.y + 1)) { c.x += lado; c.y++; } else c.x += lado;
+        }
+        if (!parou) c.parado = 0;
+        else { c.a = 0; c.s = 0; c.parado++; }
+        estoura = c.parado >= P.PROF_PARADO;
+      }
+      if (estoura) {
+        // A explosão do seco, na célula em que ela se apoia (ou onde está, se não houver apoio).
+        const hx = c.x, hy = agua(c.x, c.y + 1) || vazio(c.x, c.y + 1) ? c.y : c.y + 1;
+        this.profundas.splice(n, 1);
+        this.explode(w, hx, hy, P.EXPLO_ENERGY, P.EXPLO_RADIUS, c.x, c.y);
+        continue;
+      }
+      n++;
+    }
+  }
+  // Para que lado o fundo desce: o lado com uma célula d'água mais baixa a até PROF_OLHA células,
+  // andando por água; primeiro o sentido em que ela vinha. 0: está no ponto mais baixo.
+  descida(w, c, agua) {
+    let melhor = 0, dist = 1e9;
+    for (const d of c.d ? [c.d, -c.d] : [1, -1]) {
+      for (let j = 1; j <= P.PROF_OLHA; j++) {
+        if (!agua(c.x + d * j, c.y)) break;
+        if (agua(c.x + d * j, c.y + 1)) { if (j < dist) { dist = j; melhor = d; } break; }
+      }
+    }
+    return melhor;
   }
   // Um tique de uma partícula. Devolve falso se ela saiu da lista (o índice k passa a ser outra).
   update(w, k) {
@@ -220,6 +288,8 @@ export class Particles {
     // A célula onde ela está foi ocupada (a água escorreu para lá): pousa por perto.
     const light = kind === KIND.FAISCA || kind === KIND.POEIRA;
     if (!light && !this.free(w, cx, cy)) {
+      // A2: a cápsula de ar lançada de dentro da água (o colêmbolo boiando atira para baixo) afunda.
+      if (kind === KIND.PROJETIL && this.carga[k] === CARGA.AR && w.inside(cx, cy) && w.mat[w.index(cx, cy)] === M.AGUA) { this.mergulhar(w, k, cx, cy); return false; }
       if (kind === KIND.PROJETIL) { this.burst(w, k, cx, cy, cx, cy, false, true); return false; }
       if (this.land(w, k)) return false;
     }
@@ -371,6 +441,12 @@ export class Particles {
     const speed = abs(vx) + abs(vy);
     const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
     if (kind === KIND.PROJETIL) {
+      // A2: a cápsula de ar que bate na água entra nela e afunda (carga de profundidade), com um
+      // respingo pequeno na entrada.
+      if (this.carga[k] === CARGA.AR && hit === M.AGUA && w.inside(hx, hy)) {
+        this.crater(w, hx, hy, vx, vy, (speed * P.LIQ_CAPSULA) >> 2);
+        this.mergulhar(w, k, hx, hy); return false;
+      }
       // A cápsula que cai no líquido abre a cratera dela antes de estourar.
       if ((hit === M.AGUA || hit === M.MUCILAGEM) && w.inside(hx, hy)) this.crater(w, hx, hy, vx, vy, speed * P.LIQ_CAPSULA);
       this.burst(w, k, cx, cy, hx, hy, blockX, blockY); return false;

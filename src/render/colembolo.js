@@ -25,7 +25,7 @@ const COR = {
   SEAM: hex('#c9788f'), TIP: hex('#ff4f7b'), TIP2: hex('#ff8fa6'), EYE: hex('#2b1830'), WHITE: [255, 255, 255],
   BLUSH: hex('#ff7f98'), MOUTH: hex('#7a3350'),
 };
-const PRATA = [214, 232, 240], AGUA_COR = [77, 143, 153];
+const PRATA = [214, 232, 240], AGUA_COR = [77, 143, 153], ONDA = [128, 190, 198], ONDA_CLARA = [196, 232, 236];
 const RAD = Math.PI / 180;
 
 // ---------- Gabarito ----------
@@ -167,6 +167,8 @@ function montar(col, w, st, seco, tick) {
   if (col.modo === PAREDE) { const v = col.vert || -1, L = col.lado; F = [0, v]; c = -L * v; }
   // Embaixo do teto: de cabeça para baixo, o ventre para o teto.
   else if (col.modo === TETO) { F = [col.face, 0]; c = -col.face; }
+  // Boiando (A2): reto, de lado, a linha d'água no meio do corpo.
+  else if (col.modo === AGUA && !col.submerso) { F = [col.face, 0]; c = col.face; apoio = false; }
   else if (col.modo === AR || (col.modo === AGUA && col.submerso)) {
     const a = col.modo === AR ? col.ang * 2 * Math.PI / VOLTA : (col.face > 0 ? 0 : Math.PI);
     F = [Math.cos(a), Math.sin(a)]; c = col.modo === AR ? (col.espelho ? -1 : 1) : (col.face > 0 ? 1 : -1); apoio = false;
@@ -209,7 +211,16 @@ function montar(col, w, st, seco, tick) {
   if (!apoio) {
     // No ar e debaixo d'água: reto, girando em volta do centro do casco.
     st.rec = 0;
-    for (let i = 0; i < NV; i++) { vx[i] = cx + fx * (VS[i] - SC); vy[i] = cy + fy * (VS[i] - SC); }
+    let oy = cy;
+    pose.linha = null;
+    if (col.modo === AGUA && !col.submerso) {
+      // O eixo do corpo na linha d'água (o topo da primeira célula d'água embaixo do centro), com o
+      // balanço da onda (só desenho).
+      let ys = null;
+      for (let y = col.cy - K.RAIO - 3; y <= col.cy + K.RAIO + 3 && ys === null; y++) if (col.aguaEm(w, col.cx, y)) ys = y;
+      if (ys !== null) { pose.linha = ys; oy = ys + Math.sin(tick * 0.11) * 0.45; }
+    }
+    for (let i = 0; i < NV; i++) { vx[i] = cx + fx * (VS[i] - SC); vy[i] = oy + fy * (VS[i] - SC); }
     return;
   }
   // Encostado: a cabeça não entra no sólido; o corpo recua pelo próprio caminho.
@@ -319,26 +330,31 @@ export function pintarColembolo(view, col, w, tick) {
   const ox = view.x, oy = view.y;
   const cx = col.x / 256, cy = col.y / 256;
   if (cx < ox - 40 || cy < oy - 40 || cx > ox + VW + 40 || cy > oy + VH + 40) return;
+  let linha = null;
   const pintar = (X, Y, k) => {
     const x = X - ox, y = Y - oy;
     if (x < 0 || y < 0 || x >= VW || y >= VH) return;
-    const p = (y * VW + x) * 4, agua = data[p] === M.AGUA;
+    const p = (y * VW + x) * 4, agua = data[p] === M.AGUA || (linha !== null && Y >= linha);
     data[p] = DRAW.CORPO;
-    for (let q = 0; q < 3; q++) tints[p + q] = agua ? (rgb[3 * k + q] * 4 + AGUA_COR[q]) / 5 : rgb[3 * k + q];
+    // Boiando, a metade de baixo aparece dentro da água (mais tingida); submerso, um véu leve.
+    const f = linha !== null && Y >= linha ? 0.42 : 0.2;
+    for (let q = 0; q < 3; q++) tints[p + q] = agua ? rgb[3 * k + q] * (1 - f) + AGUA_COR[q] * f : rgb[3 * k + q];
     if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
   };
   let st = estados.get(col);
   if (!st) { st = novoEstado(); estados.set(col, st); }
   const morto = col.modo === MORTO;
   const { seco, brilho } = medidas(col, tick, morto);
+  pose.linha = null;
   if (morto) { deitarMorto(col, w); st.ang = null; st.trilha = null; }
   else {
     montar(col, w, st, seco, tick);
+    linha = pose.linha ?? null;
     // Tremor do salto com descarga (o corpo se sacode no ápice).
     const tremor = col.sacode > 0 ? ((tick * 7) % 3) - 1 : 0;
     for (let i = 0; i < NV; i++) { vx[i] += tremor * 0.6; vy[i] -= tremor * 0.4; }
   }
-  const c = pose.c, kv = pose.kv, deita = morto ? 1 : pose.deita, apoiado = !morto && (col.modo === CHAO || col.modo === PAREDE || col.modo === TETO || (col.modo === AGUA && !col.submerso));
+  const c = pose.c, kv = pose.kv, deita = morto ? 1 : pose.deita, apoiado = !morto && (col.modo === CHAO || col.modo === PAREDE || col.modo === TETO);
 
   // Caixa de trabalho em volta da corrente.
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -441,6 +457,23 @@ export function pintarColembolo(view, col, w, tick) {
     if (!tem[k] || col.bloq(w, bx0 + x, by0 + y)) continue;
     pintar(bx0 + x, by0 + y, k);
   }
+  // Boiando: a ondinha na linha d'água, por cima do corpo e um pouco para cada lado.
+  if (linha !== null) {
+    let xa = 1e9, xb = -1e9;
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (tem[y * bw + x] && tem[y * bw + x] !== 3) { xa = Math.min(xa, x); xb = Math.max(xb, x); }
+    for (let x = xa - 3; x <= xb + 3; x++) {
+      const X = bx0 + x, onda = Math.sin(X * 0.9 - tick * 0.22), Y = linha + (onda > 0.55 ? -1 : 0);
+      if (col.bloq(w, X, Y)) continue;
+      const vxp = X - ox, vyp = Y - oy;
+      if (vxp < 0 || vyp < 0 || vxp >= VW || vyp >= VH) continue;
+      const p = (vyp * VW + vxp) * 4, dentro = x >= xa && x <= xb;
+      if (!dentro && data[p] !== M.AGUA) continue;
+      data[p] = DRAW.CORPO;
+      const cor = onda > -0.2 ? ONDA_CLARA : ONDA;
+      for (let q = 0; q < 3; q++) tints[p + q] = cor[q];
+      if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
+    }
+  }
 }
 function desenharMembro(m) {
   const p = m.pts;
@@ -479,8 +512,15 @@ function calcularMembros(col, w, apoiado, deita) {
       const t = sonda(col, w, bx, by, nx, ny, 2.6 + PERNA_MAX, agua);
       if (t >= 0) { tx = bx + nx * (t - ergue); ty = by + ny * (t - ergue); }
       else { tx = hx + ex * abre * 0.5 + nx * 2.3; ty = hy + ey * abre * 0.5 + ny * 2.3; }
+    } else if (agua) {
+      // Na água (A2): remam sempre, num ciclo de remada (puxa para trás com a pata esticada, volta
+      // dobrada); o ciclo vem de col.remo, mais depressa nadando. As de lá e as de cá alternadas.
+      let q = col.remo / 256 + grupo + k * 0.17; q -= Math.floor(q);
+      const puxa = q < 0.55, u = puxa ? q / 0.55 : (q - 0.55) / 0.45;
+      const al = puxa ? 1.6 - 3.4 * u : -1.8 + 3.4 * u * u * (3 - 2 * u), fundo = puxa ? 3.6 : 2.4 + Math.sin(u * Math.PI) * -0.6;
+      tx = hx + nx * fundo + ex * (abre * 0.5 + al); ty = hy + ny * fundo + ey * (abre * 0.5 + al);
     } else {
-      // No ar: as patinhas soltas, um pouco para a frente; debaixo d'água remam devagar.
+      // No ar: as patinhas soltas, um pouco para a frente.
       const bal = Math.sin(fase * 2 * Math.PI + k) * 0.6;
       tx = hx + nx * 3.2 + ex * (abre * 0.9 + 1.0 + bal); ty = hy + ny * 3.2 + ey * (abre * 0.9 + 1.0 + bal);
     }
