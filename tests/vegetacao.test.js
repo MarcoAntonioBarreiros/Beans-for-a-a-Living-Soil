@@ -5,6 +5,7 @@ import { World } from '../src/sim/world.js';
 import { Simulation } from '../src/sim/step.js';
 import { M, RECIFE } from '../src/sim/params.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
+import { C_VIDA } from '../src/sim/colembolo.js';
 import { ESPECIE as E, carimbada, NOME_ZONA_RECIFE } from '../src/sim/recife.js';
 import { rasterizar, gira } from '../src/sim/plantas.js';
 import { Dobra } from '../src/render/plantas.js';
@@ -87,7 +88,6 @@ test('Lote 24 — cada tipo aprovado aparece em toda zona; a alga, só onde há 
     const f = fase(s), por = {};
     for (const p of f.recife.plantas) (por[p.tipo] ??= new Set()).add(p.zona);
     for (const t of [...Object.keys(RECIFE.VEGETACAO.planta), ...Object.keys(RECIFE.VEGETACAO.rasteira)]) {
-      if (t === 'piramide' || t === 'trichoderma') continue;
       for (let z = 0; z < NOME_ZONA_RECIFE.length; z++) {
         // Exceção medida (docs/decisoes.md, Lote 24): o fundo da semente 1 só tem paredes curvas, sem
         // trecho plano da largura dos pés do musgo (7 a 13 células); a regra do chão plano vale mais.
@@ -181,4 +181,107 @@ test('Lote 24 — a dobra é só desenho: o mesmo hash com a dobra ligada e desl
   assert.ok(a.contatos > 20 && a.desvio > 2, `o colêmbolo dobrou as plantas (${a.contatos} contatos, desvio ${a.desvio.toFixed(1)} células)`);
   assert.ok(Math.abs(a.x - (alvo.x + 26)) > 15, `ele andou pelo jardim (de ${alvo.x + 26} a ${a.x.toFixed(0)})`);
   assert.equal(a.hash, b.hash);
+});
+
+// Lote 25 — o Trichoderma com morfologia: avulso (pinheirinho) e moita; sem crosta nem tapete.
+const TRI = new Set([E.TRICHODERMA, E.TRICHO_EIXO]);
+// Toda célula de Trichoderma é de uma planta do lote (avulso ou moita), na forma dela.
+const soDePlanta = (f, nome) => {
+  const W = f.width, dela = new Map();
+  for (const p of f.recife.plantas) if (p.tipo === 'trichoderma' || p.tipo === 'moita_trichoderma')
+    rasterizar(p.P, (x, y) => dela.set(y * W + x, p), p.x, p.y, p.giro);
+  // O resto de uma planta que o terreno cortou depois do jardim (galeria, raiz) sai da lista e fica
+  // como recife parado (regra do Lote 24): vale se for de uma colônia avulso/moita ali perto.
+  const resto = i => { const x = i % W, y = (i - x) / W; return f.recife.colonias.some(c => (c.tipo === 'trichoderma' || c.tipo === 'moita_trichoderma') && c.sol === f.sol[i] && Math.abs(c.x - x) < 40 && Math.abs(c.y - y) < 40); };
+  let n = 0;
+  for (let i = 0; i < f.mat.length; i++) if (f.mat[i] === M.VIDA && TRI.has(f.solk[i])) {
+    assert.ok(dela.has(i) || resto(i), `${nome}: célula de Trichoderma fora de planta (crosta?) em (${i % W}, ${Math.floor(i / W)})`);
+    n++;
+  }
+  for (const c of f.recife.colonias) assert.ok(!['almofada verde', 'pirâmide', 'verticilos', 'ramado'].includes(c.forma), `${nome}: forma antiga ${c.forma}`);
+  return n;
+};
+// Pés: o primeiro nó de cada haste-raiz em cima do substrato (não no ar, não em outra planta).
+const pesNoChao = (f, p, nome) => {
+  const W = f.width, [nx, ny] = gira(0, 1, p.giro);
+  for (const h of p.P.hastes) if (h.pai < 0) {
+    const [u, v] = gira(Math.round(h.nos[0].x), Math.round(h.nos[0].y), p.giro), x = p.x + u, y = p.y + v, m = f.mat[(y + ny) * W + x + nx];
+    if (f.mat[y * W + x] !== M.VIDA) continue; // o pé que a galeria levou
+    assert.ok(firme(m), `${nome}: ${p.tipo} n.º ${p.n} com pé solto em (${x}, ${y})`);
+  }
+};
+
+test('Lote 25 — fase normal (5 sementes): Trichoderma só avulso e moita, sem crosta; mais avulsos que moitas; 0 pés soltos; nada em cima de planta', () => {
+  let avulsos = 0, moitas = 0;
+  for (const s of [1, 2, 3, 4, 5]) {
+    const f = fase(s), W = f.width;
+    assert.ok(soDePlanta(f, `semente ${s}`) > 300, `semente ${s}: pouco Trichoderma`);
+    for (const p of f.recife.plantas) {
+      if (p.tipo !== 'trichoderma' && p.tipo !== 'moita_trichoderma') continue;
+      pesNoChao(f, p, `semente ${s}`);
+      // A moita: só no chão, em trecho plano de MOITA_PLANO para cada lado (±1 de desnível).
+      if (p.tipo === 'moita_trichoderma') {
+        assert.equal(p.giro, 0);
+        for (let d = -RECIFE.MOITA_PLANO; d <= RECIFE.MOITA_PLANO; d++) {
+          let ok = false;
+          for (let k = -1; k <= 1; k++) { const i = (p.y + k + 1) * W + p.x + d; ok ||= firme(f.mat[i]) && !firme(f.mat[i - W]); }
+          assert.ok(ok, `semente ${s}: moita n.º ${p.n} sem chão plano em x ${p.x + d}`);
+        }
+      }
+      // Nada em cima de planta: cada célula da forma é desta planta.
+      // (a galeria da minhoca, cavada depois do jardim, ainda pode cortar uma célula: fica ar)
+      rasterizar(p.P, (x, y) => { const i = y * W + x; assert.ok(f.mat[i] !== M.VIDA || f.sol[i] === p.sol, `semente ${s}: ${p.tipo} n.º ${p.n} com outra planta em (${x}, ${y})`); }, p.x, p.y, p.giro);
+    }
+    avulsos += f.recife.plantas.filter(p => p.tipo === 'trichoderma').length;
+    moitas += f.recife.plantas.filter(p => p.tipo === 'moita_trichoderma').length;
+  }
+  assert.ok(moitas >= 5 && avulsos > moitas, `${avulsos} avulsos e ${moitas} moitas nas 5 sementes`);
+});
+
+test('Lote 25 — aspirar uma moita carrega a munição; o que sobra não flutua', () => {
+  const f = fase(1), p = f.recife.plantas.find(q => q.tipo === 'moita_trichoderma');
+  const w = new World(f.semente, faseOptions(f)), sim = new Simulation(w, false);
+  w.resize(640, 576); w.fx = p.x; w.fy = p.y; sim.step();
+  // Um lugar livre (11 × 11) ao lado da moita, na altura dos cachos.
+  let lugar = null;
+  for (let d = 34; d < 70 && !lugar; d += 2) for (const s of [1, -1]) {
+    const x = p.x + s * d;
+    for (let y = p.y - 2; y > p.y - 30 && !lugar; y--) {
+      let livre = true;
+      for (let dy = -5; dy <= 5 && livre; dy++) for (let dx = -5; dx <= 5 && livre; dx++) livre = w.mat[w.index(x + dx, y + dy)] === M.AR;
+      if (livre) lugar = { x, y, s };
+    }
+    if (lugar) break;
+  }
+  assert.ok(lugar, 'sem lugar ao lado da moita');
+  const c = sim.colocarColembolo({ x: lugar.x, y: lugar.y });
+  const acao = extra => sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'COL', x: 0, y: 0, raio: 0, tipo: 'ENTRADA', ...extra });
+  const cachos = () => { let n = 0; for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === M.VIDA && w.solk[i] === E.TRICHODERMA && w.sol[i] === p.sol) n++; return n; };
+  const antes = cachos();
+  acao({ mx: -lugar.s, my: 0, aspira: true });
+  for (let t = 0; t < 400 && c.coloforo.carga !== C_VIDA; t++) sim.step();
+  for (let t = 0; t < 10; t++) sim.step();
+  assert.equal(c.coloforo.carga, C_VIDA, 'o colóforo não carregou');
+  assert.equal(c.coloforo.especie, E.TRICHODERMA);
+  assert.ok(c.coloforo.celulas > 0);
+  acao({ mx: 0, my: 0, aspira: false });
+  assert.ok(cachos() < antes, `os cachos aspirados saíram da moita (${antes} → ${cachos()})`);
+  for (let t = 0; t < 120; t++) sim.step();
+  // Nenhum pedaço de Trichoderma sem apoio: cada grupo (vizinhança de 8) encosta em algo sólido.
+  const W = w.width, vis = new Set();
+  for (let y = p.y - 40; y <= p.y + 10; y++) for (let x = p.x - 50; x <= p.x + 50; x++) {
+    const i0 = w.index(x, y);
+    if (vis.has(i0) || w.mat[i0] !== M.VIDA || !TRI.has(w.solk[i0])) continue;
+    const fila = [i0]; vis.add(i0);
+    let apoio = false;
+    for (let q = 0; q < fila.length; q++) {
+      const i = fila[q];
+      for (const d of [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1]) {
+        const j = i + d, m = w.mat[j];
+        if (m === M.VIDA) { if (!vis.has(j)) { vis.add(j); fila.push(j); } }
+        else if (firme(m) && Math.abs(d) !== W + 1 && Math.abs(d) !== W - 1) apoio = true;
+      }
+    }
+    assert.ok(apoio, `pedaço de ${fila.length} células de Trichoderma flutuando perto de (${x}, ${y})`);
+  }
 });

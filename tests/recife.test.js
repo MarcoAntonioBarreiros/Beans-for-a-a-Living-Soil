@@ -121,8 +121,8 @@ test('G3b — branco só no micélio, gesso cor de mel; arquiteturas variadas de
     }
   }
   assert.ok(brancos > 0, `nas sementes 1 a 3: ${brancos} células de micélio branco`);
-  // O Trichoderma e os minerais ficam com as formas deles.
-  for (const k of ['piramide/', 'trichoderma/almofada verde', 'monte/monte'])
+  // Os minerais ficam com as formas deles (o Trichoderma é o do Lote 25: tests/vegetacao.test.js).
+  for (const k of ['monte/monte'])
     assert.ok([...formas].some(f => f.startsWith(k)), `falta ${k} nas sementes 1 a 3`);
 });
 

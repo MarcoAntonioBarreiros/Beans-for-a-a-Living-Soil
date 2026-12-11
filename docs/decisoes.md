@@ -3043,6 +3043,34 @@ tempo: com `?luzveg=0` as imagens antes e depois são iguais pixel a pixel (a L2
 vegetação, o acréscimo dela à tela cai de 15,1 para 8,0 em média (p99 de 201 para 129, em 0–255), e os
 pixels quase brancos de 107.408 para 55.629 (44.784 sem a luz da vegetação).
 
+## 2026-12-11 — Trichoderma com morfologia (Lote 25)
+
+Saem os dois desenhos antigos do Trichoderma (a pirâmide e a crosta "almofada verde"); entra o do
+Lote 25, pelo mesmo método do Lote 24: as peças `tricho-cacho-a/b/c`, `G.trichoderma` (avulso) e
+`G.moita_trichoderma`, a haste de comprimento exato (`haste(..., exato)`) e, na dobra, o comprimento
+de repouso por segmento. Cacho = `ESPECIE.TRICHODERMA`; eixo = `ESPECIE.TRICHO_EIXO`. Sem crosta nem
+tapete em lugar nenhum.
+
+- **Fase normal:** o avulso entra no sorteio do jardim (`VEGETACAO.planta.trichoderma`, peso 2, no
+  lugar da pirâmide; a rasteira `trichoderma` sai). A moita tem passada própria, antes dos canteiros,
+  só em chão plano de ±`MOITA_PLANO` (32) células (desnível 1): até `MOITAS` (12) por fase, a
+  `MOITA_ESPACO` (90) uma da outra. Nos canteiros não havia ±32 plano em nenhum vão. Nas sementes 1 e
+  2: 51 avulsos e 9 moitas; 43 e 6. Há mais avulsos que moitas, mas menos moitas que na página
+  aprovada, porque o chão plano é pouco.
+- **Fase da água:** a colônia-mãe em moitas que seguem o chão da câmara fica na `agua-a2` (a `main`
+  não tem a fase da água ainda).
+- **Aspirar:** o eixo carrega como Trichoderma (como antes). Aspirados os cachos, o resto sem chão
+  vira detrito e cai (`vida()`); nada fica flutuando.
+- **Cor:** o Trichoderma depositado fica com a cor chapada das plantas (`PLANA`), como as outras
+  espécies do jardim.
+- **Luz:** o cacho acende pelo sistema da vegetação (`luzveg.js`): cor [110, 235, 165], raio 12,
+  pulso de respiração. A base escura e o eixo não emitem. A força pedida era 0,20, mas a trava (a
+  moita, com 60 a 80 cachos somados, mais fraca no escuro que uma lanterna de conídios isolada) pediu
+  `LUZ.VEG.TRICHODERMA` = **0,03**: pico da poça 118 na moita da fase normal, contra
+  135 da lanterna. Com 0,20, a moita dava 227. Nenhum outro número de `LUZ.VEG` mudou.
+
+Aprovado pelo Marco em 11/12 e levado à `main` (vem da `agua-a2`, 03b0caf, sem a fase da água).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

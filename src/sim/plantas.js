@@ -11,16 +11,17 @@ export const SEG = 2; // distância entre nós (células)
 export function rng(s) { s = s >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 
 // Uma haste: começa em (x, y) com ângulo a (0 = para cima, + = para a direita), comprimento L,
-// curvatura por nó k (graus) e ondulação opcional.
-function haste(P, x, y, a, L, k, cor, pai = -1, pi = 0, onda = null) {
-  const n = Math.max(1, Math.round(L / SEG)), nos = [{ x, y }];
+// curvatura por nó k (graus) e ondulação opcional. exato (Lote 25): o comprimento sai exato; o último
+// segmento fica mais curto que SEG se precisar.
+function haste(P, x, y, a, L, k, cor, pai = -1, pi = 0, onda = null, exato = false) {
+  const n = exato ? Math.max(1, Math.ceil(L / SEG)) : Math.max(1, Math.round(L / SEG)), nos = [{ x, y }];
   let ang = a;
   for (let i = 1; i <= n; i++) {
     ang += k;
     let aa = ang;
     if (onda) aa += onda.amp * Math.sin(i * onda.freq + onda.fase);
-    const r = aa * Math.PI / 180;
-    x += Math.sin(r) * SEG; y -= Math.cos(r) * SEG;
+    const r = aa * Math.PI / 180, seg = exato && i === n ? L - (n - 1) * SEG : SEG;
+    x += Math.sin(r) * seg; y -= Math.cos(r) * seg;
     nos.push({ x, y });
   }
   P.hastes.push({ nos, cor, pai, pi });
@@ -172,6 +173,67 @@ G.alga = (s) => {
     const cor = r() < .3 ? CORES.alg[2] : CORES.alg[1];
     haste(P, Math.round(off), 0, off * 14 + (r() - .5) * 10, L, (r() - .5) * 3, cor, -1, 0,
       { amp: 10 + r() * 12, freq: .45 + r() * .4, fase: r() * 6.3 });
+  }
+  return P;
+};
+
+// Lote 25 (aprovado pelo Marco em 11/12/2026; lote25-trichoderma/scripts/plantas.js, a mesma conta) —
+// Trichoderma: conidióforo em pirâmide ("pinheirinho de bolinhas"). Eixo fino, reto ou um pouco
+// inclinado; 2 a 4 andares de ramos laterais em pares (um para cada lado, no mesmo nó), mais curtos e
+// mais erguidos para cima; um cacho de esporos verdes na ponta de cada ramo e no topo.
+const mexe = s => (Math.imul(s >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0; // espalha sementes vizinhas
+G.trichoderma = (s, alvoFixo) => {
+  const r = rng(mexe(s)), alvo = alvoFixo || 8 + Math.floor(r() * 11);
+  const lean = r() < .45 ? 0 : (r() < .5 ? -1 : 1) * (4 + r() * 9), curva = (r() - .5) * 2;
+  const P = { tipo: 'trichoderma', hastes: [], carimbos: [] }, cor = CORES.tri_eixo[1];
+  // topo pequeno e base larga: o cacho do topo é o menor ou o médio; os maiores ficam embaixo
+  const topo = 'tricho-cacho-' + (alvo >= 15 ? 'b' : 'a');
+  const L = Math.max(4, alvo - PECAS[topo].enc[1] - 1);
+  const h = haste(P, 0, 0, lean, L, curva, cor, -1, 0, null, true);
+  ponta(P, h, topo);
+  const nos = P.hastes[h].nos, ult = nos.length - 1;            // nós do eixo: 0 (base) .. ult (topo)
+  // andares: entre o nó 1 e o penúltimo, 2 a 4, com 2 nós (4 células) entre eles quando couber
+  const cabem = Math.max(1, ult - 1), quer = Math.min(cabem, 2 + Math.floor(r() * 3));
+  const passo = Math.max(1, Math.min(2, Math.floor((cabem - 1) / Math.max(1, quer - 1))));
+  const uniq = [];
+  for (let i = 1; i <= ult - 1 && uniq.length < quer; i += passo) uniq.push(i);
+  uniq.forEach((i, k) => {
+    const t = uniq.length === 1 ? 0 : k / (uniq.length - 1);          // 0 = andar de baixo, 1 = de cima
+    const Lr = Math.max(2, Math.round((1.5 + alvo * .3) * (1 - .55 * t) + (r() - .5)));
+    const abre = 64 - 24 * t + (r() - .5) * 8;                       // em graus, a partir do eixo
+    const pc = 'tricho-cacho-' + (t === 0 && alvo >= 16 ? 'c' : t < .5 && alvo >= 11 ? 'b' : 'a');
+    for (const lado of [-1, 1]) {
+      // o cacho do ramo não passa do cacho do topo (pirâmide): se a ponta subir demais, o ramo abre
+      // mais e encurta
+      let ab = abre, LL = Lr, hr;
+      for (let t2 = 0; t2 < 8; t2++) {
+        hr = haste(P, nos[i].x, nos[i].y, lean + lado * ab, LL, -lado * r() * 2, cor, h, i);
+        const pt = P.hastes[hr].nos.at(-1);
+        if (pt.y - PECAS[pc].enc[1] >= nos[ult].y - PECAS[topo].enc[1] + 1) break;
+        P.hastes.pop(); ab = Math.min(90, ab + 8); if (t2 % 2) LL = Math.max(2, LL - 1);
+        if (t2 === 7) hr = haste(P, nos[i].x, nos[i].y, lean + lado * 90, 2, 0, cor, h, i);
+      }
+      ponta(P, hr, pc);
+    }
+  });
+  return P;
+};
+
+// Moita de Trichoderma (a colônia-mãe): 10 a 12 conidióforos juntos, os do meio mais altos, pés a cada
+// 4 a 5 células (os cachos encostam, mas cada pinheirinho ainda se lê).
+G.moita_trichoderma = (s) => {
+  const r = rng(mexe(s + 77)), n = 10 + Math.floor(r() * 3);
+  const P = { tipo: 'moita_trichoderma', hastes: [], carimbos: [] };
+  let x = 0; const xs = [];
+  for (let j = 0; j < n; j++) { xs.push(x); x += 4 + Math.floor(r() * 2); }
+  const meio = (xs[0] + xs[n - 1]) / 2, larg = (xs[n - 1] - xs[0]) / 2 || 1;
+  // altos e baixos alternados (um baixo na frente de dois altos), mais altos no meio
+  for (let j = 0; j < n; j++) {
+    const u = Math.abs(xs[j] - meio) / larg;                         // 0 no meio, 1 na borda
+    const alvo = Math.max(8, Math.min(18, Math.round(18 - 8 * u * u - (j % 2) * (3 + r() * 3) + (r() - .5) * 2)));
+    const Q = G.trichoderma(Math.floor(r() * 1e9), alvo), base = P.hastes.length, dx = Math.round(xs[j] - meio);
+    for (const hh of Q.hastes) P.hastes.push({ ...hh, nos: hh.nos.map(p => ({ x: p.x + dx, y: p.y })), pai: hh.pai < 0 ? -1 : hh.pai + base });
+    for (const c of Q.carimbos) P.carimbos.push({ ...c, h: c.h + base });
   }
   return P;
 };

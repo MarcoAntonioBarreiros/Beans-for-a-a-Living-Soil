@@ -364,6 +364,10 @@ export const LUZ = Object.freeze({
   VEG: Object.freeze({ CONIDIOS: 1.0, ESPORANGIOS: 0.85, CHAPEU: 1.0, FUSARIUM: 0.75, MICELIO: 0.4, SERRATIA: 0.35,
     RESPIRA: 0.1, RESPIRA_V: 1.1, PERIGO_V: 0.6, PERIGO_MIN: 0.45, QUENTE_MAX: 1.3, QUENTE_ALVO: 250,
     EMISSAO: 2.0, TETO: 0.95, GRADE: 0,
+    // Lote 25: o cacho do Trichoderma (cor [110, 235, 165], raio 12). O lote pedia 0,20; a trava (a moita,
+    // ~60 a 80 cachos somados, mais fraca no escuro que uma lanterna de conídios isolada) pediu 0,03:
+    // pico da poça 105 (moita-mãe da semente 1) e 118 (moita da fase normal) contra 135 da lanterna; com 0,20, 227.
+    TRICHODERMA: 0.03,
     POCA_SOLO: 0.93, POCA_PEDRA: 0.85, POCA_RAIO: 1.8, POCA_PICO: 0.8, POCA_EXPOENTE: 2.5, POCA_TETO: 0.9,
     POCA_BRANCO: 0.25, POCA_POR_QUADRO: 8, POCA_ACENDE: 0.4, NIVEIS: [0, 50, 100, 150, 200] }),
   // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
@@ -610,8 +614,11 @@ export const RECIFE = Object.freeze({
   PAREDE_VAO: [8, 50], PRATELEIRA_L: [10, 10], PRATELEIRA_ESP: [3, 2], PRATELEIRA_PASSO: [16, 8], PENDENTE: 50, ARVORE_J: 60,
   // Lote 24 (vegetação aprovada pelo Marco em 11/12/2026; recife.js, canteiroVeg). Sem regra de
   // profundidade nem de luz: qualquer tipo em qualquer zona e apoio. VEGETACAO: peso de cada tipo, por
-  // classe (planta com haste; rasteira); o Trichoderma da munição (pirâmide e almofada verde) entra
-  // com o desenho antigo. Os fungos de conídios e de esporângios pesam mais (não podem ser raros).
+  // classe (planta com haste; rasteira). Lote 25: o Trichoderma da munição é o do lote (avulso, no
+  // sorteio das plantas, e moita); sem crosta nem tapete. A moita (até MOITAS por fase, menos que os
+  // avulsos, como na página aprovada) vem antes dos canteiros, só no chão, em trecho plano de
+  // MOITA_PLANO células para cada lado do pé do meio, a MOITA_ESPACO uma da outra.
+  // Os fungos de conídios e de esporângios pesam mais (não podem ser raros).
   // MINERAIS: chance (/100) de o canteiro ter a peça mineral, pelo microambiente (como era no elenco).
   // VEG_PLANO: células para cada lado do pé que têm de estar no mesmo nível (a planta com haste só
   // nasce em chão plano na largura dos pés); a rasteira aceita VEG_DESNIVEL de desnível (as colunas
@@ -622,11 +629,11 @@ export const RECIFE = Object.freeze({
   // em que a planta sorteada procura lugar plano antes de desistir. MANCHA_MIN_NOVA: menor
   // planta que fica.
   VEGETACAO: {
-    planta: { conidios: 10, esporangios: 18, chapeu: 4, liquen: 3, musgo: 3, plantula: 2, piramide: 0.5 },
-    rasteira: { rasteira_musgo: 3, rasteira_fusarium: 2, rasteira_serratia: 2, rasteira_xanthoria: 2, rasteira_micelio: 2, trichoderma: 0.3 },
+    planta: { conidios: 10, esporangios: 18, chapeu: 4, liquen: 3, musgo: 3, plantula: 2, trichoderma: 2 },
+    rasteira: { rasteira_musgo: 3, rasteira_fusarium: 2, rasteira_serratia: 2, rasteira_xanthoria: 2, rasteira_micelio: 2 },
   },
   MINERAIS: { galeria: { monte: 57 }, b: { concrecao: 43, agulhas: 14 }, gesso: { agulhas: 83, concrecao: 17 }, fundo: { manganes: 40, concrecao: 40, agulhas: 20 } },
-  VEG_PLANO: 1, VEG_DESNIVEL: 3, VEG_DESNIVEL_HASTE: 1, VEG_VAO: [1, 4], VEG_RASTEIRA: 80, VEG_RASTEIRA_VAO: 2, VEG_TENTA: 4, VEG_PROCURA: 6, VEG_GARANTE: 3000, VEG_GARANTE_N: 3, MANCHA_MIN_NOVA: 4,
+  VEG_PLANO: 1, VEG_DESNIVEL: 3, VEG_DESNIVEL_HASTE: 1, VEG_VAO: [1, 4], VEG_RASTEIRA: 80, VEG_RASTEIRA_VAO: 2, VEG_TENTA: 4, VEG_PROCURA: 6, VEG_GARANTE: 3000, VEG_GARANTE_N: 3, MANCHA_MIN_NOVA: 4, MOITA_PLANO: 32, MOITAS: 12, MOITA_ESPACO: 90,
   // Microambiente. Matéria orgânica "perto": ao menos MO_MIN células orgânicas no quadrado de lado
   // 2 × MO_RAIO + 1. Umidade da parede (fração de CAP, ×256) mais UMIDO_CHAO no chão e menos no teto;
   // abaixo de SECO é parede seca (pó e tufo). Gesso "perto" (agulhas): no quadrado de GESSO_RAIO.
@@ -650,7 +657,6 @@ export const RECIFE = Object.freeze({
   ESTRELA_L: [11, 6], ESTRELA_H: [4, 4],
   ROSETA_LOBOS: [3, 3], LOBO_R: [1, 1],
   REDE_R: [8, 10], REDE_ARCOS: [2, 3],
-  TRICHO_ESP: 4, TRICHO_BOLAS: [3, 3], TRICHO_BOLA_R: [1, 1],
   ESPORODOQUIOS: [2, 3], ESPORODOQUIO_R: [1, 1],
   AGULHAS: [3, 5], AGULHA_COMP: [4, 10],
   BOLINHAS: [2, 3], BOLINHA_R: [1, 2],
