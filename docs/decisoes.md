@@ -2972,6 +2972,22 @@ Decisões do Marco na conversa de 10 para 11/12/2026. **Substituem a Parte A do 
 2. **Em planejamento:** a fase da água, começando por uma região de prova montada à mão.
 3. Seguem valendo, do L1: a vegetação que responde ao toque e as bactérias identificáveis.
 
+## 2026-12-11 — Fase da água: decisões do Marco (região de prova "A sede", branch `agua-a1`)
+
+Plano em `docs/fase-agua.md`. Onde o `AGENTS.md` diverge (ele ainda aponta para a etapa do clima),
+vale este registro.
+
+- **Primeiro tema: a água**, porque ela desencadeia o resto.
+- **O ácido forte fere a ponta da raiz.**
+- **Ponta apodrecida é fim de jogo**: a região recomeça.
+- **O enxame de bactérias atraído pelo exsudato fica para depois** (tema seguinte).
+- A raiz **não cresce**: fica parada, ligada à superfície, e é o que se salva.
+- A ciência não veta: o que estiver aqui vale como regra de jogo.
+- **Base da branch:** a `agua-a1` sai da `e1452bd` (o plano da fase da água), **antes** do commit da
+  luz do recife (`aaf6e97`, na `lugares-l1`), que o Marco reprovou. Por isso a região não tem as
+  lanternas do recife nem a "luz do recife da região subindo" no aviso de ponta salva: ficam para
+  quando houver uma luz do recife aprovada.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
