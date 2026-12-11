@@ -46,6 +46,9 @@ const R = K.RAIO;
 const DISCO = [];
 for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy <= R * R + R) DISCO.push(dx, dy);
 export const CASCO = Object.freeze(DISCO.slice());
+// Células do casco na coluna mais de fora (as que encostam numa parede reta).
+let CORDA = 0;
+for (let k = 0; k < DISCO.length; k += 2) if (DISCO[k] === R) CORDA++;
 // Em volta do casco, até 2 células (para aspirar, beber e sentir ácido e umidade).
 const ANEL = [];
 for (let dy = -R - 2; dy <= R + 2; dy++) for (let dx = -R - 2; dx <= R + 2; dx++) {
@@ -567,7 +570,8 @@ export class Colembolo {
   // ---------- Parede ----------
   escalar(w) {
     const cx = this.cx, cy = this.cy, L = this.lado;
-    if (!this.ocupa(w, cx + L, cy)) {
+    const ponte = !this.ocupa(w, cx + L, cy) && this.vao(w, cx, cy, L);
+    if (!ponte && !this.ocupa(w, cx + L, cy)) {
       // A parede recuou: encosta de novo (até DEGRAU células); senão, solta.
       let ok = false;
       for (let k = 1; k <= K.DEGRAU && !ok; k++) {
@@ -576,8 +580,9 @@ export class Colembolo {
       }
       if (!ok) { if (this.apoio(w, cx, cy) === 1) this.descer(); else this.cair(0, 0); return; }
     }
-    // Parede que não é áspera (molhou, virou lama): escorrega.
-    if (this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.descer(); else this.cair(0, 0); return; }
+    // Parede que não é áspera (molhou, virou lama): escorrega. (No vão de uma boca, os lábios é que
+    // seguram: `vao` já pede os dois ásperos.)
+    if (!ponte && this.classe(w, this.cx, this.cy, L, 0) !== 1) { if (this.apoio(w, this.cx, this.cy) === 1) this.descer(); else this.cair(0, 0); return; }
     const { mx, my } = this.entrada;
     // Acabou de contornar um beiral: enquanto ele não mudar o que aperta, o lado de fora também sobe
     // (quem ia para a ponta do beiral não solta a parede ao chegar nela; ver pendurar).
@@ -606,18 +611,23 @@ export class Colembolo {
     const L = this.lado, cx = this.cx, cy = this.cy, ny = cy + v;
     if (!this.ocupa(w, cx, ny)) {
       if (this.ocupa(w, cx + L, ny)) return this.ir(cx, ny);
+      // Boca de túnel (ou reentrância) na parede: quem não aperta para o lado dela atravessa o vão
+      // alinhado à parede; quem aperta entra, se couber (mais abaixo). Descendo, sempre atravessa.
+      const quer = v < 0 && this.entrada.mx === L, vao = this.vao(w, cx, ny, L);
+      if (vao && !quer) return this.ir(cx, ny);
       for (let k = 1; k <= K.DEGRAU; k++) {
         if (this.ocupa(w, cx + L * k, ny)) break;
         if (this.ocupa(w, cx + L * (k + 1), ny)) return this.ir(cx + L * k, ny);
       }
-      // Topo da parede: dobra a quina e passa a andar em cima dela; sem onde pisar, um pulinho.
-      // Descendo, a parede some (beiral): cai.
+      // Topo da parede (ou chão da boca): dobra a quina e passa a andar em cima; sem onde pisar,
+      // atravessa o vão, se houver; senão, um pulinho. Descendo, a parede some (beiral): cai.
       if (v < 0) {
-        this.face = L;
         for (let k = 1; k <= R + 3; k++) {
           if (this.ocupa(w, cx + L * k, ny)) break;
-          if (this.ocupa(w, cx + L * k, ny + 1)) { this.ir(cx + L * k, ny); this.modo = CHAO; return true; }
+          if (this.ocupa(w, cx + L * k, ny + 1)) { this.face = L; this.ir(cx + L * k, ny); this.modo = CHAO; return true; }
         }
+        if (vao) return this.ir(cx, ny);
+        this.face = L;
         this.ir(cx, ny);
         this.cair(L * K.MONTA[0], K.MONTA[1]);
       } else { this.ir(cx, ny); this.cair(0, 0); }
@@ -638,6 +648,24 @@ export class Colembolo {
       this.chegouTeto = { mx: this.entrada.mx, my: this.entrada.my };
     }
     return false;
+  }
+
+  // Vão na parede do lado L, diante do casco em (cx, cy): uma boca de até PONTE células de altura,
+  // medida na coluna logo além do casco, com parede áspera nos dois lábios e o caminho livre entre
+  // eles. O corpo (umas 26 células) alcança os dois lábios: ele atravessa sem soltar. Sem estado: vale
+  // o que a grade mostra no tique (a boca que desmorona ou molha deixa de segurar).
+  vao(w, cx, cy, L) {
+    if (this.ocupa(w, cx + L, cy)) return false;
+    const xf = cx + L * (R + 1);
+    let a = 0, b = 0;
+    while (a <= K.PONTE && !this.bloq(w, xf, cy - a - 1)) a++;
+    while (a + b <= K.PONTE && !this.bloq(w, xf, cy + b + 1)) b++;
+    if (a + b + 1 > K.PONTE) return false;
+    // Linhas em que o casco volta a encostar nos lábios (a corda de fora do casco pega a borda).
+    const m = (CORDA - 1) >> 1, yu = cy - a - 1 + m, yd = cy + b + 1 - m;
+    for (let y = yu; y <= yd; y++) if (this.ocupa(w, cx, y)) return false;
+    for (const y of [yu, yd]) if (!this.ocupa(w, cx + L, y) || this.classe(w, cx, y, L, 0) !== 1) return false;
+    return true;
   }
 
   // ---------- No teto ----------

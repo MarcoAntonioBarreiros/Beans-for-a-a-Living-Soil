@@ -361,3 +361,62 @@ test('J1 — na fase gerada ele começa na superfície, ao lado de um bioporo, e
   }
   console.log(`custo do colêmbolo: ${(custo / 300 * 1000).toFixed(1)} µs por tique (andando na fase)`);
 });
+
+// Boca de túnel na parede (decisão do Marco, 10/12/2026): só subindo (W), atravessa a boca de até
+// K.PONTE células alinhado à parede, sem deitar nem soltar; descendo (S), também; apertando para o
+// lado da parede, entra se couber; a boca mais alta que o alcance vira chão: ele sobe nela.
+test('Boca de túnel — atravessa alinhado até PONTE, entra só apertando para a parede', () => {
+  const cena = alt => {
+    const w = tanque();
+    fill(w, 1, 96, 222, 126, M.AGREGADO);
+    fill(w, 120, 20, 160, 95, M.AGREGADO);
+    fill(w, 120, 61 - alt, 150, 60, M.AR);
+    for (let y = 20; y <= 126; y++) for (let x = 1; x <= 222; x++) { const i = w.index(x, y); if (w.mat[i] === M.AGREGADO) w.anchor[i] = 1; }
+    return iniciar(w, 110, 91);
+  };
+  // Sobe com `tecla` depois de agarrar; devolve o que aconteceu em 140 tiques.
+  const subir = (alt, entrada, depois = null) => {
+    const sim = cena(alt), c = sim.colembolo;
+    let trocou = false, saiu = false, minY = 999, dentro = false;
+    acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+    for (let t = 0; t < 140; t++) {
+      if (c.modo === PAREDE && !trocou) { trocou = true; acao(sim, 'ENTRADA', entrada); }
+      if (depois && t === depois.t) acao(sim, 'ENTRADA', depois.entrada);
+      sim.step();
+      if (trocou && c.cy < 88 && c.cy > 25 && c.modo !== PAREDE) saiu = true;
+      if (c.cx > 121 && c.cx < 151 && c.cy > 61 - alt && c.cy < 61) dentro = true;
+      minY = Math.min(minY, c.cy);
+    }
+    return { c, saiu, minY, dentro };
+  };
+  for (const alt of [5, 7, 9, 12, K.PONTE]) {
+    const r = subir(alt, { mx: 0, my: -1 });
+    assert.ok(!r.saiu && !r.dentro, `boca de ${alt}: soltou a parede ou entrou (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+    assert.ok(r.minY <= 20, `boca de ${alt}: não passou da boca (chegou a y ${r.minY})`);
+  }
+  // Mais alta que o alcance: sobe no chão da boca (como no topo de uma parede).
+  for (const alt of [K.PONTE + 1, 24]) {
+    const r = subir(alt, { mx: 0, my: -1 });
+    assert.ok(r.c.modo === CHAO && r.c.cy === 56 && r.c.cx > 115, `boca de ${alt}: não subiu no chão da boca (${r.c.cx}, ${r.c.cy}, modo ${r.c.modo})`);
+  }
+  // Apertando para o lado da parede: entra onde o casco cabe (9 células); onde não cabe, atravessa.
+  assert.ok(subir(9, { mx: 1, my: 0 }).dentro, 'boca de 9, apertando para a parede: não entrou');
+  assert.ok(subir(12, { mx: 1, my: -1 }).dentro, 'boca de 12, na diagonal para a parede: não entrou');
+  const estreita = subir(7, { mx: 1, my: 0 });
+  assert.ok(!estreita.dentro && estreita.minY <= 20, `boca de 7, apertando para a parede: não atravessou (y ${estreita.minY})`);
+  // Descendo: sobe além da boca e volta com S; atravessa sem cair e chega ao chão pela parede.
+  const sim = cena(12), c = sim.colembolo;
+  let trocou = false, caiu = false;
+  acao(sim, 'ENTRADA', { mx: 1, my: 0 });
+  for (let t = 0; t < 150; t++) {
+    if (c.modo === PAREDE && !trocou) { trocou = true; acao(sim, 'ENTRADA', { mx: 0, my: -1 }); }
+    if (t === 60) acao(sim, 'ENTRADA', { mx: 0, my: 1 });
+    sim.step();
+    if (c.modo === AR) caiu = true;
+    assert.ok(!dentro(sim), `descendo t${t}: dentro de sólido em ${c.cx},${c.cy}`);
+  }
+  assert.ok(!caiu && c.modo === CHAO && c.cy === 91, `descendo pela boca de 12: caiu ou não chegou ao chão (${c.cx}, ${c.cy}, modo ${c.modo})`);
+  // Parado no meio do vão, fica (os dois lábios seguram).
+  const p = subir(12, { mx: 0, my: -1 }, { t: 40, entrada: { mx: 0, my: 0 } });
+  assert.ok(p.c.modo === PAREDE && p.c.cy > 48 && p.c.cy < 60, `parado no vão: não ficou (${p.c.cx}, ${p.c.cy}, modo ${p.c.modo})`);
+});

@@ -971,6 +971,9 @@ export const ARGILA_EXP = Object.freeze({
 // no ápice do salto solta uma dose do colóforo em nuvem, a DESCARGA_V.
 export const COLEMBOLO = Object.freeze({
   RAIO: 4, DEGRAU: 3, ANDA: 384, SOBE: 256, LENTO: 128, PISADA: 6,
+  // Boca de túnel na parede (decisão do Marco, 10/12/2026): subindo ou descendo, ele atravessa o vão
+  // de até PONTE células de altura alinhado à parede, apoiado nos dois lábios (meio corpo de alcance).
+  PONTE: 14,
   SALTO_V: 1920, G: 64, ARRASTO: 2, VMAX: 3072, FURCULA: 6, GIRO: [44, 18],
   QUICA: 90, QUICA_V: 512, AGUA_QUICA_V: 1100, EMPUXO: 40, SOBE_AGUA: 320, BOIA: 6, CORRENTE: 256, DECLIVE: [8, 48, 768],
   MONTA: [256, -384], ENDIREITA: 24, QUEDA_SONDA: 24, PARTICULA: 48, PARTICULA_V: [320, -224],
