@@ -3255,6 +3255,19 @@ o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na 
   reprovada), `planta-p1`, `agua-a1` e `agua-a2`.
 - Cada aprovação nova entra aqui com a data, no mesmo commit que a leva à `main`.
 
+## 2026-12-11 — Luz da vegetação na fase da água: a parede não soma a emissão da planta
+
+O passo "wall" da L2 (`src/render/shaders/luz.js`) somava a emissão de toda célula refeita; a
+exceção da vegetação (`LUZ.VEG.GRADE`) só existia no passo da semente, e a borda da parede estourava
+perto das plantas. Agora a célula `DRAW.VEG` entra no "wall" multiplicada por `LUZ.VEG.GRADE`, como
+na semente. Nada mais muda: a poça (`render/luzveg.js`, igual à da `vegetacao-v1`), a soma `L+=Pv` e
+os números de `LUZ.VEG` ficam como estão. A `main` fica como está.
+
+Conferência em `?cena=agua&semente=1`, vista inicial, tique 300, quadros desenhados com o mesmo
+tempo: com `?luzveg=0` as imagens antes e depois são iguais pixel a pixel (a L2 intacta). Com a luz da
+vegetação, o acréscimo dela à tela cai de 15,1 para 8,0 em média (p99 de 201 para 129, em 0–255), e os
+pixels quase brancos de 107.408 para 55.629 (44.784 sem a luz da vegetação).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

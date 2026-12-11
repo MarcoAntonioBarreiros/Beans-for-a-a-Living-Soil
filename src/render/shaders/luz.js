@@ -236,7 +236,9 @@ void main(){
     if(!solid&&nsol)continue;
     g=max(g,nl.rgb*((k<4?uK:uKd)*(solid?(nsol?pen:uFace):1.)));
   }
-  outL=vec4(texelFetch(uEmit,p,0).rgb*uGain+sk*(solid?uBounce:uScatter)+g*trans,me.a);
+  // Lote 24: como na semente, a emissão da vegetação acesa entra só com LUZ.VEG.GRADE (a luz dela é a
+  // poça, somada na composição); sem isso a borda da parede refeita estourava perto das plantas.
+  outL=vec4(texelFetch(uEmit,p,0).rgb*uGain*(int(texelFetch(uState,p,0).r*255.+.5)==${DRAW.VEG}?${LUZ.VEG.GRADE.toFixed(3)}:1.)+sk*(solid?uBounce:uScatter)+g*trans,me.a);
   outS=vec4(sk,me.a);
 }`;
 
