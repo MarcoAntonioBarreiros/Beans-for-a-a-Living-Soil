@@ -2908,6 +2908,21 @@ Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do M
 
 Aprovado pelo Marco e levado à main em 10/12/2026.
 
+## 2026-12-10 — L1: as mecânicas funcionando na fase (pedido do Marco)
+
+Branch `lugares-l1`; o que fazer está em `docs/lugares-l1.md`. Ainda sem código.
+
+- O Marco quer, antes dos gestos do colêmbolo e do resto: elementos distinguíveis, a vegetação
+  respondendo ao toque e os mecanismos funcionando **na fase**; para isso, água acumulada em locais da
+  fase, lagos de ácido e os dois caindo de lugares acima, "como as fases do PixelJunk ou do Noita".
+- Para água e ácido não quer bancada (já há a depuração e os pincéis); bancada só para testar as
+  bactérias e a vegetação.
+- **Muda o que estava registrado:** a água deixa de entrar só pela chuva (o gerador põe água parada e
+  goteiras) e o ácido deixa de vir só dos organismos (há lago de ácido desde o começo da fase).
+- Ordem: lugares com líquidos → vegetação que responde ao toque → bactérias identificáveis.
+- Pendentes, guardados para depois: os gestos do laboratório V6b que não foram ao jogo (lavar o rosto,
+  investigar, tatear, agachar e amassar no salto, encolher as patas no ar, passo mais lento).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
