@@ -3021,6 +3021,15 @@ o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na 
   0,35 ms por poça nova, uma vez.
 - O Marco aprovou à noite ("perfeito"); o dia talvez precise de ajuste, a ver depois.
 
+## 2026-12-11 — Organização: o que está aprovado
+
+- **A `main` é a única versão oficial** e só recebe o que o Marco aprovou; **o site publica sempre a
+  `main`** (o GitHub Pages voltou da `luz-l2` para a `main` em 11/12).
+- Aprovado e na `main` em 11/12: a vegetação do Lote 24 (`vegetacao-v1`: forma, dobra e luz).
+- **Não aprovado, fora da `main`:** `luz-l2` (luz sem tremor), `lugares-l1` (luz do recife,
+  reprovada), `planta-p1`, `agua-a1` e `agua-a2`.
+- Cada aprovação nova entra aqui com a data, no mesmo commit que a leva à `main`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
