@@ -4,7 +4,9 @@ import { DRAW } from '../../sim/snapshot.js';
 // Luz da cena pintada (M5). Tudo aqui é desenho: lê o retrato da simulação e nunca escreve nela.
 //
 // Técnica: propagação da luz numa grade (uma amostra por célula, ou por 2 × 2 ou 4 × 4 células),
-// a partir de uma textura de emissão. Cada passo, a amostra recebe o máximo do que chega das 8
+// a partir de uma textura de emissão. A grade é presa ao mundo, não à câmera: cada amostra cobre
+// sempre as mesmas células (múltiplos de D), e uOff é quanto a janela está à frente da grade (0 a
+// D-1 células em x e y). Assim a câmera andar uma célula não muda o que cada amostra cobre. Cada passo, a amostra recebe o máximo do que chega das 8
 // vizinhas, com queda por distância; o ar deixa passar, a água absorve e tinge, o sólido só deixa a
 // luz entrar 1 a 2 células (a borda acende) e nunca a devolve para o outro lado: a parede não deixa
 // passar luz. O resultado do quadro anterior é o ponto de partida do seguinte, então a luz alcança
@@ -26,7 +28,7 @@ export const seed = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uEmit,uState,uColor;
-uniform ivec2 uView;
+uniform ivec2 uView,uOff;
 uniform int uD,uFlashN;
 uniform float uGain;
 uniform vec4 uFlash[8];
@@ -35,13 +37,14 @@ uniform vec3 uAuraCor;
 out vec4 outSeed;
 ${OPEN}
 void main(){
-  ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD;
+  // base: a primeira célula da amostra, na janela (as da beira da janela ficam só com parte dentro).
+  ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD-uOff;
   vec3 e=vec3(0.);vec3 sum=vec3(0.);
   int n=0,solid=0,water=0,hard=0;
   float lum=0.;
   for(int dy=0;dy<uD;dy++)for(int dx=0;dx<uD;dx++){
     ivec2 p=base+ivec2(dx,dy);
-    if(p.x>=uView.x||p.y>=uView.y)continue;
+    if(p.x<0||p.y<0||p.x>=uView.x||p.y>=uView.y)continue;
     vec3 v=texelFetch(uEmit,p,0).rgb;
     e=max(e,v);sum+=v;n++;
     int m=int(texelFetch(uState,p,0).r*255.+.5);
@@ -125,6 +128,23 @@ void main(){
   outSky=vec4(sk,1.);
 }`;
 
+// A grade andou com a câmera (em amostras inteiras): a luz do quadro anterior é levada junto, para
+// cada amostra continuar com a luz do mesmo lugar do mundo; o que entra pela borda começa no
+// escuro. O tipo (alfa da luz) já vem da semente deste quadro.
+export const shift = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSeed,uLight,uSky;
+uniform ivec2 uShift,uPrev;
+layout(location=0) out vec4 outLight;
+layout(location=1) out vec4 outSky;
+void main(){
+  ivec2 q=ivec2(gl_FragCoord.xy), p=q+uShift;
+  float type=texelFetch(uSeed,q,0).a;
+  if(p.x<0||p.y<0||p.x>=uPrev.x||p.y>=uPrev.y){outLight=vec4(0.,0.,0.,type);outSky=vec4(0.,0.,0.,1.);return;}
+  outLight=vec4(texelFetch(uLight,p,0).rgb,type);outSky=texelFetch(uSky,p,0);
+}`;
+
 // Bloom: redução (a primeira, da emissão por célula, guarda metade do máximo para a faísca de um
 // pixel não sumir) e desfoque separável de 5 amostras em cada escala.
 export const bloomDown = `#version 300 es
@@ -158,7 +178,7 @@ export const composite = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
-uniform ivec2 uView,uShake;
+uniform ivec2 uView,uShake,uOff;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
 uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
 uniform vec3 uTint,uHora;
@@ -169,7 +189,7 @@ out vec4 color;
 ${OPEN}
 const float ENC=8.;
 float lumAt(ivec2 p){return dot(texelFetch(uColor,clamp(p,ivec2(0),uView-1),0).rgb,vec3(.3,.59,.11));}
-vec3 lightAt(ivec2 p){return texelFetch(uLight,clamp(p/uD,ivec2(0),textureSize(uLight,0)-1),0).rgb;}
+vec3 lightAt(ivec2 p){return texelFetch(uLight,clamp((p+uOff)/uD,ivec2(0),textureSize(uLight,0)-1),0).rgb;}
 vec3 tone(vec3 c){
   c*=uExposure;
   // O que passa de 1 vaza para os outros canais: fonte forte estoura para o branco.
@@ -197,13 +217,13 @@ void main(){
          +texture(uB3,u*vec2(uView)/16./vec2(textureSize(uB3,0))).rgb*uBloomW.w)*ENC;
   }
   if(uLit==0){color=vec4(min(albedo+em*.25+bloom*.5,1.),1.);return;}
-  vec2 lu=cf/float(uD)/vec2(textureSize(uLight,0));
+  vec2 lu=(cf+vec2(uOff))/float(uD)/vec2(textureSize(uLight,0));
   vec3 L=texture(uLight,lu).rgb*ENC, S=texture(uSky,lu).rgb*ENC;
   bool solidCell=!openCell(m)&&!liquidCell(m);
   if(solidCell){
     // No sólido, a luz é a da própria célula (pixel nítido, como na pixel art): o contorno não
     // borra. Com a luz em 2 ou 4 células por amostra, fica a leitura suave (senão viram blocos).
-    if(uD==1){L=texelFetch(uLight,c,0).rgb*ENC;S=texelFetch(uSky,c,0).rgb*ENC;}
+    if(uD==1){L=texelFetch(uLight,c+uOff,0).rgb*ENC;S=texelFetch(uSky,c+uOff,0).rgb*ENC;}
     // Relevo pela pintura: o claro do pixel é a altura. O grão acende do lado que encara a fonte
     // (a luz vem de onde ela é mais forte; a do céu, de cima) e escurece do lado oposto.
     vec2 h=vec2(lumAt(c+ivec2(1,0))-lumAt(c-ivec2(1,0)),lumAt(c+ivec2(0,1))-lumAt(c-ivec2(0,1)));
