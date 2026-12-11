@@ -75,7 +75,7 @@ export class Cargas {
     w.mat[i] = M.VIDA; w.sol[i] = c.sol; w.solk[i] = c.especie; w.wat[i] = 0; w.flags[i] = 0;
     w.vx[i] = w.vy[i] = 0; w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
     w.anchor[i] = this.preso(w, x, y) ? 1 : 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
     c.celulas.push(i); this.marca[i] = c.especie; this.contas.depositadas++;
     // O Bacillus espuma ao assentar.
@@ -122,7 +122,7 @@ export class Cargas {
     w.anchor[i] = 0;
     if (e === E.FUSARIUM && this.recife && this.preso(w, x, y)) {
       w.anchor[i] = 1;
-      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
       this.recife.novaColonia(w, i, pt.sol[k]);
     }
     w.poreVersion++; w.touch(x, y);
@@ -296,7 +296,7 @@ export class Cargas {
         const j = w.index(x + dx, y + dy), e = w.solk[j];
         if (w.mat[j] !== M.VIDA || !(fusario(e) || e === E.MICELIO)) continue;
         w.sol[j] = c.sol; w.solk[j] = E.TRICHODERMA; w.anchor[j] = 1;
-        recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, j);
+        recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, j, w.vcor);
         w.touch(x + dx, y + dy);
         c.celulas.push(j); this.marca[j] = E.TRICHODERMA; this.contas.consumidas++; comeu++;
       }

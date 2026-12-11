@@ -1,7 +1,7 @@
 import { LUZ, M } from '../sim/params.js';
 import { luzDaHora } from '../sim/clima.js';
 import { vertex } from './shaders/cells.js';
-import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.js';
+import { seed, propagate, shift, wall, bloomDown, bloomBlur, composite } from './shaders/luz.js';
 
 // Luz da cena pintada (M5): emissão → propagação com oclusão (fontes e céu) → bloom em quatro
 // escalas → composição em alta faixa com mapeamento de tons. Só desenho: lê o retrato e a lista de
@@ -41,6 +41,13 @@ export class Lighting {
     this.res = matchMedia('(pointer: coarse)').matches ? LUZ.RES_MOBILE : LUZ.RES;
     this.seedProg = program(gl, seed);
     this.propProg = program(gl, propagate);
+    this.shiftProg = program(gl, shift);
+    this.wallProg = program(gl, wall);
+    // Acabamento da parede por célula (vale com a luz em 2 ou 4 células por amostra).
+    this.wallPasses = LUZ.PAREDE;
+    this.cell = [0, 1].map(() => ({ L: this.texture(aw, ah, gl.NEAREST), S: this.texture(aw, ah, gl.NEAREST) }));
+    for (const s of this.cell) s.f = this.fbo(s.L, s.S);
+    this.cellCur = 0; this.cellView = null;
     this.downProg = program(gl, bloomDown);
     this.blurProg = program(gl, bloomBlur);
     this.compProg = program(gl, composite);
@@ -78,11 +85,12 @@ export class Lighting {
     return f;
   }
   target(w, h, filter) { const t = this.texture(w, h, filter); return { t, f: this.fbo(t) }; }
-  // Texturas da luz na resolução escolhida (1, 2 ou 4 células por amostra).
+  // Texturas da luz na resolução escolhida (1, 2 ou 4 células por amostra), com uma amostra de
+  // margem: a grade é presa ao mundo e a janela pode começar no meio de uma amostra.
   allocate() {
     const gl = this.gl, D = this.res;
     for (const t of this.lightTextures ?? []) gl.deleteTexture(t);
-    const w = Math.ceil(this.aw / D), h = Math.ceil(this.ah / D);
+    const w = Math.ceil(this.aw / D) + 1, h = Math.ceil(this.ah / D) + 1;
     this.lw = w; this.lh = h;
     this.seedT = this.target(w, h, gl.NEAREST);
     this.light = [0, 1].map(() => ({ L: this.texture(w, h, gl.LINEAR), S: this.texture(w, h, gl.LINEAR) }));
@@ -90,21 +98,94 @@ export class Lighting {
     this.lightTextures = [this.seedT.t, ...this.light.flatMap(s => [s.L, s.S])];
     for (const s of this.light) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
     this.cur = 0;
+    // Onde a grade estava no quadro anterior (canto em células do mundo e tamanho em amostras).
+    this.grid = null;
   }
   setRes(D) { if (D !== this.res) { this.res = D; this.allocate(); } }
-  // Céu que chega à linha de cima da janela quando ela está abaixo do topo de um mundo finito (fase
+  // Amostras da beira da janela: parte das D × D células fica fora da janela (e fora do retrato da
+  // simulação). Sem elas, o tipo da amostra (aberta, água, sólida) mudava conforme a câmera andava
+  // uma célula e mostrava mais ou menos dela: uma amostra da beira virava parede e voltava, e no
+  // poço a sombra dela descia o feixe como uma barra. Aqui se contam, no mundo, as células de fora
+  // (quantas, quantas sólidas, de água e de pedra); a semente soma às de dentro e decide o tipo
+  // com a amostra inteira, igual em qualquer posição da câmera. Só desenho: só lê o mundo.
+  edgeCounts(v, lw, lh, gx, gy) {
+    const gl = this.gl, w = v.world, D = this.res, n = lw * lh;
+    const out = this.edgeBytes?.length === 4 * n ? this.edgeBytes.fill(0) : (this.edgeBytes = new Uint8Array(4 * n));
+    const x0 = v.x, y0 = v.y, x1 = v.x + v.width, y1 = v.y + v.height, mat = w.mat, W = w.width;
+    const top = w.top, bottom = w.top + (w.height ?? Infinity);
+    const count = (c, r) => {
+      const o = 4 * (r * lw + c), xa = gx + c * D, ya = gy + r * D;
+      for (let y = ya; y < ya + D; y++) {
+        if (y < top || y >= bottom) continue;
+        const inY = y >= y0 && y < y1, row = (y - top) * W;
+        for (let x = xa; x < xa + D; x++) {
+          if (x < 0 || x >= W || (inY && x >= x0 && x < x1)) continue;
+          const m = mat[row + x];
+          out[o]++;
+          if (m === M.AGUA || m === M.MUCILAGEM) out[o + 2]++;
+          else if (m !== M.AR && m !== M.GAS) { out[o + 1]++; if (m === M.PEDRA) out[o + 3]++; }
+        }
+      }
+    };
+    if (D > 1) {
+      for (let c = 0; c < lw; c++) { count(c, 0); if (lh > 1) count(c, lh - 1); }
+      for (let r = 1; r < lh - 1; r++) { count(0, r); if (lw > 1) count(lw - 1, r); }
+    }
+    if (!this.edgeTex) {
+      this.edgeTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.edgeTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    }
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.edgeTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, lw, lh, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  }
+
+  // Céu que chega à linha de cima da grade quando ela está abaixo do topo de um mundo finito (fase
   // gerada): desce do topo pelas amostras abertas, com a regra do shader (abre CEU_ABERTURA para os
   // lados e não atravessa sólido); por uma galeria aberta até a superfície a luz entra. Só desenho.
-  skyColumns(v, lw) {
-    const gl = this.gl, w = v.world, D = this.res, G = 24, n = lw + 2 * G, x0 = v.x - G * D, sp = LUZ.CEU_ABERTURA;
+  // As colunas e as linhas são as da grade (presas ao mundo), começando em gx, gy.
+  skyColumns(v, lw, gx, gy) {
+    const gl = this.gl, w = v.world, D = this.res, G = 24, n = lw + 2 * G, x0 = gx - G * D, sp = LUZ.CEU_ABERTURA;
+    // A conta olha todas as células acima da janela (~1,7 ms): refeita quando a grade anda e, parada,
+    // a cada 8 quadros (o que está acima muda devagar: raiz, colônia, grão que cai).
+    const key = gx + ',' + gy + ',' + lw + ',' + D;
+    this.skyAge = (this.skyAge ?? 0) + 1;
+    if (key === this.skyKey && this.skyAge < 8) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.skyTex); return; }
+    this.skyKey = key; this.skyAge = 0;
     if (!this.skyA || this.skyA.length !== n) { this.skyA = new Float32Array(n); this.skyB = new Float32Array(n); this.skyOpen = new Uint8Array(n); this.skyUp = new Uint8Array(n); }
     let a = this.skyA, b = this.skyB, up = this.skyUp, now = this.skyOpen;
-    const open = (s, y) => { const x = x0 + s * D + (D >> 1); if (x < 0 || x >= w.width) return 0; const m = w.mat[w.index(x, y)]; return m === M.AR || m === M.GAS ? 1 : 0; };
-    for (let s = 0; s < n; s++) a[s] = up[s] = open(s, w.top);
-    for (let y = w.top + D; y < v.y; y += D) {
+    // O tipo de cada amostra, com a regra da semente (maioria das D × D células): 0 sólida, 1
+    // aberta, 2 água (deixa o céu passar, absorvendo). Testar uma célula só fechava a coluna inteira
+    // por um pelo de raiz ou um broto, e o céu do poço piscava quando eles mudavam.
+    const mat = w.mat, W = w.width;
+    const open = (s, y) => {
+      let n = 0, solid = 0, water = 0;
+      const xa = x0 + s * D;
+      for (let dy = 0; dy < D; dy++) {
+        const r = (y + dy - w.top) * W;
+        for (let dx = 0; dx < D; dx++) {
+          const x = xa + dx;
+          if (x < 0 || x >= W) continue;
+          const m = mat[r + x];
+          n++;
+          if (m === M.AGUA || m === M.MUCILAGEM) water++;
+          else if (m !== M.AR && m !== M.GAS) solid++;
+        }
+      }
+      return !n || solid * 2 >= n ? 0 : water * 2 >= n ? 2 : 1;
+    };
+    const tw = LUZ.AGUA.reduce((t, a) => t + (a * LUZ.QUEDA) ** D, 0) / 3;
+    // A primeira linha é a da grade mais alta que ainda está dentro do mundo.
+    const y0 = gy - Math.floor((gy - w.top) / D) * D;
+    for (let s = 0; s < n; s++) { up[s] = open(s, y0); a[s] = up[s] ? 1 : 0; }
+    // Desce até a linha de cima da grade (gy), inclusive: o que sai é o céu que chega a ela, com a
+    // abertura para os lados como no shader. Nela a água e o sólido ficam por conta do shader (que
+    // sabe quanto cada amostra deixa entrar); antes, só o céu da linha de cima da grade ia para a
+    // coluna, sem o que vinha de lado, e o poço apagava ou acendia quando a grade descia 4 células.
+    for (let y = y0 + D; y <= gy; y += D) {
+      const last = y === gy;
       for (let s = 0; s < n; s++) now[s] = open(s, y);
       for (let s = 0; s < n; s++) {
-        if (!now[s]) { b[s] = 0; continue; }
+        if (!now[s] && !last) { b[s] = 0; continue; }
         let sum = 0, ws = 0;
         for (let dx = -1; dx <= 1; dx++) {
           const t = s + dx;
@@ -112,7 +193,7 @@ export class Lighting {
           const wg = dx ? sp : 1 - 2 * sp;
           sum += a[t] * wg; ws += wg;
         }
-        b[s] = ws > 0 ? sum / ws : 0;
+        b[s] = !now[s] ? sum * LUZ.FACE : ws > 0 ? sum / ws * (now[s] === 2 && !last ? tw : 1) : 0;
       }
       [a, b] = [b, a]; [up, now] = [now, up];
     }
@@ -180,7 +261,10 @@ export class Lighting {
   // tex: {color, emission, state} da cena; v: a janela; emissionTotal: soma da emissão da janela.
   // aura: {x, y} (célula do mundo) do personagem, que leva a luz em volta (ou null).
   draw(tex, v, parts, emissionTotal, now, aura = null) {
-    const gl = this.gl, D = this.res, lw = Math.ceil(v.width / D), lh = Math.ceil(v.height / D);
+    // A grade presa ao mundo: o canto (gx, gy) é múltiplo de D; a janela fica (ox, oy) células à
+    // frente dele, e a grade cobre a janela inteira (uma amostra a mais quando ela não está alinhada).
+    const gl = this.gl, D = this.res, gx = Math.floor(v.x / D) * D, gy = Math.floor(v.y / D) * D, ox = v.x - gx, oy = v.y - gy;
+    const lw = Math.ceil((v.width + ox) / D), lh = Math.ceil((v.height + oy) / D);
     const ax = aura ? aura.x - v.x : 0, ay = aura ? aura.y - v.y : 0;
     // C1: a luz da hora (cena sem clima: dia neutro).
     const cl = v.world.clima, hora = cl ? luzDaHora(cl.hora(v.world), cl.dia, v.world.rain > 0) : SEM_HORA;
@@ -194,10 +278,27 @@ export class Lighting {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.emission); gl.uniform1i(s.u.uEmit, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(s.u.uState, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(s.u.uColor, 2);
-      gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
+      gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform2i(s.u.uOff, ox, oy); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
       gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
       gl.uniform4f(s.u.uAura, ax, ay, 6, aura ? LUZ.AURA_LUZ / 8 : 0); gl.uniform3f(s.u.uAuraCor, ...LUZ.AURA_COR);
+      this.edgeCounts(v, lw, lh, gx, gy); gl.uniform1i(s.u.uEdge, 7);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // A grade andou: a luz do quadro anterior anda junto (amostras inteiras), para continuar no
+      // mesmo lugar do mundo. Se a câmera saltou mais que a grade, recomeça da semente (escuro).
+      const g = this.grid;
+      const sx = g ? (gx - g.x) / D : 0, sy = g ? (gy - g.y) / D : 0;
+      if (!g || sx || sy) {
+        const jump = !g || Math.abs(sx) >= Math.min(lw, g.w) || Math.abs(sy) >= Math.min(lh, g.h);
+        const h = this.shiftProg, from = this.light[this.cur], to = this.light[1 - this.cur];
+        gl.useProgram(h.id); gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, lw, lh);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.seedT.t); gl.uniform1i(h.u.uSeed, 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, from.L); gl.uniform1i(h.u.uLight, 1);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, from.S); gl.uniform1i(h.u.uSky, 2);
+        gl.uniform2i(h.u.uShift, sx, sy); gl.uniform2i(h.u.uPrev, jump ? 0 : g.w, jump ? 0 : g.h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        this.cur = 1 - this.cur;
+      }
+      this.grid = { x: gx, y: gy, w: lw, h: lh };
       // Propagação: PASSOS por quadro, partindo do quadro anterior.
       const p = this.propProg;
       gl.useProgram(p.id);
@@ -211,10 +312,10 @@ export class Lighting {
       // C1: a cor do céu segue a hora do dia (noite azulada e fraca, nascer e pôr do sol alaranjados;
       // chovendo, nublado). Só lê o clima.
       gl.uniform3f(p.u.uSkyTop, ...LUZ.CEU.map((c, k) => c * hora.ceu[k] / 8));
-      gl.uniform1i(p.u.uTop, Number(v.y <= 0));
-      const col = !!(v.world.finite && v.y > 0);
+      gl.uniform1i(p.u.uTop, Number(gy <= 0));
+      const col = !!(v.world.finite && gy > 0);
       gl.uniform1i(p.u.uCol, Number(col));
-      if (col) { this.skyColumns(v, lw); gl.uniform1i(p.u.uSkyCol, 3); }
+      if (col) { this.skyColumns(v, lw, gx, gy); gl.uniform1i(p.u.uSkyCol, 3); }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.seedT.t);
       const passes = Math.max(2, Math.ceil(Math.max(LUZ.PASSOS, LUZ.PASSOS_CEU) / D));
       for (let n = 0; n < passes; n++) {
@@ -225,6 +326,41 @@ export class Lighting {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         this.cur = 1 - this.cur;
       }
+      // Acabamento da parede, por célula: parte da luz das células abertas (a da grade) e entra no
+      // sólido uma célula por passada, com a mesma regra de perda da propagação (valores por célula).
+      this.cellOn = D > 1 && this.wallPasses > 0;
+      if (this.cellOn) {
+        const wp = this.wallProg, L = this.light[this.cur];
+        gl.useProgram(wp.id);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.L); gl.uniform1i(wp.u.uLight, 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.S); gl.uniform1i(wp.u.uSky, 1);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(wp.u.uState, 2);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(wp.u.uColor, 3);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tex.emission); gl.uniform1i(wp.u.uEmit, 4);
+        gl.uniform1i(wp.u.uPrevL, 5); gl.uniform1i(wp.u.uPrevS, 6);
+        gl.uniform2i(wp.u.uView, v.width, v.height); gl.uniform2i(wp.u.uOff, ox, oy); gl.uniform1i(wp.u.uD, D);
+        gl.uniform1f(wp.u.uK, LUZ.QUEDA); gl.uniform1f(wp.u.uKd, LUZ.QUEDA ** Math.SQRT2);
+        gl.uniform1f(wp.u.uSolid, this.solo); gl.uniform1f(wp.u.uSolidHard, LUZ.PEDRA); gl.uniform1f(wp.u.uFace, LUZ.FACE);
+        gl.uniform1f(wp.u.uSpread, LUZ.CEU_ABERTURA); gl.uniform1f(wp.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(wp.u.uGain, LUZ.LUZ_FONTE);
+        gl.uniform1f(wp.u.uScatter, LUZ.CEU_ESPALHA); gl.uniform3f(wp.u.uWater, ...LUZ.AGUA.map(a => a * LUZ.QUEDA));
+        // O sólido parte do quadro anterior, na mesma célula do mundo (a câmera anda em células).
+        const pv = this.cellView;
+        gl.uniform2i(wp.u.uShift, pv ? v.x - pv.x : 0, pv ? v.y - pv.y : 0);
+        gl.uniform2i(wp.u.uPrev, pv ? pv.w : 0, pv ? pv.h : 0);
+        gl.viewport(0, 0, v.width, v.height);
+        let c = this.cellCur;
+        for (let n = 0; n <= this.wallPasses; n++) {
+          const from = this.cell[c], to = this.cell[1 - c];
+          gl.uniform1i(wp.u.uInit, Number(n === 0));
+          gl.bindFramebuffer(gl.FRAMEBUFFER, to.f);
+          gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, from.L);
+          gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, from.S);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          c = 1 - c;
+        }
+        this.cellCur = c;
+        this.cellView = { x: v.x, y: v.y, w: v.width, h: v.height };
+      } else this.cellView = null;
     }
     this.end(q);
     q = this.query('bloom');
@@ -255,8 +391,22 @@ export class Lighting {
     const bind = (unit, t, name) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(c.u[name], unit); };
     bind(0, tex.color, 'uColor'); bind(1, tex.emission, 'uEmit'); bind(2, tex.state, 'uState');
     bind(3, L.L, 'uLight'); bind(4, L.S, 'uSky');
+    const cellOn = this.on && this.cellOn, C = this.cell[this.cellCur];
+    bind(9, C.L, 'uCellL'); bind(10, C.S, 'uCellS'); gl.uniform1i(c.u.uCell, Number(cellOn));
     this.levels.forEach((lv, k) => bind(5 + k, lv.a.t, 'uB' + k));
-    gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
+    // Lote 24: a poça da vegetação (render/luzveg.js), uma amostra por 2 × 2 células, filtrada.
+    if (v.pocaVeg) {
+      if (!this.pocaTex) {
+        this.pocaTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.pocaTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.pocaTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, v.pocaW, v.pocaH, 0, gl.RGBA, gl.UNSIGNED_BYTE, v.pocaVeg);
+      gl.uniform1i(c.u.uPoca, 11); gl.uniform2f(c.u.uPocaOff, ...v.pocaOff);
+    }
+    gl.uniform1i(c.u.uPocaOn, Number(!!v.pocaVeg && this.on));
+    gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uOff, ox, oy); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
     gl.uniform1i(c.u.uHeight, v.canvas.height); gl.uniform1i(c.u.uScale, v.scale); gl.uniform1i(c.u.uD, D);
     gl.uniform1i(c.u.uLit, Number(this.on)); gl.uniform1i(c.u.uBloomOn, Number(this.bloom));
     gl.uniform1f(c.u.uAmb, this.ambient); gl.uniform1f(c.u.uAmbBg, this.ambient * LUZ.AMBIENTE_FUNDO / LUZ.AMBIENTE); gl.uniform1f(c.u.uBgLight, LUZ.FUNDO_LUZ);

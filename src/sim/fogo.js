@@ -76,7 +76,7 @@ export class Fire {
   // orgânica seca e tostada (a cor dela escurecida), que fica em brasa.
   queimarVida(w, j, x, y) {
     const c = this.cor ??= [0, 0, 0];
-    tomVida(w.mat, w.sol, w.solk, w.width, j, c);
+    tomVida(w.mat, w.sol, w.solk, w.width, j, c, 0, w.vcor);
     if (ESPOROS[w.solk[j]] && w.parts) w.parts.esporos(w, x, y, c[0], c[1], c[2], CG.ESPOROS_N, CG.ESPOROS_SOBE);
     if (w.cargas) w.cargas.marca[j] = 0;
     w.ledger.evaporada += w.wat[j];

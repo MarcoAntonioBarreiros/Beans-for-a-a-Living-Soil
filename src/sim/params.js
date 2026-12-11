@@ -309,6 +309,10 @@ export const LUZ = Object.freeze({
   QUEDA: 0.955, AGUA: [0.93, 0.975, 0.985], SOLIDO: 0.72, PEDRA: 0.3, RELEVO: 1.2,
   // Quanto da luz que chega a face do sólido recebe (abaixo de 1, a borda não vira linha branca).
   FACE: 0.6,
+  // Acabamento da parede com a luz em 2 ou 4 células por amostra: passadas por quadro na resolução
+  // da célula; a luz entra no sólido uma célula por passada, continuando do quadro anterior (a borda
+  // acesa fica nítida, como com RES 1).
+  PAREDE: 2,
   // Luz do céu: cor, quanto abre para os lados ao descer (0 = feixe reto), quanto a superfície
   // iluminada devolve para os poros e quanto o feixe aparece no ar (poeira) e na água em suspensão.
   // CEU_ESPALHA: quanto do feixe vira luz que se espalha em volta (ilumina as paredes do poço).
@@ -349,6 +353,25 @@ export const LUZ = Object.freeze({
   // as outras fontes (bloqueada por elas). AURA_COR: o tom.
   // AURA_CORPO: teto da luz no próprio corpo dele (1 = a cor da arte), senão a fonte o estoura no branco.
   AURA_RAIO: 90, AURA_MIOLO: 0.3, AURA_AMB: 0.45, AURA_LUZ: 1.6, AURA_COR: [1.0, 0.93, 0.8], AURA_CORPO: 1.0,
+  // Lote 24 (Parte 3, render/luzveg.js): a luz própria da vegetação, só desenho. Força por quem dá
+  // luz (tabela do LEIA-integracao.md: lanternas, fracas e o perigo); pulso de respiração (RESPIRA de
+  // amplitude, RESPIRA_V rad/s) e o do Fusarium (PERIGO_V rad/s, de PERIGO_MIN a 1); o pixel aceso sobe
+  // o brilho até QUENTE_MAX vezes, sem passar de QUENTE_ALVO no canal mais forte (o matiz fica);
+  // EMISSAO: a emissão de uma célula acesa a 100%; TETO: o máximo de um canal do pixel da vegetação na
+  // tela, antes dos tons (acima, a cor desce inteira); GRADE: quanto da emissão da vegetação entra na
+  // grade de luz do M5 (0: a grade só acendia uma casca estreita na borda, reprovada pelo Marco);
+  // NIVEIS: o seletor "Luz da vegetação", em % (muda só a força).
+  // A poça (decisão do Marco de 11/12/2026): o solo é translúcido (passa POCA_SOLO da luz por célula;
+  // pedra e quartzo POCA_PEDRA; ar, água e vegetação tudo); raio = raio da tabela da prévia ×
+  // POCA_RAIO; curva POCA_PICO × (1 − u²)^POCA_EXPOENTE (força 1); a soma das fontes com teto suave
+  // POCA_TETO × (1 − exp(−soma / POCA_TETO)); a cor da fonte com POCA_BRANCO de branco;
+  // POCA_POR_QUADRO: quantas poças novas (ou refeitas, quando o chão muda) por quadro; POCA_ACENDE:
+  // segundos para uma poça nova chegar à força cheia (a luz não estala ao entrar numa região).
+  VEG: Object.freeze({ CONIDIOS: 1.0, ESPORANGIOS: 0.85, CHAPEU: 1.0, FUSARIUM: 0.75, MICELIO: 0.4, SERRATIA: 0.35,
+    RESPIRA: 0.1, RESPIRA_V: 1.1, PERIGO_V: 0.6, PERIGO_MIN: 0.45, QUENTE_MAX: 1.3, QUENTE_ALVO: 250,
+    EMISSAO: 2.0, TETO: 0.95, GRADE: 0,
+    POCA_SOLO: 0.93, POCA_PEDRA: 0.85, POCA_RAIO: 1.8, POCA_PICO: 0.8, POCA_EXPOENTE: 2.5, POCA_TETO: 0.9,
+    POCA_BRANCO: 0.25, POCA_POR_QUADRO: 8, POCA_ACENDE: 0.4, NIVEIS: [0, 50, 100, 150, 200] }),
   // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
   // nascer e no pôr, 1 ao meio-dia. DIA_DE..DIA_ATE: de onde a onde (na altura) a noite vira dia.
   // CEU_NOITE: a luz do céu à noite (multiplica CEU; azulada e fraca). CENA_NOITE: a cena inteira à
@@ -603,11 +626,10 @@ export const RECIFE = Object.freeze({
   MANCHA_MIN: 12, FAMILIAS: 7, FAMILIA_PASSO: 32,
   // Canteiros (G3c): cada trecho de chão, parede ou teto recebe um canteiro de 3 a 5 espécies
   // juntas, por estrato (árvore, arbustos em volta, flores entre eles, rasteiro embaixo). CANTEIROS:
-  // canteiros por 1000 células de superfície (ar encostado em sólido), por zona: luz (superfície sob
-  // o céu), camada de superfície, horizonte A, pé-de-grade, horizonte B, fundo; a vida rareia com a
-  // profundidade e o mineral toma conta. CANTEIRO_ESPACO: distância mínima (em x e em y) entre os
+  // canteiros por 1000 células de superfície (ar encostado em sólido), o mesmo em qualquer zona
+  // (Lote 24: sem regra de profundidade). CANTEIRO_ESPACO: distância mínima (em x e em y) entre os
   // meios de dois canteiros.
-  CANTEIROS: [40, 40, 35, 4, 12, 5], CANTEIRO_ESPACO: 26,
+  CANTEIROS: 60, CANTEIRO_ESPACO: 26,
   // Estratos, medidos pelo colêmbolo (~30 células): altura ([mínimo, variação]) de árvore, arbusto e
   // flor; no máximo ARVORES_TELA árvores em qualquer tela, a pelo menos ARVORE_ESPACO células uma da
   // outra (em x e em y). Envelope da planta (o caminho com folga e os abrigos não contam como livres):
@@ -619,13 +641,12 @@ export const RECIFE = Object.freeze({
   ARVORES_TELA: 3, ARVORE_ESPACO: 90, FOLGA_PE: 90, FOLGA_COPA: 60, FOLGA_PLANTA: 75, ALTURA_PASSO: 3,
   // Densidade: manchas de jardim e trechos desérticos (pontos quentes de vida e solo pobre entre
   // eles). Ruído de baixa frequência (manchas de ~DENSO_PASSO células), com contraste DENSO_CONTRASTE
-  // (/256, em volta de DENSO_MEIO), mais o viés do microambiente (DENSO_AMB); 0 = deserto, 255 = jardim.
+  // (/256, em volta de DENSO_MEIO); 0 = deserto, 255 = jardim (Lote 24: sem viés do microambiente).
   // DENSO_MEIO é o meio da escala (abaixo de 128, mais deserto que jardim). Abaixo de DENSO_DESERTO, o canteiro é só a crosta (com uma flor solitária, com chance
   // SOLITARIA/100); de DENSO_JARDIM para cima, o jardim cheio (dois rasteiros no vão largo, flores nos
   // vãos, duas prateleiras); árvore só de DENSO_ARVORE para cima. O candidato a canteiro fica com
   // chance densidade/256 (no mínimo DESERTO_MIN/256).
   DENSO_PASSO: 220, DENSO_MEIO: 104, DENSO_CONTRASTE: 448, DENSO_DESERTO: 80, DENSO_JARDIM: 160, DENSO_ARVORE: 140, DESERTO_MIN: 40, SOLITARIA: 35,
-  DENSO_AMB: { luz: 20, palha: 30, mo: 40, umido: 0, seco: -30, galeria: 20, b: -40, gesso: -60, fundo: -80 },
   // Canteiro de chão (e de teto, pendente): o vão (chão contínuo) vai até CANTEIRO_VAO[0] +
   // CANTEIRO_VAO[1] × densidade/255 colunas para cada lado do meio, e é reservado numa faixa de VAO_FAIXA
   // células acima do chão (o vão pula o pé da árvore do canteiro, até PULA_TRONCO colunas); com
@@ -645,27 +666,25 @@ export const RECIFE = Object.freeze({
   CANTEIRO_VAO: [6, 40], VAO_FAIXA: 6, VAO_DUPLO: 36, PULA_TRONCO: 8, ARBUSTO_P: 50, ARBUSTO_P_TETO: 75, SOBRE: 3, VAO_DESERTO: 36, FLOR_MEIA: 3, PREENCHE_PASSO: 4,
   REPETE: 4, REPETE_RAIO: 346, PERTO: 4, EQUILIBRIO: 4, COMUNIDADE: 3, COMUNIDADE_PASSO: 260, COMUNIDADE_K: 5,
   PAREDE_VAO: [8, 50], PRATELEIRA_L: [10, 10], PRATELEIRA_ESP: [3, 2], PRATELEIRA_PASSO: [16, 8], PENDENTE: 50, ARVORE_J: 60,
-  // Elenco: peso de cada tipo de planta por microambiente e estrato. O microambiente só puxa o
-  // sorteio (mais fungo perto de matéria orgânica, líquen e musgo na luz, mineral no horizonte B),
-  // sem decidir quem domina. Tipos em recife.js (TIPO).
-  ELENCO: {
-    luz: { arvore: { cladonia: 6, stemonitis: 1, sinemio: 1 }, arbusto: { musgo: 6, actino: 1, aspergillus: 1, piramide: 1 },
-      flor: { tacas: 4, estrela: 3, esporangios: 1, pilobolus: 1 }, rasteiro: { tapete: 4, almofada: 2, liquen: 3, rede: 1 } },
-    palha: { arvore: { stemonitis: 4, cladonia: 2, sinemio: 2 }, arbusto: { musgo: 3, micelio: 2, piramide: 2, aspergillus: 2, stemonitis: 2 },
-      flor: { esporangios: 2, tacas: 2, pilobolus: 2, estrela: 1 }, rasteiro: { rede: 3, tapete: 2, liquen: 1, fusarium: 2 } },
-    mo: { arvore: { stemonitis: 4, sinemio: 4 }, arbusto: { piramide: 4, aspergillus: 4, micelio: 3, actino: 1, levedura: 1, stemonitis: 2, sinemio: 1 },
-      flor: { esporangios: 2, pilobolus: 2, levedura: 2, micelio: 1, aspergillus: 1 }, rasteiro: { trichoderma: 2, rede: 3, micelio: 2, fusarium: 3, serratia: 1 } },
-    umido: { arvore: { sinemio: 3, stemonitis: 1 }, arbusto: { aspergillus: 3, piramide: 2, micelio: 2, levedura: 2, sinemio: 1 },
-      flor: { levedura: 3, esporangios: 1, pilobolus: 1, aspergillus: 1 }, rasteiro: { fusarium: 3, serratia: 3, micelio: 1 } },
-    seco: { arvore: { sinemio: 2 }, arbusto: { actino: 4, aspergillus: 3, sinemio: 1 }, flor: { esporangios: 1, levedura: 1, actino: 1 },
-      rasteiro: { po: 4, trichoderma: 1 } },
-    galeria: { arvore: { sinemio: 4, stemonitis: 1 }, arbusto: { aspergillus: 3, actino: 2, micelio: 1, piramide: 1, sinemio: 1 },
-      flor: { pilobolus: 4, esporangios: 1, levedura: 1 }, rasteiro: { monte: 4, po: 1, fusarium: 2 } },
-    b: { arvore: { sinemio: 1 }, arbusto: { actino: 3, micelio: 1, aspergillus: 1 }, flor: { esporangios: 1, levedura: 1, actino: 1 },
-      rasteiro: { concrecao: 3, po: 2, serratia: 1, agulhas: 1 } },
-    gesso: { arvore: {}, arbusto: { actino: 1 }, flor: { esporangios: 1 }, rasteiro: { agulhas: 5, concrecao: 1 } },
-    fundo: { arvore: {}, arbusto: { actino: 1 }, flor: {}, rasteiro: { manganes: 2, concrecao: 2, agulhas: 1 } },
+  // Lote 24 (vegetação aprovada pelo Marco em 11/12/2026; recife.js, canteiroVeg). Sem regra de
+  // profundidade nem de luz: qualquer tipo em qualquer zona e apoio. VEGETACAO: peso de cada tipo, por
+  // classe (planta com haste; rasteira); o Trichoderma da munição (pirâmide e almofada verde) entra
+  // com o desenho antigo. Os fungos de conídios e de esporângios pesam mais (não podem ser raros).
+  // MINERAIS: chance (/100) de o canteiro ter a peça mineral, pelo microambiente (como era no elenco).
+  // VEG_PLANO: células para cada lado do pé que têm de estar no mesmo nível (a planta com haste só
+  // nasce em chão plano na largura dos pés); a rasteira aceita VEG_DESNIVEL de desnível (as colunas
+  // dela assentam). VEG_VAO: vão ([mínimo, variação]) entre as plantas com haste no jardim, mais o vão
+  // do deserto (VAO_DESERTO) conforme falta densidade; VEG_RASTEIRA: chance (/100) de cada lugar livre
+  // do vão ganhar uma rasteira, com até VEG_RASTEIRA_VAO de vão entre elas. VEG_TENTA: sementes
+  // tentadas por lugar (a planta com haste só entra inteira em ar livre); VEG_PROCURA: posições seguintes
+  // em que a planta sorteada procura lugar plano antes de desistir. MANCHA_MIN_NOVA: menor
+  // planta que fica.
+  VEGETACAO: {
+    planta: { conidios: 10, esporangios: 18, chapeu: 4, liquen: 3, musgo: 3, plantula: 2, piramide: 0.5 },
+    rasteira: { rasteira_musgo: 3, rasteira_fusarium: 2, rasteira_serratia: 2, rasteira_xanthoria: 2, rasteira_micelio: 2, trichoderma: 0.3 },
   },
+  MINERAIS: { galeria: { monte: 57 }, b: { concrecao: 43, agulhas: 14 }, gesso: { agulhas: 83, concrecao: 17 }, fundo: { manganes: 40, concrecao: 40, agulhas: 20 } },
+  VEG_PLANO: 1, VEG_DESNIVEL: 3, VEG_DESNIVEL_HASTE: 1, VEG_VAO: [1, 4], VEG_RASTEIRA: 80, VEG_RASTEIRA_VAO: 2, VEG_TENTA: 4, VEG_PROCURA: 6, VEG_GARANTE: 3000, VEG_GARANTE_N: 3, MANCHA_MIN_NOVA: 4,
   // Microambiente. Matéria orgânica "perto": ao menos MO_MIN células orgânicas no quadrado de lado
   // 2 × MO_RAIO + 1. Umidade da parede (fração de CAP, ×256) mais UMIDO_CHAO no chão e menos no teto;
   // abaixo de SECO é parede seca (pó e tufo). Gesso "perto" (agulhas): no quadrado de GESSO_RAIO.
@@ -699,7 +718,10 @@ export const RECIFE = Object.freeze({
   // ramifica com chance 1/RAMIFICA, até MICELIO_MAX células e MICELIO_PONTAS pontas. Fusarium: crosta
   // que avança pela superfície, até FUSARIUM_MAX células. Mixomiceto: rasteja uma célula por passo,
   // sem crescer; abre um arco novo na frente com chance 1/MIXO_ARCO.
-  PERIODO: 15, PASSO: 60, RAMIFICA: 7, MICELIO_MAX: 240, MICELIO_PONTAS: 14, FUSARIUM_MAX: 360, MIXO_ARCO: 9,
+  // Lote 24: o micélio e o Fusarium crescem por peça rasteira (várias células de uma vez), com chance
+  // PASSO_PECA/100 por passo, para andar perto do ritmo de células de antes; a peça procura a borda em até
+  // PECA_PROCURA células da colônia.
+  PERIODO: 15, PASSO: 60, PASSO_PECA: 5, PECA_PROCURA: 6, RAMIFICA: 7, MICELIO_MAX: 240, MICELIO_PONTAS: 14, FUSARIUM_MAX: 360, MIXO_ARCO: 9,
   // Toque. Uma colônia solta (perturbada e sem nenhuma célula encostada em sólido) vira detrito
   // (matéria orgânica, que cai); a busca da colônia para em GRUDA_MAX células (maior que isso fica).
   // Os que soltam esporos (actinomiceto, Trichoderma, cabeça do Aspergillus e do sinêmio) tocados

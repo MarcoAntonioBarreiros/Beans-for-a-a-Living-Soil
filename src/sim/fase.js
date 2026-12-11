@@ -5,7 +5,8 @@ import { Root } from './root.js';
 import { TEX, SENO, cosT, sinT, ladrilho, corQuartzo, corNodulo, corPelota, corPalha, corFibra, corCasca, corGesso } from './texturas.js';
 import { paletaDe, paintedOptions } from './pintura.js';
 import { validar } from './validacao.js';
-import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE, CONTA } from './recife.js';
+import { semearRecife, NOME_ESPECIE, NOME_ZONA_RECIFE, CONTA, carimbada, vcorDe } from './recife.js';
+import { rasterizar, gira } from './plantas.js';
 import { plantarColo } from './raizviva.js';
 
 // Gerador de fase (etapa G1 de docs/gerador-fase.md). A partir da semente, e só dela:
@@ -184,17 +185,27 @@ export class Gerador {
   // partida também, em `recife.crescem`); o resto da faixa nova vira galeria, e a parede nova é
   // revestida de coprólito, como a do gerador. Guarda a linha do centro, ponto a ponto (o caminho
   // do corpo da anécica).
-  galeriaDaMinhoca(recife) {
-    const { W, H, seed } = this, N = W * H, f = this.funda, gal = this.galerias[f.k];
-    const R = Math.max(f.r, F.ANEC_R_MINHOCA), RP = R + F.ANEC_REVESTE, r2 = R * R + R, p2 = RP * RP + RP;
+  // O traçado da galeria da anécica viva (pares x, y a cada 2 linhas) e os raios: o recife o consulta
+  // antes (Lote 24: a garantia de cada tipo em toda zona não semeia onde a galeria vai passar).
+  linhaDaMinhoca() {
+    const { H, seed } = this, f = this.funda;
+    const R = Math.max(f.r, F.ANEC_R_MINHOCA), RP = R + F.ANEC_REVESTE;
     const deriva = new Octave(seed, H + 300, 220, 1, 223 + f.k), tremor = new Octave(seed, H + 300, 40, 1, 220 + f.k);
     deriva.row(0); tremor.row(0);
-    const centro = new Int32Array(H + R + 4).fill(-1), linha = [];
-    this.trilha = []; this.trilhaRaio = R;
+    const linha = [];
     for (let cy = this.sup[f.x0] - R; cy <= H + R; cy += 2) {
       const t = Math.max(0, cy + 100);
-      const cx = f.x0 + (((deriva.at(t) - 128) * F.ANEC_SERPENTE) >> 7) + (((tremor.at(t) - 128) * F.ANEC_TREMOR) >> 7);
-      this.trilha.push(cx, cy); linha.push(cx, cy);
+      linha.push(f.x0 + (((deriva.at(t) - 128) * F.ANEC_SERPENTE) >> 7) + (((tremor.at(t) - 128) * F.ANEC_TREMOR) >> 7), cy);
+    }
+    return { linha, R, RP };
+  }
+  galeriaDaMinhoca(recife) {
+    const { W, H, seed } = this, N = W * H, f = this.funda, gal = this.galerias[f.k];
+    const { linha, R, RP } = this.linhaDaMinhoca(), r2 = R * R + R, p2 = RP * RP + RP;
+    const centro = new Int32Array(H + R + 4).fill(-1);
+    this.trilha = linha.slice(); this.trilhaRaio = R;
+    for (let k = 0; k < linha.length; k += 2) {
+      const cx = linha[k], cy = linha[k + 1];
       if (cy >= 0) { centro[cy] = cx; if (cy + 1 < centro.length) centro[cy + 1] = cx; }
     }
     // Faixa nova (aberta) e parede nova.
@@ -310,6 +321,44 @@ export class Gerador {
       const j = vai(c.y * W + c.x);
       c.x = j % W;
     }
+    // Lote 24: a planta (para a dobra e a luz) anda com as células dela.
+    // A que a galeria engoliu (ou cortou sem apoio) sai da lista.
+    if (recife.plantas) recife.plantas = recife.plantas.filter(p => {
+      if (!muda.has(p.ref) && zona[p.ref] === 2) return false;
+      const j = vai(p.ref), dx = (j % W) - (p.ref % W), dy = Math.floor(j / W) - Math.floor(p.ref / W);
+      p.x += dx; p.y += dy; p.ref = j;
+      if (this.mat[j] !== M.VIDA || this.sol[j] !== p.sol) return false;
+      const [nx, ny] = gira(0, 1, p.giro), chao = (x, y) => { const m = this.mat[y * W + x]; return m !== M.AR && m !== M.AGUA && m !== M.GAS && m !== M.VIDA && m !== M.MUCILAGEM; };
+      if (p.rasteira) {
+        // Rasteira: a coluna (pela normal) que a galeria deixou sem chão sai.
+        let x0 = W, y0 = H, x1 = 0, y1 = 0;
+        rasterizar(p.P, (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }, p.x, p.y, p.giro);
+        const minha = i => this.mat[i] === M.VIDA && this.sol[i] === p.sol, fora = [];
+        for (let y = Math.max(1, y0 - 4); y <= Math.min(H - 2, y1 + 4); y++) for (let x = Math.max(1, x0 - 4); x <= Math.min(W - 2, x1 + 4); x++) {
+          if (!minha(y * W + x)) continue;
+          let a = x, b = y;
+          while (minha(b * W + a)) { a += nx; b += ny; }
+          if (!chao(a, b)) fora.push(y * W + x);
+        }
+        for (const i of fora) { this.mat[i] = M.AR; this.sol[i] = this.solk[i] = 0; this.anchor[i] = 0; this.rgb[i * 3] = this.rgb[i * 3 + 1] = this.rgb[i * 3 + 2] = 0; }
+        return minha(j);
+      }
+      // Planta com haste que a galeria deixou com um pé fora do substrato (a parede andou, ou ficou
+      // outra colônia entre o pé e ela): sai inteira, nada flutua.
+      let solta = p.P.hastes.some(h => {
+        if (h.pai >= 0) return false;
+        const [u, v] = gira(Math.round(h.nos[0].x), Math.round(h.nos[0].y), p.giro);
+        return !chao(p.x + u + nx, p.y + v + ny);
+      });
+      // Ou cortada: alguma célula da forma já não é dela.
+      if (!solta) rasterizar(p.P, (x, y) => { const i = y * W + x; if (this.mat[i] !== M.VIDA || this.sol[i] !== p.sol) { solta = true; } }, p.x, p.y, p.giro);
+      if (!solta) return true;
+      rasterizar(p.P, (x, y) => {
+        const i = y * W + x;
+        if (this.mat[i] === M.VIDA && this.sol[i] === p.sol) { this.mat[i] = M.AR; this.sol[i] = this.solk[i] = 0; this.anchor[i] = 0; this.rgb[i * 3] = this.rgb[i * 3 + 1] = this.rgb[i * 3 + 2] = 0; }
+      }, p.x, p.y, p.giro);
+      return false;
+    });
     const pontos = [];
     for (let q = 0; q < linha.length; q += 2) if ((linha[q + 1] - this.sup[f.x0]) % 16 === 0) pontos.push(linha[q], linha[q + 1], R);
     pontos.push(linha[linha.length - 2], H + R, R);
@@ -906,13 +955,13 @@ export function gerarFase(semente, opcoes = {}) {
   }
   // O recife primeiro, como antes da P1 (os jardins aprovados não mudam). O colo da planta (P1) não
   // carimba nada: só escolhe o lugar; a planta nasce na partida e passa por cima do recife (ponte).
-  const recife = semearRecife(g, v);
+  const recife = semearRecife(g, v, opcoes.antigos ?? null);
   const colo = plantarColo(g, REDE, v);
   const especies = recife.porEspecie.map((n, e) => n ? `${n} ${NOME_ESPECIE[e]}` : '').filter(Boolean).join('; ');
   registro.push(`Recife: ${recife.colonias.length} colônias (${especies}); ${recife.crescem.length} crescem durante a partida; `
     + `${recife.canteiros.length} canteiros (${recife.jardins} de jardim, ${recife.desertos} de deserto), `
-    + `${recife.colonias.filter(c => c.estrato === 'arvore').length} árvores; `
-    + `no máximo ${recife.familiasMax} famílias de cor e ${recife.arvoresMax} árvores por tela. Superfície coberta: `
+    + `${recife.plantas.length} peças do Lote 24 (${recife.plantas.filter(p => !p.rasteira).length} com haste); `
+    + `no máximo ${recife.familiasMax} famílias de cor por tela (fora a vegetação do Lote 24). Superfície coberta: `
     + recife.cobertura.map((c, z) => `${NOME_ZONA_RECIFE[z]} ${c}%`).join(', ') + '.');
   // G4, depois do recife (os jardins aprovados não mudam): a galeria da anécica viva, alargada.
   registro.push(g.galeriaDaMinhoca(recife));
@@ -921,6 +970,20 @@ export function gerarFase(semente, opcoes = {}) {
   // lados do colo) e os insumos (calagem, superfosfato no sulco, estoques do óxido, bolsões anóxicos).
   const arsenal = recife.arsenal(colo.sulco, x => g.sup[x]);
   delete recife.arsenal;
+  // Lote 24: a galeria pode deixar uma célula de planta sozinha (o resto da peça foi engolido): sai.
+  for (let y = 1; y < g.H - 1; y++) for (let x = 1; x < g.W - 1; x++) {
+    const i = y * g.W + x;
+    if (g.mat[i] !== M.VIDA || !carimbada(g.solk[i])) continue;
+    let par = false;
+    for (let dy = -1; dy <= 1 && !par; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const j = i + dx + dy * g.W;
+      if ((dx || dy) && g.mat[j] === M.VIDA && g.sol[j] === g.sol[i] && CONTA[g.solk[j]] === CONTA[g.solk[i]]) { par = true; break; }
+    }
+    if (!par) { g.mat[i] = M.AR; g.sol[i] = g.solk[i] = 0; g.anchor[i] = 0; g.rgb[i * 3] = g.rgb[i * 3 + 1] = g.rgb[i * 3 + 2] = 0; }
+  }
+  // Lote 24: a cor carimbada da vegetação ((espécie << 24) | rgb), para o mundo (recife.js, tomVida).
+  const vcor = new Uint32Array(g.W * g.H);
+  for (let i = 0; i < vcor.length; i++) if (g.mat[i] === M.VIDA && carimbada(g.solk[i])) vcor[i] = vcorDe(g.solk[i], g.rgb[i * 3], g.rgb[i * 3 + 1], g.rgb[i * 3 + 2]);
   recife.arsenalFeito = arsenal;
   const ins = g.insumos(colo.colos, colo.meiaSolo, colo.reserva);
   registro.push(`Manejo: plantio ${g.manejo}${g.manejo === 'convencional' ? ' (pouca palha, agregados sem EPS, pé-de-grade logo abaixo da camada revolvida)' : ' (palhada inteira, agregados com EPS)'}. `
@@ -931,7 +994,7 @@ export function gerarFase(semente, opcoes = {}) {
     semente: semente | 0, sementeUsada: g.seed, sorteios: tentativa, width: g.W, height: g.H, manejo: g.manejo,
     anoxicos: ins.anoxicos, anoxicas: ins.anoxicas, colos: colo.colos, covas: covasG4(g, REDE),
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, palette: g.paleta(), mistura: g.mistura,
-    sol: g.sol, solk: g.solk, recife,
+    sol: g.sol, solk: g.solk, vcor, recife,
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
     trilha: g.trilha, trilhaRaio: g.trilhaRaio, raizesVivas: { plano: colo.plano }, validacao: v, registro,
@@ -966,7 +1029,7 @@ export function umidadeDaSafra(fase, safra) {
 export function faseOptions(fase, op = {}) {
   const eps = epsDaFase(fase);
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: umidadeDaSafra(fase, op.safra), rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
-    sol: fase.sol, solk: fase.solk, eps };
+    sol: fase.sol, solk: fase.solk, vcor: fase.vcor, eps };
   // G4: o que os sistemas vivos (minhocas, nematoides, raízes, argila) precisam saber da fase.
   const g4 = { faixas: fase.faixas, galerias: fase.galerias, trilha: fase.trilha, trilhaRaio: fase.trilhaRaio, raizes: fase.raizes, bolsoes: fase.bolsoes,
     rede: fase.rede, raizesVivas: fase.raizesVivas, anoxicas: fase.anoxicas,

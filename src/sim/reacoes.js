@@ -540,7 +540,7 @@ export class Reactions {
     w.cr[i] = (w.cr[i] + 3 * 176) >> 2; w.cg[i] = (w.cg[i] + 3 * 166) >> 2; w.cb[i] = (w.cb[i] + 3 * 146) >> 2;
     w.sol[j] = Math.max(0, w.sol[j] - CG.DESBOTA_GASTO);
     if (!w.sol[j]) w.solk[j] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
   }
   // Fixação: a água com P perde P para o óxido encostado (o óxido guarda até P_FIXA_MAX).

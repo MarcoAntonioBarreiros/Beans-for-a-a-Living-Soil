@@ -139,7 +139,9 @@ export function glyphs(w,x0,y0,width,height,out) {
 // partícula, rastro da partícula e pontos da mira do lançador.
 // CORPO: o colêmbolo (cor pronta como a partícula; a luz nele tem teto, LUZ.AURA_CORPO).
 // PELE (P1): a pele da raiz (render/raiz.js): cor pronta, como a partícula, mas sólida para a luz e a sombra.
-export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203,CORPO:204,PELE:205});
+// VEG: a vegetação do Lote 24 (render/luzveg.js): não segura a luz, sem relevo; a força da luz própria
+// vai no R da camada extra. (Na main a VEG era 205; na agua-a2, com a P1, o 205 é da pele.)
+export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203,CORPO:204,PELE:205,VEG:206});
 // Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
 // laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
 const ACID = [200, 140, 255];

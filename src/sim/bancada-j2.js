@@ -39,7 +39,7 @@ export const PISO = 64;
 export function cena(w = W, h = H) {
   const n = w * h;
   return { width: w, height: h, mat: new Uint8Array(n), wat: new Uint8Array(n), rgb: new Uint8Array(n * 3), anchor: new Uint8Array(n),
-    sol: new Uint8Array(n), solk: new Uint8Array(n), eps: new Uint8Array(n),
+    sol: new Uint8Array(n), solk: new Uint8Array(n), eps: new Uint8Array(n), vcor: new Uint32Array(n),
     bio: new Uint8Array(n), nit: new Uint8Array(n), nh4: new Uint8Array(n), no3: new Uint8Array(n), exs: new Uint8Array(n), seen: new Map() };
 }
 // Uma célula: material, cor (da lista do material, por hash), âncora e umidade de repouso. A água e o
@@ -293,7 +293,7 @@ export function colar(s, f, eps, x0, y0, sx, jw, jh, sy = 0) {
     if (fx < 0 || fy < 0 || fx >= f.width || fy >= f.height) continue;
     const j = fy * f.width + fx, i = (sy + y) * s.width + sx + x;
     s.mat[i] = f.mat[j]; s.wat[i] = f.wat[j]; s.anchor[i] = f.anchor[j];
-    s.sol[i] = f.sol[j]; s.solk[i] = f.solk[j]; s.eps[i] = eps[j];
+    s.sol[i] = f.sol[j]; s.solk[i] = f.solk[j]; s.eps[i] = eps[j]; if (f.vcor) s.vcor[i] = f.vcor[j];
     s.rgb[i * 3] = f.rgb[j * 3]; s.rgb[i * 3 + 1] = f.rgb[j * 3 + 1]; s.rgb[i * 3 + 2] = f.rgb[j * 3 + 2];
   }
 }
@@ -320,6 +320,12 @@ function manejo() {
   colar(s, direto, epsDaFase(direto), x0, y0, 2, F.jw, H);
   colar(s, conv, epsDaFase(conv), x0, y0, 2 + F.jw + 2, F.jw, H);
   separar(s, 0); separar(s, 2 + F.jw); separar(s, W - 2);
+  // Lote 24: o jardim novo cobre toda a superfície deste trecho e protege o solo da enxurrada; a
+  // bancada compara o solo dos dois manejos, então a vegetação sai dos dois lados (como estava na main,
+  // onde o trecho era quase nu).
+  for (let i = 0; i < s.mat.length; i++) if (s.mat[i] === M.VIDA) {
+    s.mat[i] = M.AR; s.anchor[i] = 0; s.wat[i] = 0; s.sol[i] = s.solk[i] = 0; s.vcor[i] = 0; s.rgb[i * 3] = s.rgb[i * 3 + 1] = s.rgb[i * 3 + 2] = 0;
+  }
   const lados = [[2, 1 + F.jw], [4 + F.jw, 3 + 2 * F.jw]];
   return {
     scene: deFase(s, direto),

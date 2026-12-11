@@ -1,5 +1,5 @@
 import { FUNDOS,cover,ladrilhar } from '../render/fundos.js';
-import { P } from '../sim/params.js';
+import { P, LUZ } from '../sim/params.js';
 
 // Interruptores da cena de teste: fundo, cor que viaja e sprites de escala; semente e reinício.
 // Só desenho e navegação, exceto a chuva, que entra na simulação como ação (reproduzível).
@@ -63,6 +63,22 @@ export function teste(renderer,seed,sim,charge,options={}) {
     slider('Luz no solo',0.2,0.95,0.01,()=>light.solo,v=>{light.solo=v;});
     slider('Relevo',0,3,0.05,()=>light.relief,v=>{light.relief=v;});
     slider('Detalhe',0,3,0.05,()=>light.detail,v=>{light.detail=v;});
+    // Lote 24: a luz própria da vegetação (só desenho; o endereço guarda a escolha, ?luzveg=50).
+    const veg=options.luzVeg;
+    if(veg){
+      const l=document.createElement('label'), s=document.createElement('select');
+      l.textContent='Luz da vegetação ';
+      for(const pc of LUZ.VEG.NIVEIS){
+        const o=document.createElement('option');o.value=pc;o.textContent=pc+'%';o.selected=pc/100===veg.nivel;s.append(o);
+      }
+      s.onchange=()=>{
+        veg.nivel=Number(s.value)/100;
+        const q=new URLSearchParams(location.search);q.set('luzveg',s.value);history.replaceState(null,'','?'+q);
+      };
+      l.append(s);bar.append(l);
+      // A poça de luz em volta (como na prévia); desligada, só a planta acende.
+      check('Poça da vegetação',veg.poca,v=>{veg.poca=v;});
+    }
   }
   if(!options.fase){
     check('Cor viaja',renderer.viaja,v=>{renderer.viaja=v;});

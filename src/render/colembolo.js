@@ -57,6 +57,7 @@ const CERDA_L = [2.3, 3.1, 4.0, 5.0], CERDA_PAR = [[0.78, 0.70], [0.10, 1]];
 // Altura da barriga sobre o apoio: de pé (as patinhas aparecem) e deitado; do eixo à barriga.
 const BARRIGA = [2.3, 0.5], VENTRE = 6;
 
+export const contatoColembolo = { x: 0, y: 0, face: 1, pontos: [] };
 export async function carregarColembolo() { /* o corpo é desenhado por código: não há imagem a carregar */ }
 
 // ---------- Medidas no corpo (E1, B2), no gabarito, antes da deformação ----------
@@ -371,6 +372,16 @@ export function pintarColembolo(view, col, w, tick) {
 
   // 1. O lado de lá: patinhas e antena, atrás do corpo.
   const membros = morto ? membrosMorto() : calcularMembros(col, w, apoiado, deita), fios = [];
+  // Lote 24 (dobra das plantas, só desenho): os colisores do corpo, das patinhas e das antenas, como na
+  // página aprovada (plantas-verlet.js). Ficam para o próximo quadro em `contatoColembolo`.
+  contatoColembolo.x = cx; contatoColembolo.y = cy; contatoColembolo.face = pose.fx < 0 ? -1 : 1;
+  const cs = contatoColembolo.pontos; cs.length = 0;
+  for (const i of [0, 2, 4, 6]) cs.push({ x: vx[i], y: vy[i], r: i === 6 ? 7 : 5.5 });
+  for (const m of membros) {
+    const p = m.pts;
+    if (m.antena) { for (let q = 2; q < p.length; q += 2) cs.push({ x: p[q], y: p[q + 1], r: 1 }); continue; }
+    cs.push({ x: p[2], y: p[3], r: 1.5 }, { x: (p[0] + p[2]) / 2, y: (p[1] + p[3]) / 2, r: 1.5 });
+  }
   membros.forEach((m, k) => { if (m.longe) fios[k] = desenharMembro(m); });
   // Fúrcula: só aparece no salto (curta, como nos hipogastrurídeos); bate para trás e para baixo e recolhe.
   if (!morto && col.furcula > 0) {

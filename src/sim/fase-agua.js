@@ -2,7 +2,8 @@ import { M, P, CAP, FASE as F, FASE_AGUA as A, RAIZ_P1, SOL } from './params.js'
 import { hash } from './rng.js';
 import { Gerador, REDE, PAREDE, FAIXA, ruido } from './fase.js';
 import { validar } from './validacao.js';
-import { semearRecife, ESPECIE, corEspecie, NOME_ESPECIE } from './recife.js';
+import { semearRecife, ESPECIE, corEspecie, NOME_ESPECIE, carimbada, vcorDe } from './recife.js';
+import { rasterizar } from './plantas.js';
 import { J2 } from './nematoide.js';
 import { planoDoColo, LATERAL } from './raiz-forma.js';
 import { Raizes } from './raizviva.js';
@@ -46,6 +47,8 @@ export const FUN = Object.freeze({ LAGO: 1, GARGALO: 2, BARRAGEM: 3, FUNIL: 4, T
   TRANSBORDO: 11, ACIDO: 12, TOCA: 13, MAE: 14, LINGUA: 15, MARGEM: 16 });
 
 class GeradorAgua extends Gerador {
+  // Sem minhoca nesta fase: a galeria da anécica não existe (o recife do Lote 24 a consulta).
+  linhaDaMinhoca() { return { linha: [], RP: 0 }; }
   constructor(semente) {
     super(semente, 'direto', { W: A.W, H: A.H, faixas: A.FAIXAS });
     this.corredores = [];
@@ -719,8 +722,18 @@ function tentar(s, semente, op, registro, tentativa) {
     ...pecas, planta: { x: nos.P1.x, y: nos.P1.y }, lago: { x: g.lago.x, y: lago.nivel - 10 }, calcario: { x: g.sobTampao.x, y: g.sobTampao.y }, barragem: { x: bar.x, y: bar.y1 + 16 },
     raiz: { x: ponta.x, y: ponta.y - 14 }, acido: { x: g.margem.x, y: g.margem.y },
   };
+  // Lote 24 (vegetação aprovada, vinda da main): a planta que as zonas de função, a raiz ou as
+  // galerias abertas depois cortaram sai da lista da dobra e da luz (as células que sobraram ficam
+  // como recife parado); a cor carimbada vai para o mundo, como na fase normal.
+  if (recife.plantas) recife.plantas = recife.plantas.filter(p => {
+    let inteira = true;
+    rasterizar(p.P, (x, y) => { const i = y * W + x; if (g.mat[i] !== M.VIDA || g.sol[i] !== p.sol) inteira = false; }, p.x, p.y, p.giro);
+    return inteira;
+  });
+  const vcor = new Uint32Array(W * H);
+  for (let i = 0; i < W * H; i++) if (g.mat[i] === M.VIDA && carimbada(g.solk[i])) vcor[i] = vcorDe(g.solk[i], g.rgb[i * 3], g.rgb[i * 3 + 1], g.rgb[i * 3 + 2]);
   return {
-    agua: true, semente, sementeUsada: g.seed, width: W, height: H, manejo: 'direto',
+    agua: true, semente, sementeUsada: g.seed, width: W, height: H, manejo: 'direto', vcor,
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, sol: g.sol, solk: g.solk, eps, funcao: g.funcao, palette: g.paleta(),
     faixas: { superficie: g.sup, peTopo: g.peTopo, peBase: g.peBase, fundo: g.fundo, supProf: g.supProf },
     galerias: g.galerias, camaras: g.camaras, corredores: g.corredores, raizes: g.raizes, bolsoes: g.bolsoes, palhas: g.palhas,
@@ -765,7 +778,7 @@ function linguaDoFusarium(g, no, sol) {
 // As opções do World da fase da água (como faseOptions, sem safra e sem clima).
 export function faseAguaOptions(fase) {
   const scene = { width: fase.width, height: fase.height, mat: fase.mat, wat: fase.wat, rgb: fase.rgb, anchor: fase.anchor, palette: fase.palette,
-    sol: fase.sol, solk: fase.solk, eps: fase.eps };
+    sol: fase.sol, solk: fase.solk, vcor: fase.vcor, eps: fase.eps };
   const g4 = { agua: true, fase, faixas: fase.faixas, galerias: fase.galerias, raizes: fase.raizes, bolsoes: fase.bolsoes, rede: fase.rede,
     raizesVivas: null, anoxicas: null, caminho: fase.validacao?.caminho ?? null, folga: fase.validacao?.folga ?? F.FOLGA,
     bocas: [{ x: fase.boca.x, y: fase.boca.y, r: 14, viva: true }], abrigos: fase.validacao?.abrigos ?? [], safra: null, manejo: 'direto', dia: fase.dia };

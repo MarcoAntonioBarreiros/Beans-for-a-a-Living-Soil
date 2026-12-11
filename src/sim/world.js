@@ -65,6 +65,8 @@ export class World {
     this.solk = new Uint8Array(size);
     // Brilho das reações (emissão por alguns tiques, no lugar da reação). Só o render lê.
     this.glow = new Uint8Array(size);
+    // Lote 24: a cor carimbada da vegetação ((espécie << 24) | rgb; recife.js, carimbada).
+    this.vcor = new Uint32Array(size);
     // Livro-caixa do gás: criado por reações e o que passou para o ar simulado.
     this.gasLedger = { criado: 0, escapou: 0, queimado: 0 };
     // J2: ferro que a pioverdina capturou (o complexo sai da água; a Pseudomonas o usa na Parte B).
@@ -105,12 +107,12 @@ export class World {
     const bio = this.bio.freeze(offset, end), wat = this.wat.slice(offset, end);
     this.cold.set(page, { mat: this.mat.slice(offset, end), flags: this.flags.slice(offset, end),
       wat, bio, cr: this.cr.slice(offset, end), cg: this.cg.slice(offset, end), cb: this.cb.slice(offset, end), anchor: this.anchor.slice(offset, end),
-      vx: this.vx.slice(offset, end), vy: this.vy.slice(offset, end), sol: this.sol.slice(offset, end), solk: this.solk.slice(offset, end),
+      vx: this.vx.slice(offset, end), vy: this.vy.slice(offset, end), sol: this.sol.slice(offset, end), solk: this.solk.slice(offset, end), vcor: this.vcor.slice(offset, end),
       tiqueCongelada: this.tick, agua: sum(wat), biomassa: bio.biomassa });
   }
   descongelar(page, offset) {
     const data = this.cold.get(page);
-    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor', 'vx', 'vy', 'sol', 'solk']) this[key].set(data[key], offset);
+    for (const key of ['mat', 'wat', 'flags', 'cr', 'cg', 'cb', 'anchor', 'vx', 'vy', 'sol', 'solk', 'vcor']) this[key].set(data[key], offset);
     this.bio.restore(offset, data.bio);
     this.cold.delete(page);
   }
@@ -132,7 +134,7 @@ export class World {
     else this.dormantWater += sum(this.wat.subarray(outgoing, outgoing + n));
     const target = down ? 0 : n, start = down ? n : 0, end = down ? size : size - n;
     const blank = down ? size - n : 0;
-    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor, this.vx, this.vy, this.sol, this.solk, this.glow]) {
+    for (const layer of [this.mat, this.flags, this.wat, this.cr, this.cg, this.cb, this.anchor, this.vx, this.vy, this.sol, this.solk, this.glow, this.vcor]) {
       layer.copyWithin(target, start, end);
       layer.fill(0, blank, blank + n);
     }

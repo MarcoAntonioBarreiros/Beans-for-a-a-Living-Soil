@@ -7,7 +7,7 @@ import { paintedOptions } from '../src/sim/pintura.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
 import { diaDoRoteiro, veranicoLongo } from '../src/sim/clima.js';
 import { experimento } from '../src/sim/bancada-c1.js';
-import { tomDaAgua } from '../src/sim/recife.js';
+import { tomDaAgua, ESPECIE as E } from '../src/sim/recife.js';
 import { tingir } from '../src/sim/recife-agua.js';
 
 // C1, Parte B (ajuste do B3, pedido do Marco em 08/12; docs/decisoes.md): a cor do recife só vai embora
@@ -33,7 +33,8 @@ function foto(w) {
   for (let i = 0; i < w.mat.length; i++) {
     if (w.mat[i] !== M.VIDA) continue;
     s += luma([w.cr[i], w.cg[i], w.cb[i]]); n++;
-    if (Math.min(w.cr[i], w.cg[i], w.cb[i]) >= 190) brancas++;
+    // O micélio é branco no desenho do Lote 24 (e cresce durante a partida): fica fora da conta.
+    if (Math.min(w.cr[i], w.cg[i], w.cb[i]) >= 190 && w.solk[i] !== E.MICELIO) brancas++;
   }
   return { luma: s / n, brancas };
 }

@@ -3133,6 +3133,128 @@ plastrão para mergulhar, ou um tiro que afunde. **Decisão do Marco (11/12):**
 - A barragem passa a abrir por baixo (galeria seca) ou por cima (da água).
 Detalhes de afinação e medidas: ver a entrega da A2 abaixo.
 
+## 2026-12-11 — Direção: jogo primeiro; a vegetação aprovada (Lote 24) entra no jogo
+
+### O que o Marco decidiu
+- **Jogo primeiro, não simulador.** A ciência é opção, nunca veto a uma ideia dele. Sai a regra "nada
+  decorativo que possa ser confundido com processo físico ou biológico" (removida do `AGENTS.md`).
+- **A tarefa da vez fica num arquivo só, `docs/tarefa.md`**, sobrescrito a cada entrega. O `AGENTS.md`
+  aponta para ele e guarda só o que não vence com a etapa.
+- **A vegetação do Lote 24 e a luz dela estão aprovadas** na página de teste ("Ficou bom assim...
+  Envie que vou pedir para integrar no jogo"). O material aprovado está em
+  `deep-roots-arte\A2\oficiais\lote24-vegetacao\`.
+- **Ordem:** primeiro a vegetação e a luz dela no jogo que está no ar; depois a fase da água.
+- **Base da vegetação: a `main` pura** (branch `vegetacao-v1`). Nada da `luz-l2`, da `lugares-l1` nem
+  da `agua-a1`.
+- **As plantas antigas sem peça saem da fase:** sinêmio, Stemonitis, levedura, actinomiceto e a rede
+  amarela de mixomiceto. Trichoderma e as colônias do arsenal ficam como estão (são munição).
+- **Sem diferença entre a vegetação da superfície e a do fundo**, sem prateleira e sem planta em cima
+  de planta. A vegetação responde ao toque.
+
+### O que foi reprovado nesta data (fica nas branches, não entra)
+- `lugares-l1`: a luz do recife (luz somada em cima da planta até estourar; planta virando contorno
+  apagado).
+- `agua-a1`: a cena `?cena=sede` (cavidades em caixa, solo em faixas retas: "parece gráfico de 8
+  bit"). A fase da água será refeita dentro da fase gerada, com galerias orgânicas e os 12 blocos do
+  diagrama do Marco, numa tarefa própria. O `docs/fase-agua.md` daquelas branches não vale mais.
+
+## 2026-12-11 — Lote 24 no jogo, Parte 1: a forma (branch `vegetacao-v1`)
+
+Pedido do Marco: `docs/tarefa.md`. As peças (`src/sim/pecas.js`) e o gerador (`src/sim/plantas.js`) são
+os aprovados, em módulo; o `semearRecife` mantém a lógica dos canteiros (manchas de jardim e de deserto,
+o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na integração:
+
+- **Cada pixel vira célula `M.VIDA`** com a espécie da parte (a regra de jogo) e a cor do pixel. A cor
+  carimbada fica numa camada nova do mundo, `vcor` ((espécie << 24) | rgb); o `tomVida` a usa como base,
+  e a seca e o ácido continuam agindo por cima. Cada parte tem também uma cor chapada (`PLANA`) para o
+  que nasce sem peça.
+- **Sem limite de famílias por tela para a vegetação nova** (o jardim denso da prévia não cabe nele); o
+  limite continua para o Trichoderma e os minerais.
+- **Minerais** como antes, pelo microambiente (`RECIFE.MINERAIS`, chance por canteiro).
+- **Chão plano na largura dos pés**: a planta com haste só nasce onde o apoio é contínuo na largura dos
+  pés mais `VEG_PLANO` de cada lado, com degrau de até `VEG_DESNIVEL_HASTE` (1) célula; cada pé encosta
+  no substrato. Rasteira: degrau até `VEG_DESNIVEL`, e só ficam as colunas que descem até o substrato
+  pelos próprios pixels. Colônia não conta como chão (nada em cima de planta, nem rasteira sobre rasteira).
+- **A planta fica com todos os pedaços apoiados** (o tufo de esporângios tem uma haste por pé); a colônia
+  antiga continua só com o maior. Pixel sozinho, cortado do resto, sai.
+- **Cada tipo em toda zona:** depois dos canteiros, o que faltou numa zona procura lugar (`VEG_GARANTE`
+  tentativas, até `VEG_GARANTE_N` por zona), longe de onde a galeria da minhoca vai passar. Exceção
+  medida: o fundo da semente 1 só tem paredes curvas, e os pés do musgo (7 a 13 células) não cabem; a
+  regra do chão plano vale mais.
+- **A galeria da minhoca (G4) anda depois do recife:** a planta que ela corta ou deixa com pé fora do
+  substrato sai inteira; a rasteira perde as colunas sem chão; a lista de plantas acompanha as células.
+- **A alga não nasce:** a fase gerada não tem água parada (0 células de água nas sementes 1 e 3). O
+  gerador dela está pronto para a fase da água.
+- **O micélio e o Fusarium crescem por peça rasteira** (`pecaRasteira`), já assentada e girada com o
+  apoio, com chance `PASSO_PECA` por passo, procurando a borda em até `PECA_PROCURA` células.
+- **A célula viva se liga à vizinha viva também pela diagonal** (`materials.js`, `vida`): as hastes
+  desenhadas andam na diagonal, e sem isso a copa cortada ficava no ar. O apoio continua sendo o
+  contato direto.
+- **Bancadas:** a "recife por família" (C1 B3) gera a fase com a Stemonitis, o actinomiceto e a rede de
+  volta (opção `antigos` do `gerarFase`, desenho antigo), para as regras da família continuarem à vista
+  e testadas (decisão do Marco: "crie os que faltam"). Na "manejo" (J2) a vegetação sai dos recortes: o
+  jardim novo cobria toda a superfície do trecho e a enxurrada não chegava ao solo.
+- **Arsenal nos abrigos:** pela decisão do J2 os abrigos não barram o arsenal; o teste do recife agora
+  diz isso (antes passava por acaso).
+- **A bancada por família escolhe a rede rasa com ar em cima** (pé e cabeça do esporângio): com o
+  jardim novo, a maior rede rasa da semente ficou sob um teto e não frutificava.
+- **O protozoário que nasce com o centro no sólido** (o anel ajustado numa quina; na semente 3, numa
+  Cladonia) é descartado no povoamento da fase.
+- **No teste do desbotado (B3), o micélio fica fora da conta de células brancas:** ele é branco no
+  desenho aprovado e cresce durante a partida.
+- Os testes de forma antiga (árvores, estratos, arquiteturas, cobertura que rareia com a fundura) foram
+  reescritos para a forma nova; os de regra ficam.
+
+## 2026-12-11 — Lote 24 no jogo, Parte 2: a dobra (branch `vegetacao-v1`)
+
+- **A dobra é só desenho** (`src/render/plantas.js`): Verlet como em `plantas-verlet.js` da prévia
+  (rigidez por tipo, amortecimento 0,12, 6 iterações), empurrada pelos pontos do corpo, das patas e
+  das antenas do colêmbolo (`contatoColembolo`, `render/colembolo.js`) ao longo da tangente do apoio.
+  O desenho apaga a planta em repouso e pinta a dobrada com a cor das células vivas dela; o mundo não
+  muda (o teste confere o mesmo hash com a dobra ligada e desligada). `?dobra=0` desliga.
+- Só as plantas com haste dobram; as rasteiras não (como na prévia).
+
+## 2026-12-11 — Lote 24 no jogo, Parte 3: a luz da vegetação (branch `vegetacao-v1`)
+
+- **A peça acesa e o brilho entram no M5** como uma classe própria do desenho (`DRAW.VEG`, 205): a
+  vegetação não barra a luz e não recebe relevo; a peça que dá luz emite (brilho sobe até 1,3×, o matiz
+  fica) e o bloom sai com a forma dela; o pixel da vegetação não passa de `LUZ.VEG.TETO` num canal,
+  para não lavar para branco. Quem acende e os pulsos: a tabela do `LEIA-integracao.md` e o
+  `scripts/luz.js` da prévia (`LUZ.VEG`). O conídio, o esporângio e o chapéu acendem só a cabeça (mapa
+  por célula feito do carimbo); as rasteiras acendem inteiras.
+- **A poça não vem da grade do M5** (`LUZ.VEG.GRADE` 0). Na grade, a luz de uma peça fina virava uma
+  casca estreita na face do sólido, estourada com ganho e apagada sem ele ("quase backlighting",
+  reprovada pelo Marco). A poça da prévia, com o corte de 5 células no chão, também foi trocada.
+- **Decisão do Marco (11/12): o solo é translúcido.** A luminescência ilumina de leve a textura do solo
+  em volta, com decaimento longo e suave, como luz ambiente (`render/luzveg.js`). Em cada raio a luz
+  perde por célula (solo 7%, pedra e quartzo 15%); raio = tabela × 1,8; curva 0,8 × (1 − u²)^2,5; soma
+  das fontes com teto suave 0,9 × (1 − exp(−soma/0,9)); cor com 25% de branco; amostra de 2 × 2
+  células presa ao mundo, borrão de 1 amostra, filtrada na tela e somada à luz da cena sem relevo. O
+  seletor muda só a força.
+- A poça é calculada na CPU, por fonte (um carimbo guardado, refeito quando o chão muda), no máximo
+  `POCA_POR_QUADRO` por quadro; a poça nova acende em `POCA_ACENDE` segundos, para a luz não estalar
+  ao entrar numa região. Desenho só: não lê nem muda a simulação além de olhar o material.
+- Seletor "Luz da vegetação" (0/50/100/150/200%, padrão 100) no kit de teste e em `?luzveg=`; caixa
+  "Poça da vegetação" e `?poca=0` para comparar sem a poça. `LUZ.AMBIENTE`, exposição e bloom geral não
+  mudaram.
+- Tremido da grade de luz, medido com a simulação parada e a câmera andando 1 célula por quadro (vista
+  da semente 3 em x 300, y 60; % de pixels cujo brilho muda mais de 2 níveis depois de alinhar o
+  quadro, contando fundo em paralaxe e animações, por isso maior que os 6,7% da medida de 11/12):
+  `main` 39,5%; `vegetacao-v1` a 0% 40,7%; a 100% 45,7%. A poça é presa ao mundo; o que sobe vem do
+  brilho das peças na grade do M5, presa à câmera (limite conhecido, não corrigido aqui).
+- Custo da poça na CPU, na vista inicial da semente 3: 3,9 ms por quadro (a casca anterior, 2,1 ms);
+  0,35 ms por poça nova, uma vez.
+- O Marco aprovou à noite ("perfeito"); o dia talvez precise de ajuste, a ver depois.
+
+## 2026-12-11 — Organização: o que está aprovado
+
+- **A `main` é a única versão oficial** e só recebe o que o Marco aprovou; **o site publica sempre a
+  `main`** (o GitHub Pages voltou da `luz-l2` para a `main` em 11/12).
+- Aprovado e na `main` em 11/12: a vegetação do Lote 24 (`vegetacao-v1`: forma, dobra e luz).
+- **Não aprovado, fora da `main`:** `luz-l2` (luz sem tremor), `lugares-l1` (luz do recife,
+  reprovada), `planta-p1`, `agua-a1` e `agua-a2`.
+- Cada aprovação nova entra aqui com a data, no mesmo commit que a leva à `main`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

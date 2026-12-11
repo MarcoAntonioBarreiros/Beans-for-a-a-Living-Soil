@@ -1,5 +1,6 @@
 import { CAP, P, M, LUZ, SOL } from '../../sim/params.js';
 import { ESPECIE } from '../../sim/recife.js';
+import { DRAW } from '../../sim/snapshot.js';
 const f = v => Number(v).toFixed(4);
 
 // Cena pintada (?cena=teste). Cada sólido mostra a cor do seu grão (a que viaja com ele); a umidade
@@ -89,6 +90,21 @@ void main(){
     vec4 t=texelFetch(uTint,p,0);
     float g=texelFetch(uExtra,p,0).r;
     color=vec4(mix(behind(p,world),t.rgb,t.a),1.);emission=vec4(t.rgb*g*${f(LUZ.EMISSAO)}/ENC,1.);return;
+  }
+  // Vegetação do Lote 24 (render/luzveg.js): a cor do desenho, chapada (sem relevo nem umidade; a
+  // seca e o ácido já estão na cor da célula; a mancha do ácido por cima, como no grão). A que dá luz
+  // fica acesa: o brilho sobe mantendo o matiz (até VEG.QUENTE_MAX vezes, sem lavar para o branco) e
+  // emite essa cor, com a força que veio no R da camada extra (0 a 1 = 0 a 2).
+  if(m==${DRAW.VEG}){
+    vec4 x=texelFetch(uExtra,p,0);
+    vec3 c=texelFetch(uTint,p,0).rgb;
+    if(x.a>0.)c=mix(c,c*vec3(.75,.45,1.3)+vec3(.10,.02,.22),x.a);
+    color=vec4(c,1.);
+    if(x.r>0.){
+      float k=min(${f(LUZ.VEG.QUENTE_MAX)},${f(LUZ.VEG.QUENTE_ALVO / 255)}/max(max(c.r,max(c.g,c.b)),.01));
+      emission=vec4(min(c*k,vec3(1.))*x.r*2.*${f(LUZ.VEG.EMISSAO)}/ENC,1.);
+    }
+    return;
   }
   if(m>=200){
     vec3 c=texelFetch(uTint,p,0).rgb;

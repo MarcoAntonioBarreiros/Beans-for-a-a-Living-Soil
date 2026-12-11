@@ -4,6 +4,7 @@ import { painelJ2 } from './j2.js';
 import { painelE1 } from './e1.js';
 import { painelC1 } from './c1.js';
 import { painelP1 } from './p1.js';
+import { painelVegetacao } from './vegetacao.js';
 import { CLIMA } from '../sim/params.js';
 
 // Depuração do gerador de fase (só desenho e navegação): camada da rede sobre a tela, mapa da fase
@@ -64,6 +65,7 @@ export function painelFase(fase, view, bar, sim = null, custo = null) {
   const e1 = sim ? painelE1(fase, sim, aside, levar) : null;
   const c1 = sim ? painelC1(fase, sim, aside, levar, custo) : null;
   const p1 = sim ? painelP1(fase, sim, aside, levar) : null;
+  if (fase.recife?.plantas) painelVegetacao(fase, aside, sim ? levar : ir);
   let irVisto = null;
   tela.addEventListener('pointerdown', e => { irPara(e); tela.setPointerCapture(e.pointerId); });
   tela.addEventListener('pointermove', e => { if (e.buttons) irPara(e); });
