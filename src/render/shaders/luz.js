@@ -27,7 +27,7 @@ bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
 export const seed = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uEmit,uState,uColor;
+uniform sampler2D uEmit,uState,uColor,uEdge;
 uniform ivec2 uView,uOff;
 uniform int uD,uFlashN;
 uniform float uGain;
@@ -54,7 +54,11 @@ void main(){
   if(n>1)e=mix(e,sum/float(n),.5);
   e*=uGain;
   float t=clamp((lum/float(max(n,1))-.12)/.45,0.,1.);
-  float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.66+.23*t):water*2>=max(n,1)?.5:0.;
+  // Na beira da janela, as células da amostra que ficaram fora dela (contadas no mundo, luz.js):
+  // o tipo sai da amostra inteira, e não muda quando a câmera anda.
+  ivec4 eo=ivec4(texelFetch(uEdge,q,0)*255.+.5);
+  int nt=max(n+eo.r,1);solid+=eo.g;water+=eo.b;hard+=eo.a;
+  float type=solid*2>=nt?(hard*2>=nt?1.:.66+.23*t):water*2>=nt?.5:0.;
   if(type<.65){
     vec2 c=vec2(base)+float(uD)*.5;
     for(int k=0;k<uFlashN;k++){
@@ -106,7 +110,8 @@ void main(){
   vec3 sk=vec3(0.);
   if(q.y==0){
     if(uTop==1)sk=uSkyTop;
-    // Janela abaixo do topo (fase gerada): o céu que desceu pelas colunas abertas até aqui (CPU).
+    // Janela abaixo do topo (fase gerada): o céu que desceu até esta linha (CPU, com a abertura
+    // para os lados e, no sólido, a face); a água tinge abaixo, como nas outras linhas.
     else if(uCol==1)sk=uSkyTop*texelFetch(uSkyCol,ivec2(q.x,0),0).r;
   }else{
     float wsum=0.;
