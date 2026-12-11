@@ -481,12 +481,33 @@ export class Reactions {
   fizz(w, i, j) {
     w.sol[j] = Math.max(0, w.sol[j] - P.ACID_COST_CA);
     if (!w.sol[j]) w.solk[j] = 0;
+    this.efervescer(w, i);
+    this.glow(w, j, 140);
+  }
+  // A gota de ácido grudada (no teto ou escorrendo na parede) também ataca o calcário em que encosta:
+  // a mesma efervescência, com o ácido saindo da gota (partícula k), no ritmo REA_ACID_CA.
+  fizzGota(w, i, parts, k) {
+    parts.sol[k] = Math.max(0, parts.sol[k] - P.ACID_COST_CA);
+    if (!parts.sol[k]) parts.solk[k] = 0;
+    this.counts.efervescencia++;
+    this.efervescer(w, i);
+    // A gota está no ar: a bolha de CO₂ sai para o ar da cavidade (ar simulado) e a gota entra no
+    // buraco que abriu (continua grudada, comendo, enquanto tiver força).
+    const x = i % w.width, y = w.top + Math.floor(i / w.width);
+    if (this.air) {
+      w.mat[i] = M.AR; w.solk[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
+      this.air.deposit(w, x, y, SOL.CO2);
+      w.gasLedger.escapou++;
+      parts.x[k] = x * 256 + 128; parts.y[k] = y * 256 + 128;
+    }
+  }
+  efervescer(w, i) {
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
     w.mat[i] = M.GAS; w.anchor[i] = 0; w.wat[i] = 0; w.vx[i] = w.vy[i] = 0; w.sol[i] = 0; w.solk[i] = SOL.CO2; w.flags[i] = 0;
     const g = w.palette?.[M.GAS], h = hash(w.seed, w.tick, i, 94);
     if (g?.length) { const c = 3 * (h % (g.length / 3)); w.cr[i] = g[c]; w.cg[i] = g[c + 1]; w.cb[i] = g[c + 2]; }
     w.gasLedger.criado++;
-    this.glow(w, i, 200); this.glow(w, j, 140);
+    this.glow(w, i, 200);
     // Sem saída para o ar (cavidade fechada), o CO₂ novo faz pressão.
     this.pressure.produced(w, i, P.GAS_PROD);
     w.poreVersion++; w.touch(x, y);

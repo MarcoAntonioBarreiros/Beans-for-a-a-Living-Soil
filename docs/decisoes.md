@@ -3058,6 +3058,68 @@ Aprovado pelo Marco e levado à main em 10/12/2026.
 - A vegetação aprovada (Lote 24) está sendo levada ao jogo na `vegetacao-v1`, a partir da `main` pura.
   Entra na fase da água por merge, depois de aprovada.
 
+## 2026-12-11 — Etapa A da fase da água (`?cena=agua`), na `agua-a2`
+
+### O que entrou
+- `src/sim/fase-agua.js`: a fase de 1.440 × 896 (3 × 4 blocos de 480 × 224) feita pelo `Gerador` da
+  fase normal (galerias sinuosas, câmaras, recife, texturas), sem retângulo, sem poço reto e sem a
+  faixa de pedra. As zonas de função (lago, gargalo, barragem, funil, tampão, queda, calha, bacia,
+  ninho, desvio, transbordo, lago de ácido, margem, toca, colônias-mãe, língua) ficam marcadas numa
+  camada própria (`funcao`), e o recife não cresce nelas. A raiz é a da P1, crescida até o dia
+  `RAIZ_DIA` (2,25) antes de abrir a bacia; a bacia, a calha e o desvio são abertos em volta da ponta
+  da lateral escolhida. Na fase, a raiz não cresce (`parada`). Sem `Clima`, sem minhoca.
+- Garantias medidas a cada semente (o gerador tenta outra semente até 4 vezes): lago ≥ 6.000;
+  ácido ≥ `ACIDO_MIN`; colônias-mãe ≥ 240; 8 J2; barragem com 10 a 14 no ponto mais fino; tampão com
+  6 no ponto mais fino; barragem → ponta ≤ 450; ninho → ponta ≤ 150; desvio a ≥ 60 do ninho.
+- `src/ui/agua.js`: mapa com a grade dos blocos, um "ir" por bloco (leva a câmera e o colêmbolo),
+  o estado do dominó e o custo do tique; o rótulo de cada peça (nome e uma linha) na primeira vez que
+  ela aparece na tela, sumindo em `ROTULO_T` tiques.
+- `src/sim/retidao.js`: a medida de retidão (paredes retas de 12 ou mais células).
+
+### Decisões de afinação (minhas; confirmar)
+- **Solo seco a 104/256 da capacidade**, mas a margem do lago (10 células) e as paredes da queda, da
+  calha e da bacia (4 células) já vêm molhadas: o solo seco bebia 9% do lago parado.
+- **Lago com 9.600 células** (era 7.600), para a bacia receber ≥ 3.000 em 900 tiques.
+- **Lago de ácido cheio até a metade, com uma prateleira na margem** (3 linhas acima do ácido): o
+  motor não reabastece a borda rasa encostada na parede, e o colóforo secava a margem.
+- **Aspirar ácido puxa pela superfície** do corpo de ácido (até `ACIDO_CORPO` células ligadas, o mais
+  longe da boca primeiro), com alcance `ACIDO_R` = 9. O anel de contato não fere enquanto ele aspira
+  ácido (o corpo, sim).
+- **A cápsula do colóforo não cria água:** leva a água que saiu dele (`lancarDose`), com o soluto na
+  força que tinha. O kit de teste continua criando (como o KIT de água).
+- **Ácido grudado no calcário efervesce** (`fizzGota`): antes, a gota grudada no teto era partícula
+  e não reagia; atirado de baixo, o ácido pingava sem abrir nada. Agora a gota grudada no calcário
+  reage no ritmo `REA_ACID_CA`, o CO₂ sai para o ar da cavidade e a gota sobe para o buraco. Vale em
+  todas as fases (antes, nenhuma usava ácido no teto de calcário).
+- **Janela de tiro:** embaixo do tampão, o solo entre o calcário e a câmara (até 5 linhas) vira vão,
+  para o fundo do tampão ser o teto da câmara.
+- **Língua do Fusarium nos dois lados da lateral, até 6 células da ponta** (a tarefa diz "umas 12"):
+  os J2 ferem entre 0 e 11 da ponta e o Fusarium só infecta a até 2 da ferida; com 12, a semente 3
+  não apodrecia.
+- **Podridão com prazo na fase da água** (`PODRE_T` = 2.160 tiques depois da infecção, passo
+  `PODRE_PASSO`): o alvo é o que a podridão alcança pela tira; a lateral morre 72 a 80 s depois da
+  primeira ferida (sementes 1 a 4). Na fase normal, o ritmo fixo de antes.
+- **Partícula solta menor que o corpo não segura o colêmbolo no ar nem na parede** (o empurrão do E1
+  agora roda também no voo e no passo de parede).
+- **Início:** o colêmbolo começa no chão da câmara da Entrada (não na boca do corredor que desce dela).
+- **A galeria "ao lago por cima da água" entra na caverna do lago:** antes ela parava no alto do
+  braço do funil, e a parede entre o braço e o lago obrigava a dar a volta pelo fundo da fase (o
+  teste de andar mostrou). Agora passa por cima da parede, acima do nível.
+
+### Limites conhecidos
+- **A região ativa do jogo é de 640 × 384 a 832 × 640** (segue a câmera). A enxurrada da barragem à
+  bacia e o desvio do tampão à bacia só correm inteiros quando a região cobre o caminho da água; os
+  testes usam 640 × 576. Fora da região a água para (regra do motor).
+- Semente 5: só 1 J2 se fixou em 1.500 tiques e a lateral não apodreceu (os testes são da semente 1;
+  2 e 3 conferidas).
+
+### Testes
+`tests/agua.test.js`: geração (1, 2, 3), retidão, nenhuma chamada de `caixa`, lago parado e livro da
+água, tampão fechado sem enchente (J2 enrolados), enxurrada → bacia, J2 fixos e podridão em 60–90 s,
+Trichoderma salva, ácido forte abre em ≤ 600 tiques com a barragem inteira (nenhum J2 acorda),
+solubilizadora abre em ≤ 1.800, aspirar ácido na margem, ácaro ataca, partícula solta no voo,
+determinismo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

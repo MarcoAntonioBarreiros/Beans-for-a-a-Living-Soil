@@ -446,6 +446,54 @@ export const FASE = Object.freeze({
   LIGACAO_R: 9, TENTATIVAS: 6,
 });
 
+// Fase da água (docs/tarefa.md, Etapa A; fase-agua.js). 1440 × 896 células: 3 colunas de 480 por 4
+// linhas de 224 (os 12 blocos do diagrama do Marco). Faixas: as chaves de FASE que mudam (sem
+// pé-de-grade: espessura 0). O resto (texturas, misturas, recife) é o da fase normal.
+export const FASE_AGUA = Object.freeze({
+  W: 1440, H: 896, COL: 480, LIN: 224,
+  FAIXAS: { SUPERFICIE: 52, SUPERFICIE_ONDA: 5, PE_TOPO: 430, PE_TOPO_ONDA: 18, PE_ESPESSURA: 0, PE_BASE_ONDA: 0, FUNDO_TOPO: 760, FUNDO_ONDA: 20 },
+  // Galerias da malha do colêmbolo: raio (mín + variação). O corpo do V6 não passou em poço de 15.
+  LIGA_R: 11, LIGA_R_VAR: 3,
+  // Câmaras do esqueleto: o contorno ondula ±ONDA/256 do raio (ruído de passo ONDA_PASSO).
+  ONDA: 90, ONDA_PASSO: 11,
+  // Zonas de função: a rede secundária não entra a menos de FUNCAO_MARGEM células delas.
+  FUNCAO_MARGEM: 14,
+  // Revestimento (argila do lago, da calha, da bacia e do lago de ácido): espessura.
+  REVESTE: 7,
+  // Lago: semi-eixos e células de água; o gargalo da barragem (largura no ponto mais fino) e o tampão.
+  LAGO_RX: 132, LAGO_RY: 42, LAGO_AGUA: 9600, GARGALO: 12, BARRAGEM: 12,
+  // Desvio: o tampão de calcário (espessura) no chão do funil.
+  TAMPAO: 6,
+  // Lago de ácido: enche até o chão da margem; precisa de ACIDO_MIN células ou mais (força P.ACID_DOSE).
+  ACIDO_MIN: 1500,
+  // Raiz: o dia da planta (nasce crescida, não cresce na partida). Escolhido pelo sistema encher a
+  // coluna 1 até a linha 2 (fase-agua.js, diaDaRaiz; registro).
+  RAIZ_DIA: 2.25,
+  // Bacia: em volta das últimas PONTA_N células do eixo da lateral; água com FUNDURA de fundura.
+  PONTA_N: 70, FUNDURA: 8,
+  // Língua do Fusarium: rente à lateral dos dois lados, terminando LINGUA células antes da ponta (o J2
+  // fere a ~11 da ponta; o Fusarium infecta a até 2 células da ferida).
+  LINGUA: 6,
+  // Podridão na fase da água: anda a cada PODRE_PASSO tiques e alcança o que pode da lateral em PODRE_T
+  // tiques depois da infecção (72 s; com a infecção ~2 s depois da 1ª ferida, a lateral morre ~74 s depois
+  // dela). Na fase normal, CARGAS.PODRE_* (ritmo fixo).
+  PODRE_PASSO: 6, PODRE_T: 2160,
+  // Ninho: J2 secos; protozoários em cisto no chão da bacia; ácaros na toca.
+  J2_N: 8, CISTOS: 6, ACAROS_N: 3,
+  // Colônias-mãe (células, mínimo).
+  MAE_MIN: 240,
+  // Umidade inicial do solo (fração da capacidade × 256): logo acima do seco do colêmbolo (COLEMBOLO.SECO).
+  SOLO_UMIDO: 104,
+  // A margem do lago e do lago de ácido começa encharcada até esta distância da água (células).
+  MARGEM_MOLHADA: 10,
+  // As paredes da queda, da calha e da bacia começam molhadas até esta distância do poro (células).
+  PAREDE_MOLHADA: 4,
+  // O desvio (embaixo do tampão) nunca passa a menos disto do ninho (células, da borda dele).
+  DESVIO_NINHO: 60,
+  // Rótulos: tiques na tela (some no fim).
+  ROTULO_T: 300,
+});
+
 // J2, Parte A: insumos e manejo na fase gerada (fase.js, depois da raiz viva; nada do que já foi
 // aprovado muda de lugar). Tamanhos em células.
 export const INSUMOS = Object.freeze({
@@ -1083,6 +1131,10 @@ export const COLEMBOLO = Object.freeze({
   // Jato de microcolônias: VIDA_V. Esfregar: uma célula a cada ESFREGA tiques, na superfície
   // encostada (a raiz primeiro).
   DOSE_CEL: 8, ASPIRA_VIDA: 1, ASPIRA_R: 5, VIDA_V: 1792, ESFREGA: 8,
+  // Fase da água: o ácido entra pela margem (a até ACIDO_R do casco: o colóforo alcança mais fundo que
+  // a beira, que encostada fere) e sai da superfície do corpo de ácido ligado a ela; a busca anda até
+  // ACIDO_CORPO células.
+  ACIDO_R: 9, ACIDO_CORPO: 6000,
   // Plastrão com gás: GAS_DOSE células de gás por dose, GAS_DOSES doses; aspira ASPIRA_GAS células por
   // tique (do bolsão encostado, ou do ar com pelo menos GAS_AR_MIN de densidade). Tiro da bolha:
   // GAS_V; a fosfina estoura na boca em FOSFINA_FAISCAS faíscas por célula de gás.

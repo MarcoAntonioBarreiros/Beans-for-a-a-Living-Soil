@@ -50,10 +50,13 @@ export class Particles {
     // J2: as cargas (cargas.js): sabem quando uma célula de colônia sai da grade e decidem onde ela
     // volta (solta(w, i, k) e pousar(w, parts, k, x, y)).
     this.vida = null;
+    // Fase da água: a cápsula que sai do colóforo leva a água dele (id do projétil → { agua, forca }):
+    // no estouro vira só essa água, com o soluto na força que tinha (nada é criado).
+    this.doses = new Map();
     this.w = w;
   }
   // Água guardada nas partículas (entra no livro-caixa do mundo).
-  water() { let t = 0; for (let k = 0; k < this.n; k++) t += this.wat[k]; return t; }
+  water() { let t = 0; for (let k = 0; k < this.n; k++) t += this.wat[k]; for (const d of this.doses.values()) t += d.agua; return t; }
   // Nova partícula na posição (em 1/256 de célula) com velocidade; -1 se o teto foi atingido.
   spawn(x, y, vx, vy, kind = KIND.MATERIA) {
     if (this.n >= this.max) return -1;
@@ -67,6 +70,8 @@ export class Particles {
     return k;
   }
   remove(k) {
+    // Uma cápsula do colóforo que some sem estourar (saiu do mundo) leva a água para fora do livro.
+    if (this.doses.size && this.doses.has(this.id[k])) { this.w.ledger.removida += this.doses.get(this.id[k]).agua; this.doses.delete(this.id[k]); }
     const last = --this.n;
     if (k === last) return;
     for (const a of [this.x, this.y, this.vx, this.vy, this.id, this.mat, this.wat, this.cr, this.cg, this.cb,
@@ -276,12 +281,25 @@ export class Particles {
     this.life[p] = P.ACID_TAIL_LIFE + (h >>> 8) % P.ACID_TAIL_LIFE;
     this.cr[p] = 140 + ((h >>> 16) & 63); this.cg[p] = 60 + ((h >>> 22) & 31); this.cb[p] = 220 + ((h >>> 27) & 31);
   }
+  // Ácido grudado encostado no calcário: efervesce (reacoes.js, fizzGota), como a gota pousada.
+  corroi(w, k, x, y) {
+    if (this.solk[k] !== SOL.ACIDO || this.sol[k] < P.ACID_COST_CA || !this.reactions || !w.inside(x, y)) return false;
+    const i = w.index(x, y);
+    if (w.mat[i] !== M.CALCARIO || hash(w.seed, w.tick, this.id[k], 87) % P.REA_ACID_CA !== 0) return false;
+    this.reactions.fizzGota(w, i, this, k);
+    return true;
+  }
   // Ácido grudado no teto: segura ACID_HOLD tiques (inércia do grudar) e depois pinga. O pingo é
   // sorteado por célula, não por gota: o que se acumulou na mesma célula cai junto, em bolo, e
   // entre um bolo e outro há pausa (não vira filete). Sem teto, volta a cair.
   hang(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8;
-    if (this.free(w, cx, cy - 1)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true; }
+    if (this.corroi(w, k, cx, cy - 1)) return true;
+    if (this.free(w, cx, cy - 1)) {
+      // O buraco que outra gota abriu no calcário em cima: o ácido sobe para ele, colado ao teto novo.
+      if (this.solk[k] === SOL.ACIDO && this.sol[k] && w.inside(cx, cy - 2) && w.mat[w.index(cx, cy - 2)] === M.CALCARIO) { this.y[k] -= 256; return true; }
+      this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; return true;
+    }
     if (this.age[k] < P.ACID_HOLD) return true;
     // O bolo cai com velocidades um pouco diferentes: a gota sai gorda e se alonga ao cair.
     if (this.age[k] >= P.ACID_HOLD_MAX || hash(w.seed, w.tick, cy * w.width + cx, 88) % P.ACID_DRIP === 0) {
@@ -292,6 +310,7 @@ export class Particles {
   }
   creep(w, k) {
     const cx = this.x[k] >> 8, cy = this.y[k] >> 8, side = this.stick[k];
+    if (this.corroi(w, k, cx + side, cy)) return true;
     // Sem parede ao lado: volta a cair. Com algo embaixo: pousa (vira água da grade).
     if (this.free(w, cx + side, cy)) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = 0; return true; }
     const ny = this.y[k] + (this.solk[k] === 1 && this.sol[k] ? P.ACID_CREEP : P.PART_CREEP);
@@ -549,14 +568,14 @@ export class Particles {
   }
   // Leque de gotas da cápsula: segue o tiro refletido na superfície (perde metade da força), mais
   // um empurrão para fora dela e um espalhamento. Assim o leque voa em arco a partir do impacto.
-  splat(w, k, cx, cy, blockX, blockY, make) {
+  splat(w, k, cx, cy, blockX, blockY, make, gotas = P.CAPSULE_DROPS) {
     let rx = this.vx[k], ry = this.vy[k];
     if (blockX) rx = -rx;
     if (blockY) ry = -ry;
     rx = (rx * P.CAPSULE_KEEP) >> 8; ry = (ry * P.CAPSULE_KEEP) >> 8;
     const nx = blockX ? -sign(this.vx[k]) : 0, ny = blockY ? -sign(this.vy[k]) : (blockX ? 0 : -1);
     const x = cx * ONE + HALF, y = cy * ONE + HALF, sp = P.CAPSULE_SPREAD, acidCeiling = this.carga[k] === CARGA.ACIDO && ny > 0;
-    for (let n = 0; n < P.CAPSULE_DROPS; n++) {
+    for (let n = 0; n < gotas; n++) {
       const h = hash(w.seed, this.id[k], n, 83);
       const push = P.CAPSULE_SPEED * ((h & 255) + 64) >> 8;
       let vx = rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), vy = ry + ny * push + ((h >>> 18) % sp) - (sp >> 1);
@@ -588,6 +607,22 @@ export class Particles {
     [cx, cy] = this.nearest(w, cx, cy, 16);
     if (cx < 0) { this.remove(k); return; }
     const water = w.palette?.[M.AGUA];
+    const dose = this.doses.get(this.id[k]);
+    if (dose) {
+      // A cápsula do colóforo: só a água que ela leva, gota a gota, com a força do soluto dela.
+      this.doses.delete(this.id[k]);
+      let resta = dose.agua;
+      this.splat(w, k, cx, cy, blockX, blockY, (p, h) => {
+        const a = Math.min(P.W_AGUA, resta); resta -= a;
+        this.mat[p] = M.AGUA; this.wat[p] = a;
+        if (water?.length) { const c = 3 * ((h >>> 20) % (water.length / 3)); this.cr[p] = water[c]; this.cg[p] = water[c + 1]; this.cb[p] = water[c + 2]; }
+        if (carga === CARGA.ACIDO && dose.forca) { this.solk[p] = SOL.ACIDO; this.sol[p] = dose.forca; this.cr[p] = 204; this.cg[p] = 178; this.cb[p] = 236; }
+      }, Math.ceil(dose.agua / P.W_AGUA));
+      // O que não coube (teto de partículas) volta como água perdida do livro.
+      if (resta > 0) w.ledger.removida += resta;
+      this.remove(k);
+      return;
+    }
     if (carga === CARGA.AGUA || carga === CARGA.ACIDO) {
       this.splat(w, k, cx, cy, blockX, blockY, (p, h) => {
         this.mat[p] = M.AGUA; this.wat[p] = P.W_AGUA; w.ledger.adicionada += P.W_AGUA;
@@ -616,6 +651,12 @@ export class Particles {
   }
   // Lançador: projétil com a carga escolhida, a partir de (x, y), velocidade em 1/256 de célula.
   // A bolha de gás leva `gas` células (em sol).
+  // Cápsula do colóforo (fase da água): como launch, levando `agua` (unidades) com soluto de força `forca`.
+  lancarDose(w, x, y, vx, vy, carga, agua, forca) {
+    const k = this.launch(w, x, y, vx, vy, carga);
+    if (k >= 0) this.doses.set(this.id[k], { agua, forca });
+    return k;
+  }
   launch(w, x, y, vx, vy, carga, gas = 0) {
     const k = this.spawn(x * ONE + HALF, y * ONE + HALF, vx, vy, KIND.PROJETIL);
     if (k < 0) return -1;

@@ -1,6 +1,6 @@
 import { P, COLEMBOLO as K, CLIMA } from '../sim/params.js';
 import { NOME_CHUVA } from '../sim/clima.js';
-import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
+import { COLOFORO, PLASTRAO, C_AGUA, C_AR, C_VIDA, C_ACIDO, C_METANO, C_FOSFINA, C_CO2, MORTO, PAREDE, TETO, trajetoria, nomeCarga } from '../sim/colembolo.js';
 import { ESPECIE } from '../sim/recife.js';
 import { faixaPrevisao } from './previsao.js';
 
@@ -480,7 +480,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     if (chave === painelAntes) return;
     painelAntes = chave;
     const gas = { [C_METANO]: 'metano', [C_FOSFINA]: 'fosfina', [C_CO2]: 'co2' }[p.carga] ?? 'ar';
-    bColoforo.innerHTML = `Colóforo <small>${nomeCarga(col, COLOFORO)}</small><span class="doses">${pips(dc, col.maxDoses(COLOFORO), c.carga === C_VIDA ? 'vida' : 'agua')}</span>`;
+    bColoforo.innerHTML = `Colóforo <small>${nomeCarga(col, COLOFORO)}</small><span class="doses">${pips(dc, col.maxDoses(COLOFORO), c.carga === C_VIDA ? 'vida' : c.carga === C_ACIDO ? 'acido' : 'agua')}</span>`;
     bPlastrao.innerHTML = `Plastrão <small>${nomeCarga(col, PLASTRAO)}</small><span class="doses">${pips(dp, col.maxDoses(PLASTRAO), gas)}</span>`;
     bEsfregar.hidden = bMina.hidden = c.carga !== C_VIDA;
     bColoforo.setAttribute('aria-pressed', String(escolhido === COLOFORO));

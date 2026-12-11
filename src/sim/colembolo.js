@@ -30,13 +30,16 @@ export const COLOFORO = 1, PLASTRAO = 2;
 // E1 (Parte B): a vibração que ele faz no tique (o ácaro sente; ACARO.VIBRA dá o alcance de cada uma).
 export const VIBRA_PASSO = 1, VIBRA_SALTO = 2, VIBRA_POUSO = 3, VIBRA_TIRO = 4;
 // Conteúdo dos órgãos.
-export const VAZIO = 0, C_AGUA = 1, C_AR = 2, C_VIDA = 3, C_METANO = 4, C_FOSFINA = 5, C_CO2 = 6;
-export const NOME_CARGA = ['vazio', 'água', 'ar', 'colônia', 'metano', 'fosfina', 'CO₂'];
+// Fase da água: C_ACIDO, o colóforo cheio de ácido do lago de ácido (água com soluto ácido, na força
+// média do que entrou).
+export const VAZIO = 0, C_AGUA = 1, C_AR = 2, C_VIDA = 3, C_METANO = 4, C_FOSFINA = 5, C_CO2 = 6, C_ACIDO = 7;
+export const NOME_CARGA = ['vazio', 'água', 'ar', 'colônia', 'metano', 'fosfina', 'CO₂', 'ácido'];
 // Gás de uma célula de gás (solk) → conteúdo do plastrão (0: não se guarda).
 const GAS_DE = { 0: C_METANO, [SOL.FOSFINA]: C_FOSFINA, [SOL.CO2]: C_CO2 };
 // Nome da carga do órgão (para o painel).
 export const nomeCarga = (col, o) => {
-  if (o === COLOFORO) return col.coloforo.carga === C_VIDA ? NOME_ESPECIE[col.coloforo.especie].replace(/ \(.*\)$/, '') : NOME_CARGA[col.coloforo.carga];
+  if (o === COLOFORO) return col.coloforo.carga === C_VIDA ? NOME_ESPECIE[col.coloforo.especie].replace(/ \(.*\)$/, '')
+    : col.coloforo.carga === C_ACIDO ? (col.coloforo.forca >= P.ACID_COST_CA ? 'ácido forte' : 'ácido fraco') : NOME_CARGA[col.coloforo.carga];
   return NOME_CARGA[col.plastrao.carga];
 };
 export const VOLTA = 1024;
@@ -63,6 +66,12 @@ const ALCANCE = [];
   for (let dy = -A; dy <= A; dy++) for (let dx = -A; dx <= A; dx++) if (dx * dx + dy * dy <= A * A + A) o.push([dx, dy]);
   o.sort((a, b) => (a[0] * a[0] + a[1] * a[1]) - (b[0] * b[0] + b[1] * b[1]) || b[1] - a[1] || a[0] - b[0]);
   for (const [dx, dy] of o) ALCANCE.push(dx, dy);
+}
+// Fase da água: alcance do colóforo na margem do ácido (o casco e até ACIDO_R células em volta).
+const ALCANCE_ACIDO = [];
+{
+  const A = R + K.ACIDO_R;
+  for (let dy = -A; dy <= A; dy++) for (let dx = -A; dx <= A; dx++) if (dx * dx + dy * dy <= A * A + A) ALCANCE_ACIDO.push(dx, dy);
 }
 // E1, B2: alcance da boca (o casco e até BOCA_R células em volta), na mesma ordem.
 const BOCA = [];
@@ -110,7 +119,7 @@ export class Colembolo {
     this.furcula = 0; this.sacode = 0; this.submerso = false; this.descarga = false; this.subiu = false; this.contorno = null; this.chegouTeto = null;
     this.hid = K.VIDA_MAX; this.integ = K.VIDA_MAX;
     this.morto = 0; this.causa = '';
-    this.coloforo = { carga: VAZIO, agua: 0, especie: 0, sol: 0, celulas: 0 };
+    this.coloforo = { carga: VAZIO, agua: 0, especie: 0, sol: 0, celulas: 0, forca: 0 };
     this.plastrao = { carga: C_AR, ar: K.AR_DOSE * K.AR_DOSES, gas: 0 };
     this.jato = null; this.esfrego = null;
     this.mortes = 0; this.saltos = 0;
@@ -609,6 +618,8 @@ export class Colembolo {
   descer() { this.face = this.vert < 0 ? this.lado : -this.lado; this.modo = CHAO; }
   passoParede(w, v) {
     const L = this.lado, cx = this.cx, cy = this.cy, ny = cy + v;
+    // Na parede, a partícula solta no caminho (em cima ou embaixo) também é empurrada, para fora dela.
+    if (this.ocupa(w, cx, ny)) this.empurrar(w, cx, ny, -L);
     if (!this.ocupa(w, cx, ny)) {
       if (this.ocupa(w, cx + L, ny)) return this.ir(cx, ny);
       // Boca de túnel (ou reentrância) na parede: quem não aperta para o lado dela atravessa o vão
@@ -793,6 +804,9 @@ export class Colembolo {
       const ncx = nx >> 8, ncy = ny >> 8;
       if (ncx === cx && ncy === cy) { this.x = nx; this.y = ny; continue; }
       let bx = false, by = false;
+      // Fase da água (Etapa A): também no ar (pulando, caindo, descendo) a partícula solta menor que
+      // o corpo não segura: leva o empurrão, como no chão.
+      if (this.ocupa(w, ncx, ncy)) this.empurrar(w, ncx, ncy, sign(vx) || this.face || 1);
       if (this.ocupa(w, ncx, ncy)) {
         bx = ncx !== cx && this.ocupa(w, ncx, cy);
         by = ncy !== cy && this.ocupa(w, cx, ncy);
@@ -990,7 +1004,10 @@ export class Colembolo {
       if (fogo && fogo.heat[i] > K.FOGO_MATA && fogo.kind[i] !== FOGO.FATUO) { this.morrer(w, 'fogo'); return; }
       if (w.mat[i] === M.AGUA && w.solk[i] === SOL.ACIDO && w.sol[i] > 0) acido = true;
     }
-    for (let k = 0; k < ANEL.length && !acido; k += 2) {
+    // Fase da água: aspirando ácido, o que está no anel em volta do casco é o que o colóforo puxa (não
+    // fere); no corpo (o casco), fere.
+    const co = this.coloforo, puxa = this.entrada?.aspira && (co.carga === C_ACIDO || co.carga === VAZIO);
+    for (let k = 0; k < ANEL.length && !acido && !puxa; k += 2) {
       const x = cx + ANEL[k], y = cy + ANEL[k + 1];
       if (this.aguaEm(w, x, y)) { const i = w.index(x, y); if (w.solk[i] === SOL.ACIDO && w.sol[i] > 0) acido = true; }
     }
@@ -1223,6 +1240,25 @@ export class Colembolo {
     }
     // Água: puxa a que encosta (até a capacidade).
     const cap = K.DOSE * K.DOSES * P.W_AGUA;
+    // Fase da água: o ácido (do lago de ácido) entra se o colóforo está vazio e não há água pura
+    // encostada, ou se ele já leva ácido. O colóforo alcança ASPIRA_R células além do casco: da margem,
+    // aspira sem encostar (encostar no ácido ainda fere; aspirar, não).
+    if (c.carga === C_ACIDO || (c.carga === VAZIO && this.aguaMaisAlta(w, true) < 0)) {
+      const entrada = this.acidoPerto(w);
+      // Puxa pela margem e o nível do lago baixa por cima: as células que saem são as da superfície
+      // do corpo de ácido ligado à margem, as mais perto dela primeiro (o motor não reenche sozinho a
+      // beira rasa encostada na parede; sem isto, o colóforo só pega a pontinha que alcança).
+      const topo = entrada < 0 ? [] : this.superficieAcida(w, entrada, K.ASPIRA);
+      for (let n = 0; n < topo.length && c.agua < cap; n++) {
+        const i = topo[n];
+        const a = Math.min(w.wat[i], cap - c.agua), s = w.sol[i];
+        if (a < w.wat[i]) w.wat[i] -= a;
+        else this.tirarAgua(w, i);
+        c.forca = Math.round((c.forca * c.agua + s * a) / (c.agua + a));
+        c.agua += a; c.carga = C_ACIDO; w.ledger.coloforo += a;
+      }
+      if (c.carga === C_ACIDO) return;
+    }
     if (c.carga !== VAZIO && c.carga !== C_AGUA) return;
     for (let n = 0; n < K.ASPIRA && c.agua < cap; n++) {
       const i = this.aguaMaisAlta(w, true);
@@ -1246,6 +1282,32 @@ export class Colembolo {
       if (e && (!especie || e === especie)) return i;
     }
     return -1;
+  }
+  // As n células mais altas do corpo de ácido ligado a i (a superfície; as mais longe de i primeiro:
+  // a margem, onde o colóforo puxa, é a última a secar em cada linha).
+  superficieAcida(w, i0, n) {
+    const W = w.width, vis = new Set([i0]), fila = [i0], acida = j => w.mat[j] === M.AGUA && w.solk[j] === SOL.ACIDO && w.sol[j] > 0;
+    let topo = [];
+    for (let q = 0; q < fila.length && q < K.ACIDO_CORPO; q++) {
+      const i = fila[q], y = Math.floor(i / W);
+      if (!topo.length || y < topo[0].y) topo = [{ i, y }]; else if (y === topo[0].y) topo.push({ i, y });
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < w.mat.length && !vis.has(j) && acida(j)) { vis.add(j); fila.push(j); }
+    }
+    const x0 = i0 % W;
+    topo.sort((a, b) => Math.abs(b.i % W - x0) - Math.abs(a.i % W - x0) || a.i - b.i);
+    return topo.slice(0, n).map(t => t.i);
+  }
+  // Célula de água ácida a até ACIDO_R células do casco (a mais alta: a da superfície); -1 se não houver.
+  acidoPerto(w) {
+    const cx = this.cx, cy = this.cy;
+    let melhor = -1, by = 1e9;
+    for (let k = 0; k < ALCANCE_ACIDO.length; k += 2) {
+      const x = cx + ALCANCE_ACIDO[k], y = cy + ALCANCE_ACIDO[k + 1];
+      if (y >= by || !this.aguaEm(w, x, y)) continue;
+      const i = w.index(x, y);
+      if (w.solk[i] === SOL.ACIDO && w.sol[i] > 0 && w.wat[i] > 0) { melhor = i; by = y; }
+    }
+    return melhor;
   }
   // A célula de colônia sai da grade (para o colóforo, a boca ou o corpo). Só a colônia vizinha passa
   // a depender do próprio apoio (presa ao que encosta, fica; solta no vazio, vira detrito); o solo
@@ -1326,6 +1388,18 @@ export class Colembolo {
         // Jato de microcolônias: uma dose da carga, que assenta e vira colônia.
         [vx, vy] = limitar(vx, vy, K.VIDA_V);
         this.jato = { vx, vy, celulas: Math.min(c.celulas, K.DOSE_CEL), tiques: K.JATO, n: 0, colonia: w.cargas.nova(w, c.especie, c.sol, 'jato') };
+        this.atirou();
+        return;
+      }
+      if (c.carga === C_ACIDO && c.agua) {
+        // O ácido sai como a cápsula de ácido do lançador (CARGA.ACIDO), com uma dose do colóforo e a
+        // força que ele tem (diluído sai diluído).
+        const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
+        [vx, vy] = limitar(vx, vy, K.AR_V);
+        const [x, y] = this.boca(w, vx, vy);
+        if (w.parts.lancarDose(w, x, y, vx, vy, CARGA.ACIDO, agua, c.forca) < 0) return;
+        c.agua -= agua; w.ledger.coloforo -= agua;
+        if (!c.agua) { c.carga = VAZIO; c.forca = 0; }
         this.atirou();
         return;
       }
@@ -1493,6 +1567,8 @@ export class Colembolo {
     const pal = w.palette?.[M.AGUA];
     if (pal?.length) { const c = 3 * ((h >>> 20) % (pal.length / 3)); pt.cr[k] = pal[c]; pt.cg[k] = pal[c + 1]; pt.cb[k] = pal[c + 2]; }
     else { pt.cr[k] = 102; pt.cg[k] = 173; pt.cb[k] = 184; }
+    // O ácido do colóforo sai ácido (na força que tem).
+    if (this.coloforo.carga === C_ACIDO && this.coloforo.forca) { pt.solk[k] = SOL.ACIDO; pt.sol[k] = this.coloforo.forca; pt.cr[k] = 204; pt.cg[k] = 178; pt.cb[k] = 236; }
     return true;
   }
   // Solta `agua` unidades em gotas em volta do corpo (esvaziar, morrer, descarga), com velocidade
@@ -1518,7 +1594,7 @@ export class Colembolo {
     const c = this.coloforo;
     this.sacode = 8;
     if (c.carga === C_VIDA) { this.soltarVida(w, Math.min(c.celulas, K.DOSE_CEL), this.vx >> 1, this.vy >> 1, K.DESCARGA_V, 'descarga'); return; }
-    if (c.carga !== C_AGUA || !c.agua) return;
+    if ((c.carga !== C_AGUA && c.carga !== C_ACIDO) || !c.agua) return;
     this.soltarAgua(w, Math.min(c.agua, K.DOSE * P.W_AGUA), this.vx >> 1, this.vy >> 1, K.DESCARGA_V);
     if (!c.agua) c.carga = VAZIO;
   }

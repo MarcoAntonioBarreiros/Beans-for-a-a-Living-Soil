@@ -14,18 +14,38 @@ import { Anoxia } from './anoxia.js';
 import { Recife } from './recife.js';
 import { RecifeAgua } from './recife-agua.js';
 import { Minhocas } from './minhoca.js';
-import { Raizes } from './raizviva.js';
+import { Raizes, clonarRaizes } from './raizviva.js';
 import { acaoP1 } from './bancada-p1.js';
 import { Nematoides, BACTERIVORO, pontoDoCorpo } from './nematoide.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
 import { Alca } from './alca.js';
-import { Protozoarios } from './protozoarios.js';
+import { Protozoarios, CISTO, AMEBA } from './protozoarios.js';
 import { Acaros } from './acaro.js';
 import { Fezes } from './fezes.js';
 import { Clima } from './clima.js';
-import { CLIMA, RAIZ_P1 } from './params.js';
+import { CLIMA, RAIZ_P1, FASE_AGUA } from './params.js';
+
+// Fase da água: o colêmbolo começa no chão da Entrada, ao lado do abrigo (a oeste do meio dela).
+function inicioDaAgua(w, fase) {
+  // No chão da câmara da Entrada: a coluna com chão mais perto do centro (não a boca de um corredor
+  // que desce do chão dela).
+  const e = fase.nos.E;
+  for (let d = 0; d <= e.rx; d++) for (const x of [e.x - d, e.x + d]) {
+    let y = e.y;
+    if (w.mat[w.index(x, y)] !== M.AR) continue;
+    while (y < e.y + e.ry + 8 && w.mat[w.index(x, y + 1)] === M.AR) y++;
+    if (y < e.y + e.ry + 8) return { x, y: y - 6 };
+  }
+  return { x: e.x, y: e.y };
+}
+// Os cistos de protozoário no chão da bacia (fase da água): encistados, esperando a água.
+function cistosDaAgua(w, fase) {
+  const p = new Protozoarios(w, { lista: fase.cistos });
+  for (const c of p.lista) { c.estado = CISTO; c.cisto = 256; if (c.tipo === AMEBA) p.encolher(c); }
+  return p;
+}
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -53,28 +73,31 @@ export class Simulation {
     // C1 (B3): o recife responde à água (só com clima).
     this.recifeAgua = this.recife ? new RecifeAgua() : null;
     // G4 (fase gerada): minhocas em escala real (a endógica e a anécica), no lugar da minhoca antiga.
-    this.minhocas = world.g4 ? new Minhocas(world, world.g4) : null;
+    // Fase da água (?cena=agua): nada de minhoca nem clima; a raiz vem crescida do gerador, parada.
+    const agua = world.g4?.agua ? world.g4.fase : null;
+    this.minhocas = world.g4 && !agua ? new Minhocas(world, world.g4) : null;
     // G4: a raiz viva (ramos morrem e viram canal), os nematoides e a argila que incha com a chuva.
     // P1: a raiz da planta cresce pela ponta; a partida começa no dia da safra, com ela já desse tamanho.
-    this.raizes = world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0,
+    this.raizes = agua ? clonarRaizes(agua.raizesProntas, { podreT: FASE_AGUA.PODRE_T, podrePasso: FASE_AGUA.PODRE_PASSO }) : world.g4?.raizesVivas ? new Raizes(world, world.g4.raizesVivas, this.minhocas?.endogica?.dir ?? 0,
       { dia: world.g4.dia ?? RAIZ_P1.DIA_SAFRA[world.g4.safra] ?? RAIZ_P1.DIA_PADRAO }) : null;
-    this.nematoides = world.g4 ? new Nematoides(world, this.raizes) : null;
-    this.argila = world.g4?.rede ? new Argila(world, world.g4) : null;
+    this.nematoides = agua ? new Nematoides(world, this.raizes, { lista: agua.j2 }) : world.g4 ? new Nematoides(world, this.raizes) : null;
+    this.argila = world.g4?.rede && !agua ? new Argila(world, world.g4) : null;
     // J1 (fase gerada): o colêmbolo do jogador. As entradas chegam como ações 'COL'; as explosões
     // avisam o colêmbolo no mesmo tique (ele é arremessado e se fere).
     this.colembolo = null;
-    if (world.g4) this.colocarColembolo();
+    if (agua) this.colocarColembolo(inicioDaAgua(world, agua));
+    else if (world.g4) this.colocarColembolo();
     // J2 (Parte B): as cargas biológicas que o colêmbolo deposita (cargas.js). As partículas avisam
     // quando uma célula de colônia sai da grade e onde ela pousa.
     this.cargas = this.particles ? new Cargas(world) : null;
     if (this.cargas) { this.particles.vida = this.cargas; this.cargas.recife = this.recife; this.cargas.raizes = this.raizes; }
     // E1: a alça microbiana (exsudato, bactérias, N) e os protozoários (na fase, perto das raízes).
     this.alca = this.particles ? new Alca(world) : null;
-    this.protozoarios = world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
+    this.protozoarios = agua ? cistosDaAgua(world, agua) : world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
     // E1 (Parte B): as fezes (de quem tem intestino) e, na fase, os ácaros predadores, longe do colêmbolo.
     this.fezes = this.particles ? new Fezes() : null;
     const c = this.colembolo;
-    this.acaros = world.g4 && this.particles ? new Acaros(world, { fase: true, longe: c ? { x: c.cx, y: c.cy } : null }) : null;
+    this.acaros = agua && this.particles ? new Acaros(world, { lista: agua.acaros }) : world.g4 && this.particles ? new Acaros(world, { fase: true, longe: c ? { x: c.cx, y: c.cy } : null }) : null;
     // C1: o clima (chuva com tipo e duração, a água que sai, dia e noite). Na fase: chove do céu, o
     // dreno são as CLIMA.FUNDO linhas acima da pedra do fundo, e a parte de fora da região é varrida
     // devagar (clima.js). Nas bancadas do C1, pela Simulation.bancada.
@@ -88,7 +111,8 @@ export class Simulation {
       for (let x = 0; x < world.width; x++) piso[x] = conv ? fx.superficie[x] + fx.supProf[x] : fx.peTopo[x];
       suspenso = { piso, passa: CLIMA.LENCOL.PE[conv ? 1 : 0] };
     }
-    this.clima = world.g4 ? new Clima(world, { fase: true, roteiro: true, umidade, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1],
+    if (agua) for (const i of agua.bacterias) world.bio.definir(i, 1, P.BIO_SEED);
+    this.clima = world.g4 && !agua ? new Clima(world, { fase: true, roteiro: true, umidade, sup: world.g4.faixas.superficie, fundo: [fim - CLIMA.FUNDO, fim - 1],
       lencol: { alto: world.g4.faixas.peBase }, suspenso }) : null;
     // Parte C: a partida começa com a semana de antes (a matriz úmida, o subsolo e o lençol).
     this.clima?.comecar(world);

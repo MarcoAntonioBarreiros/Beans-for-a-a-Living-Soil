@@ -20,6 +20,8 @@ import { stampTrials } from './sim/ensaios.js';
 import { FUNDOS,cover,ladrilhar } from './render/fundos.js';
 import { gerarFase,faseOptions } from './sim/fase.js';
 import { painelFase } from './ui/fase.js';
+import { gerarFaseAgua,faseAguaOptions } from './sim/fase-agua.js';
+import { painelAgua } from './ui/agua.js';
 import { controleZoom } from './ui/zoom.js';
 import { experimento,EXPERIMENTOS } from './sim/bancada-j2.js';
 import { experimento as experimentoE1,EXPERIMENTOS as EXPERIMENTOS_E1 } from './sim/bancada-e1.js';
@@ -84,6 +86,8 @@ async function start() {
   // ?cena=fase&semente=N: a fase gerada da semente N (gerador de fase, etapa G1), com o motor da cena
   // de teste. A câmera anda pela fase inteira e a região ativa vai atrás dela.
   const faseScene=query.get('cena')==='fase';
+  // ?cena=agua&semente=N: a fase da água (Etapa A, docs/tarefa.md; sim/fase-agua.js), 12 blocos.
+  const aguaScene=query.get('cena')==='agua';
   // ?cena=j2&exp=<id>: a bancada do J2 (Parte A), um experimento por tela (sim/bancada-j2.js).
   const bancadaJ2=query.get('cena')==='j2';
   // ?cena=e1&exp=<id>: a bancada do E1 (alça microbiana, Parte A; sim/bancada-e1.js), no mesmo formato.
@@ -93,11 +97,20 @@ async function start() {
   // ?cena=p1&exp=<id>: a bancada da P1 (a raiz na fase; sim/bancada-p1.js).
   const bancadaP1=query.get('cena')==='p1';
   const bancadaCena=bancadaJ2 || bancadaE1 || bancadaC1 || bancadaP1;
-  const painted=testScene || faseScene || bancadaCena;
+  const painted=testScene || faseScene || aguaScene || bancadaCena;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
-  const fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
+  let fase=faseScene ? gerarFase(Number(query.get('semente')??query.get('seed')??1)|0,{manejo:query.get('manejo')??'direto'}) : null;
+  if(aguaScene){
+    // A fase da água leva um ou dois segundos para gerar (a raiz cresce antes da bacia): aviso antes.
+    const aviso=document.querySelector('#diagnostico');
+    aviso.textContent='Montando a fase…';
+    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+    fase=gerarFaseAgua(Number(query.get('semente')??query.get('seed')??1)|0);
+    if(fase.falhou) throw new Error('A fase da água não fechou com esta semente: '+fase.registro.slice(-3).join(' '));
+    aviso.textContent='';
+  }
   // ?safra=V0…R9 (C1): a umidade inicial da fase pelo ponto da safra (CLIMA.SAFRA).
   let banc=null, exp=null;
   if(bancadaCena){
@@ -114,7 +127,7 @@ async function start() {
     faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
     if(!faseFundo){faseFundo=new Uint8ClampedArray(fase.width*fase.height*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
   }
-  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase,{safra:query.get('safra')})) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
+  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,aguaScene?faseAguaOptions(fase):faseOptions(fase,{safra:query.get('safra')})) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
   const sceneOptions=testScene ? {scene:{cor:painting.cor,fundo:painting.fundo}}
     : banc ? {scene:bancadaImagens(banc.scene)}
     : fase ? {scene:{cor:new Uint8Array(w.maxAw*w.maxAh*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
@@ -127,6 +140,8 @@ async function start() {
   if(fase){
     // Câmera livre; ?cx=&cy= (células) abre num ponto da fase.
     view.free=true;view.resize();
+    // Fase da água: abre na Entrada, onde o colêmbolo começa.
+    if(aguaScene && !query.has('cx') && !query.has('cy')){view.center=null;view.x=fase.nos.E.x-(view.width>>1);view.y=fase.nos.E.y-(view.height>>1);view.position();}
     if(query.has('cx')||query.has('cy')){view.center=null;view.x=(Number(query.get('cx')??w.width/2)|0)-(view.width>>1);view.y=(Number(query.get('cy')??0)|0)-(view.height>>1);view.position();}
   }
   const id=query.get('bench'), bench=['B1','B2','B3'].includes(id)?id:null;
@@ -200,7 +215,8 @@ async function start() {
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
+  const depurar=aguaScene ? painelAgua(fase,view,document.querySelector('#ferramentas'),sim,custo)
+    : fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
     : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}
       : bancadaC1?{lista:EXPERIMENTOS_C1,cena:'c1',rotulo:'Bancada do C1',custo}
       : bancadaP1?{lista:EXPERIMENTOS_P1,cena:'p1',rotulo:'Bancada da P1',custo}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;

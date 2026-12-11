@@ -660,9 +660,11 @@ export class Raizes {
   dia() { return this.agora / CLIMA.DIA; }
   run(w) {
     this.agora = this.base + w.tick * this.acel;
-    if (this.vivo && w.tick % R.RODA === 0) this.crescerTudo(w);
-    if (this.vivo && w.tick % R.ENGROSSA === 0) this.engrossar(w, this.ramos[0]);
-    if (this.vivo && w.tick % R.SECA_PASSO === 0) this.secar(w);
+    // this.parada (fase da água): a planta nasce crescida e não cresce, não engrossa nem seca na partida.
+    const cresce = this.vivo && !this.parada;
+    if (cresce && w.tick % R.RODA === 0) this.crescerTudo(w);
+    if (cresce && w.tick % R.ENGROSSA === 0) this.engrossar(w, this.ramos[0]);
+    if (cresce && w.tick % R.SECA_PASSO === 0) this.secar(w);
     if (w.tick % 3) return;
     for (const a of this.agenda) {
       if (w.tick < a.t) continue;
@@ -670,7 +672,8 @@ export class Raizes {
       if (a.ramo.estado === VIVA) this.morrer(w, a.ramo);
     }
     if (this.feridas.size) this.marcarFeridas(w);
-    if (w.tick % CG.PODRE_PASSO === 0) {
+    // this.podrePasso e this.podreT: o ritmo e o prazo da podridão (fase da água; ver infectar).
+    if (w.tick % (this.podrePasso ?? CG.PODRE_PASSO) === 0) {
       for (const i of this.feridas) if (this.fusarioPerto(w, i)) this.infectar(w, i);
       for (const r of this.ramos) if (r.podre && r.estado === VIVA) this.apodrecer(w, r);
     }
@@ -709,12 +712,24 @@ export class Raizes {
     const r = this.ramos[this.dono[i] - 1];
     if (r.estado !== VIVA || r.podre) return false;
     r.podre = { fila: [i], visto: new Set([i]), n: 0, t0: w.tick };
+    // Com this.podreT (fase da água), a podridão tem prazo: o alvo é o que ela alcança (pela tira, em
+    // vizinhança 4) até a fração de morte, e o ritmo é o alvo dividido pelo prazo.
+    if (this.podreT) {
+      const W = w.width, lim = Math.ceil(r.celulas.length * CG.PODRE_FRACAO / 100), vis = new Set([i]), q = [i];
+      while (q.length && vis.size < lim) {
+        const a = q.pop();
+        for (let k = 0; k < 8; k += 2) { const j = a + N4[k] + N4[k + 1] * W; if (j >= 0 && j < w.mat.length && !vis.has(j) && this.minha(w, r, j)) { vis.add(j); q.push(j); } }
+      }
+      r.podre.alvo = vis.size;
+    }
     return true;
   }
   // A podridão avança pelas células do ramo (em largura, a partir da ferida): corre pela tira.
   apodrecer(w, r) {
     const p = r.podre, W = w.width, [cr, cg, cb] = CG.PODRE_COR;
-    for (let q = 0; q < CG.PODRE_N && p.fila.length; q++) {
+    const passo = this.podrePasso ?? CG.PODRE_PASSO;
+    const cota = p.alvo ? Math.ceil(p.alvo * Math.min(1, (w.tick - p.t0 + passo) / this.podreT)) - p.n : CG.PODRE_N;
+    for (let q = 0; q < cota && p.fila.length; q++) {
       const i = p.fila.shift();
       if (!this.minha(w, r, i)) continue;
       w.cr[i] = (w.cr[i] + 2 * cr) / 3 | 0; w.cg[i] = (w.cg[i] + 2 * cg) / 3 | 0; w.cb[i] = (w.cb[i] + 2 * cb) / 3 | 0;
@@ -902,4 +917,15 @@ export class Raizes {
     this.morrer(w, frag);
     return true;
   }
+}
+
+// A raiz que o gerador cresceu, copiada para o mundo da partida e parada (não cresce, não engrossa,
+// não seca, nenhum ramo morre por agenda; ferida, Fusarium e podridão continuam valendo).
+export function clonarRaizes(r, op = {}) {
+  const { ocupado, ...resto } = r;
+  const c = Object.assign(Object.create(Object.getPrototypeOf(r)), structuredClone(resto));
+  c.ocupado = null; c.parada = true; c.agenda = [];
+  if (op.podreT) c.podreT = op.podreT;
+  if (op.podrePasso) c.podrePasso = op.podrePasso;
+  return c;
 }

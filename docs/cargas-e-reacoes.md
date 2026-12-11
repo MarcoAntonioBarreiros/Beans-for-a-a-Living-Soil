@@ -40,6 +40,13 @@ observador).
 - **Plastrão:** enche de ar sozinho fora da água. Dentro de um bolsão de gás, troca o ar pelo gás
   do bolsão (metano, fosfina, CO₂). Um gás por vez.
 - Esvaziar um órgão é uma ação (para trocar de carga).
+- **Ácido puro (fase da água, 11/12/2026):** segurando Aspirar na margem do lago de ácido, o colóforo
+  enche de ácido (a mesma capacidade da água: `DOSE × DOSES` = 360 células). É uma carga nova
+  (`C_ACIDO`), com nome na tela ("ácido forte" ou "ácido fraco", pela força) e pílulas lilás. A
+  força é a média do que entrou (o lago tem força `ACID_DOSE` = 200; diluído, entra diluído). O
+  colóforo puxa pela superfície do corpo de ácido em que encosta (até `ACIDO_R` da borda do corpo, o
+  de cima primeiro): a margem não seca à frente dele. Aspirar pela margem não fere; o ácido que
+  encosta no corpo continua ferindo.
 
 ### 2.2 Usar
 - **Jato** (colóforo) ou **bolha** (plastrão): segurar para mirar, soltar para disparar na direção
@@ -49,6 +56,11 @@ observador).
 - **Gota-mina:** deixa a carga parada, e ela age depois (útil para o desnitrificante, seção 3).
 - **Salto com descarga:** no ápice do salto, o corpo se sacode e solta uma nuvem do que estiver
   no colóforo. Cobre área, perde precisão.
+- **Tiro de ácido:** sai como a cápsula de ácido (`CARGA.ACIDO`), levando só o ácido que estava no
+  colóforo (uma dose de 120 células por tiro, gota a gota, com a força que tinha; nada é criado).
+  No teto gruda e, se o teto é **calcário**, a gota grudada efervesce com ele (sai CO₂ para o ar da
+  cavidade) e sobe para o buraco que abriu, enquanto tiver força: um colóforo cheio de ácido forte
+  abre o tampão de 6 de espessura em menos de 20 s.
 
 ---
 

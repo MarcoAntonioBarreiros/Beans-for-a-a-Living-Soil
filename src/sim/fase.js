@@ -40,7 +40,7 @@ export const NOME_ZONA = ['céu', 'superfície', 'horizonte A', 'pé-de-grade', 
 
 const fade = (t, n) => Math.floor(t * t * (3 * n - 2 * t) * 256 / (n * n * n));
 // Ruído de valor em 2D, por acesso direto (0..255).
-function ruido(seed, x, y, passo, canal) {
+export function ruido(seed, x, y, passo, canal) {
   const gx = Math.floor(x / passo), gy = Math.floor(y / passo);
   const fx = fade(x - gx * passo, passo), fy = fade(y - gy * passo, passo);
   const a = hash(seed, gx, gy, canal) & 255, b = hash(seed, gx + 1, gy, canal) & 255;
@@ -70,10 +70,13 @@ class RaizMorta extends Root { thicken() {} }
 
 export class Gerador {
   // `manejo`: 'direto' (padrão) ou 'convencional' (J2: pouca palha; os agregados sem EPS, em faseOptions).
-  constructor(semente, manejo = 'direto') {
+  // op (fase da água, fase-agua.js): W e H (o tamanho) e faixas (as linhas e ondas das faixas, as
+  // mesmas chaves de FASE: SUPERFICIE, PE_TOPO, PE_ESPESSURA, FUNDO_TOPO...). Sem op, a fase normal.
+  constructor(semente, manejo = 'direto', op = {}) {
     this.seed = semente | 0;
     this.manejo = manejo === 'convencional' ? 'convencional' : 'direto';
-    const W = this.W = F.W, H = this.H = F.H, N = W * H;
+    this.F = op.faixas ? { ...F, ...op.faixas } : F;
+    const W = this.W = op.W ?? F.W, H = this.H = op.H ?? F.H, N = W * H;
     this.rede = new Uint8Array(N);
     this.bolsao = new Uint8Array(N);
     this.galerias = []; this.camaras = []; this.bolsoes = []; this.raizes = [];
@@ -93,7 +96,7 @@ export class Gerador {
   aberto(i) { const r = this.rede[i]; return r > 0 && r < 16; }
   // Limites das faixas, por coluna: duas oitavas de ruído (larga e fina).
   colunas() {
-    const W = this.W, seed = this.seed;
+    const W = this.W, seed = this.seed, F = this.F;
     const onda = (passo, canal, amp) => {
       const a = new Octave(seed, W, passo, 1, canal), b = new Octave(seed, W, Math.max(2, passo >> 2), 1, canal + 1);
       a.row(0); b.row(0);
