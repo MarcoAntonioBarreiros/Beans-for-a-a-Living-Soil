@@ -2877,6 +2877,35 @@ assim. Agora a cor só vai embora na seca longa, contada em dias seguidos sem ch
 - `c1b` e `c1b3` passam a usar os botões novos; o teste dos blocos do roteiro pula o par com veranico
   longo.
 
+## 2026-12-10 — Colêmbolo V6: o personagem novo e a boca de túnel
+
+Branch `colembolo-v6`; o detalhe está em `docs/colembolo-v6.md`. Decisões do Marco em 10/12/2026.
+
+### Decidido
+- **O personagem** é o do laboratório `docs/referencias/colembolo-v6b-laboratorio.html`: poduromorfo
+  rechonchudo, de rosto, com um par de cerdas por gomo (encurtando para a cauda), patinhas curtas,
+  fúrcula curta que só aparece no salto. Substitui o *Folsomia* de 28 × 9 do J1.
+- **Cor: Axolote** (rosa), não o Ardósia: a vegetação quase não tem o tom e os sinais de estado
+  (prateado, azulado) aparecem em cima dele.
+- **Apertado, ele deita** como no repouso (não afina de pé nas pernas).
+- **Boca de túnel:** só com W (ou S), atravessa a boca de até 14 células alinhado à parede; apertando
+  para o lado da parede, entra se couber; a boca mais alta vira chão (`COLEMBOLO.PONTE` = 14).
+- **O corpo dobra na quina** (a frente segue o modo; a traseira, o rastro do casco).
+
+### Minhas propostas (confirmar)
+- O repouso (deitar e fechar os olhos depois de 6 s parado no chão), só no desenho.
+- O morto: de barriga para cima, olhos fechados, cor apagada (o desenho antigo do morto saiu).
+- O murchar na seca: o dorso desce 10, 20 e 30% (antes: 1, 2 e 3 linhas) e as rugas são sulcos a mais
+  entre os gomos.
+- Nada do corpo é pintado em célula sólida (encosta e para).
+- As antenas para a frente (a outra postura do laboratório, em pé, ficou de fora).
+
+### Testes
+- `tests/colembolo.test.js`, "Boca de túnel": bocas de 5 a 14 atravessadas com W; de 15 e 24 viram
+  chão; entra apertando para a parede (9 e 12) e não entra na de 7; desce pela de 12 sem cair; parado
+  no vão, fica.
+- Bancada nova: `?cena=j2&exp=boca`.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

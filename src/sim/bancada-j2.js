@@ -571,6 +571,30 @@ function recife() {
   };
 }
 
+// 14. Boca de túnel na parede (colêmbolo V6, 10/12/2026). Três paredes de solo compactado (áspero e
+// firme: a coluna alta de agregado desmancha) com uma boca na
+// face esquerda: de 7 células (o casco não cabe), de 12 (cabe) e de 20 (mais alta que o alcance,
+// COLEMBOLO.PONTE = 14). O chão das três bocas fica na mesma linha.
+const BOCA = { chao: 58, inicio: 20, topo: 14, fundo: 9, labio: 47, paredes: [[44, 57, 7], [84, 97, 12], [124, 137, 20]] };
+function boca() {
+  const s = cena(), F = BOCA, G = F.chao;
+  terreno(s, G);
+  for (const [x0, x1, alt] of F.paredes) {
+    caixa(s, x0, x1, F.topo, G - 1, M.COMPACTADO);
+    caixa(s, x0, x0 + F.fundo, F.labio - alt + 1, F.labio, M.AR);
+  }
+  const MODO = ['chão', 'parede', 'ar', 'água', 'morto', 'teto'];
+  return {
+    scene: fechar(s), colembolo: colembolo(F.inicio, G - 5), acoes: [],
+    medir(sim) {
+      const c = sim.colembolo;
+      if (!c) return '';
+      const p = F.paredes.find(([x0, x1]) => c.cx >= x0 - 8 && c.cx <= x1 + 8);
+      return `colêmbolo: ${MODO[c.modo]} em (${c.cx}, ${c.cy})` + (p ? ` — parede da boca de ${p[2]}` : '');
+    },
+  };
+}
+
 export const EXPERIMENTOS = [
   { id: 'fatuo', nome: 'Fogo-fátuo', montar: fatuo,
     observar: 'Toque em "Abrir os bolsões". Esquerda (metano com fosfina): a fosfina acende sozinha ao encontrar o ar e a chama azul-pálida pega no metano. Direita (só metano): o gás sai e não acende.' },
@@ -597,6 +621,8 @@ export const EXPERIMENTOS = [
     observar: 'Aspire o rizóbio (a mancha à esquerda), suba na raiz e segure "Esfregar" perto da ponta (a zona jovem, as últimas 70 células, à direita): ele sai célula a célula na raiz. Em uns 4 s nasce o primórdio do nódulo, depois o jovem (15 s) e o maduro (30 s), rosado. Esfregar no trecho velho (perto da base, à esquerda) não forma nódulo. Com o nódulo feito, saia de cima e aperte "Água ácida na zona jovem": ele fica verde (inativo) e, uns 5 s depois, marrom (morto).' },
   { id: 'fusarium', nome: 'B · Fusarium e a ferida', montar: fusarium,
     observar: 'Duas raízes iguais com Fusarium encostado (o da direita é o controle). Sem ferida, nada acontece. Trate a da esquerda: Trichoderma (no chão) disparado no Fusarium cresce sobre ele e o consome; Bacillus (na prateleira) para o crescimento em volta. Depois toque em "Ferir": onde ainda há Fusarium encostado na ferida, ele entra, a podridão (roxa-escura) avança pela raiz e ela morre.' },
+  { id: 'boca', nome: 'B · Boca de túnel na parede', montar: boca,
+    observar: 'Três paredes, cada uma com uma boca na face esquerda: de 7 células (ele não cabe), de 12 (cabe) e de 20 (mais alta que o alcance dele). Suba só com W (ou o joystick para cima): nas de 7 e de 12 ele atravessa a boca alinhado à parede, sem deitar; na de 20 sobe no chão da boca, dobrando o corpo na quina. Suba apertando para o lado da parede (D): na de 12 ele entra, a cabeça primeiro; na de 7 não cabe e atravessa. Lá de cima, desça com S: atravessa as bocas de 7 e de 12 sem cair. Parado no meio do vão, fica.' },
   { id: 'recife', nome: 'B · O recife responde', montar: recife,
     observar: 'Dispare o ar (plastrão) na face da rocha, onde está o Fusarium (dá para mirar reto, do chão): a explosão arranca pedaços, que voam e recolonizam onde caem; o Fusarium que cai preso vira colônia nova e cresce (veja "colônias novas"). O micélio, o musgo e o líquen ficam em cima da rocha. "Água ácida no recife": as colônias desbotam (a solubilizadora resiste) e a concreção de ferro solta Fe na água. "Fogo no recife": as colônias de cima queimam e viram matéria orgânica tostada; as que têm esporos soltam esporos que sobem.' },
 ];
