@@ -25,6 +25,8 @@ import { Acaros } from './acaro.js';
 import { Fezes } from './fezes.js';
 import { Clima } from './clima.js';
 import { CLIMA } from './params.js';
+import { Fontes } from './fontes.js';
+import { Ponta } from './ponta.js';
 
 export class Simulation {
   constructor(world, withRoot=true) {
@@ -205,6 +207,10 @@ export class Simulation {
     if (b.clima) { this.clima = new Clima(w, b.clima); this.clima.semRaiz = !!b.clima.semRaiz; }
     // C1 (B2b): a minhoca reagindo (b.minhocas: os dados do G4 da cena; a endógica vem pela ação ENDOGICA).
     if (b.minhocas) { this.minhocas = new Minhocas(w, b.minhocas); this.minhocas.recife = this.recife; this.minhocas.anoxia = this.anoxia; }
+    // Fase da água (?cena=sede): fontes e ladrões (b.fontes, b.ladroes) e a ponta que se salva
+    // (b.ponta: o id do ramo).
+    if (b.fontes || b.ladroes) this.fontes = new Fontes(b.fontes, b.ladroes);
+    if (b.ponta != null && this.raizes) this.ponta = new Ponta(w, this.raizes, b.ponta);
     if (b.depositadas && this.cargas) for (const d of b.depositadas) {
       const c = this.cargas.nova(w, d.especie, d.sol ?? 255, 'descarga');
       c.lado = d.lado;
@@ -223,6 +229,7 @@ export class Simulation {
     this.particles?.run(w);
     this.reactions?.run(w);
     this.anoxia?.run(w);
+    this.fontes?.run(w);
     this.water.run(w);
     this.clima?.run(w);
     this.root?.run(w);
@@ -234,6 +241,7 @@ export class Simulation {
     this.recifeAgua?.run(w, this.recife);
     this.minhocas?.run(w);
     this.raizes?.run(w);
+    this.ponta?.run(w);
     this.argila?.run(w);
     this.nematoides?.run(w);
     this.protozoarios?.run(w);

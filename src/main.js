@@ -27,6 +27,9 @@ import { experimento as experimentoC1,EXPERIMENTOS as EXPERIMENTOS_C1 } from './
 import { painelBancada } from './ui/bancada-j2.js';
 import { pintarAlca,carregarProtozoarios } from './render/alca.js';
 import { pintarAcaros,carregarAcaro } from './render/acaro.js';
+import { montarSede,sedeOptions,PECAS_SEDE } from './sim/regiao-sede.js';
+import { telaSede,painelSede,luzDaPonta } from './ui/sede.js';
+import { peleNaVista } from './render/pele.js';
 
 // Lê um PNG como RGBA cru (sem conversão de cor nem pré-multiplicação: o pixel é o dado).
 async function pixels(url) {
@@ -90,7 +93,10 @@ async function start() {
   // ?cena=c1&exp=<id>: a bancada do C1 (clima, Parte A; sim/bancada-c1.js).
   const bancadaC1=query.get('cena')==='c1';
   const bancadaCena=bancadaJ2 || bancadaE1 || bancadaC1;
-  const painted=testScene || faseScene || bancadaCena;
+  // ?cena=sede: a região da sede, montada à mão (fase da água, etapa 1; sim/regiao-sede.js). Sem clima:
+  // a água vem das fontes da cena. A região ativa segue a câmera, como na fase.
+  const sedeScene=query.get('cena')==='sede';
+  const painted=testScene || faseScene || bancadaCena || sedeScene;
   const seed=Number(query.get('seed')??1)|0;
   const painting=testScene ? await loadPainting(query.get('pintura')??'inspiracao2',query.get('ensaios')!=='0') : null;
   // ?manejo=direto|convencional (J2): plantio direto (padrão) ou convencional.
@@ -106,19 +112,29 @@ async function start() {
     banc=exp.montar();
     aviso.textContent='';
   }
+  // A raiz da sede com a pele do lote 22 (as peças de assets/sprites/raiz; sem elas, a mesma forma em creme).
+  let peleSede=null;
+  if(sedeScene) try {
+    peleSede={};
+    await Promise.all(PECAS_SEDE.map(async n=>{const im=await pixels('./assets/sprites/raiz/'+n+'-miolo.png');peleSede[n]={w:im.width,h:im.height,data:im.data};}));
+  } catch(e){console.warn(e);peleSede=null;}
+  const sede=sedeScene ? montarSede({pele:peleSede}) : null;
   let faseFundo=null;
-  if(fase){
-    faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fase.width,fase.height,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
-    if(!faseFundo){faseFundo=new Uint8ClampedArray(fase.width*fase.height*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
+  if(fase || sede){
+    const fw=fase?fase.width:sede.scene.width, fh=fase?fase.height:sede.scene.height;
+    faseFundo=await ladrilhar(query.get('fundo')??FUNDOS[0],fw,fh,P.ACTIVE_W).catch(e=>{console.warn(e);return null;});
+    if(!faseFundo){faseFundo=new Uint8ClampedArray(fw*fh*4);for(let i=0;i<faseFundo.length;i+=4){faseFundo[i]=18;faseFundo[i+1]=15;faseFundo[i+2]=13;faseFundo[i+3]=255;}}
   }
-  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase,{safra:query.get('safra')})) : banc ? new World(seed,paintedOptions(banc.scene)) : new World(seed);
+  const w=testScene ? new World(seed,paintedOptions(painting.scene)) : fase ? new World(fase.semente,faseOptions(fase,{safra:query.get('safra')})) : banc ? new World(seed,paintedOptions(banc.scene)) : sede ? new World(seed,sedeOptions(sede.scene,paintedOptions)) : new World(seed);
   const sceneOptions=testScene ? {scene:{cor:painting.cor,fundo:painting.fundo}}
     : banc ? {scene:bancadaImagens(banc.scene)}
+    : sede ? {scene:{cor:bancadaImagens(sede.scene).cor,fundo:faseFundo,bgW:sede.scene.width,bgH:sede.scene.height}}
     : fase ? {scene:{cor:new Uint8Array(w.maxAw*w.maxAh*4),fundo:faseFundo,bgW:fase.width,bgH:fase.height}} : {};
   const renderer=new Renderer(canvas,w,sceneOptions), view=new View(canvas,w,renderer.limit);
   // Zoom das cenas pintadas: botões na barra (ui/zoom.js); ?px=N abre com N pixels da tela por
   // célula e ?zoom=N aproxima N vezes (arraste com o botão direito, ou "Câmera", para mover).
   if(painted){view.tints=new Uint8Array(w.maxAw*w.maxAh*4);view.follow=false;view.center={x:w.width>>1,y:0};view.resize();}
+  if(sede){view.free=true;view.resize();view.center=null;view.x=sede.colembolo.x-(view.width>>1);view.y=sede.colembolo.y-(view.height>>1);view.position();}
   if(fase){
     // Câmera livre; ?cx=&cy= (células) abre num ponto da fase.
     view.free=true;view.resize();
@@ -129,6 +145,7 @@ async function start() {
   const sim=new Simulation(w,bench!=='B1' && query.get('cena')!=='arte' && !painted);
   // Bancada do J2: o que o experimento pede além da cena pintada (raiz viva, colêmbolo...).
   if(banc) sim.bancada(banc);
+  if(sede) sim.bancada(sede);
   // Nematoides vivos (G4): a textura reta, deformada pela corrente na hora de pintar.
   if(fase || sim.nematoides || bancadaE1) await carregarNematoides(pixels).catch(e=>console.warn(e));
   // E1: protozoários (lote 23).
@@ -142,7 +159,9 @@ async function start() {
   setupBenchmark(sim,bench);
   setupScene(sim,query.get('cena'));
   if(painted) renderer.setAir(sim.fluids?.air??null);
-  if(bancadaCena && renderer.lighting) renderer.lighting.ambient=LUZ.AMBIENTE_BANCADA;
+  // A sede usa a luz ambiente das bancadas: as lanternas do recife que o plano pede não existem nesta
+  // base (a luz do recife foi reprovada), e com a da fase a região fica no escuro.
+  if((bancadaCena || sede) && renderer.lighting) renderer.lighting.ambient=LUZ.AMBIENTE_BANCADA;
   if(query.get('cena')==='eps') {
     // A cena fica parada sobre os dois blocos; "Seguir raiz" devolve a câmera ao foco.
     const blocks=sceneBlocks(w);
@@ -194,7 +213,8 @@ async function start() {
     : controls(view,sim,clock,P);
   const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
-  const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
+  const hudSede=sede ? telaSede(sim) : null;
+  const depurar=sede ? painelSede(sim,view,custo) : fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
     : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}
       : bancadaC1?{lista:EXPERIMENTOS_C1,cena:'c1',rotulo:'Bancada do C1',custo}:{lista:EXPERIMENTOS,cena:'j2',rotulo:'Bancada do J2'}) : null;
   // J1: o colêmbolo jogável (modo jogo, padrão, e modo depuração; ?depurar=1 abre na depuração). No
@@ -204,7 +224,7 @@ async function start() {
   // entram na simulação: reproduzível). O tamanho vem primeiro; o foco, já com o tamanho novo.
   let focoPendente=-1;
   const seguirCamera=()=>{
-    if(!fase || w.tick<focoPendente) return;
+    if((!fase && !sede) || w.tick<focoPendente) return;
     view.position();
     const [rw,rh]=view.regiao();
     if(rw!==w.aw || rh!==w.ah){
@@ -239,6 +259,7 @@ async function start() {
     jogo?.();
     seguirCamera();
     view.snapshot(sim.root);
+    if(sede)peleNaVista(view);
     if(sim.cargas)pintarNodulos(view,sim.cargas.nodulos);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     if(sim.alca)pintarAlca(view,sim,w.tick);
@@ -246,6 +267,9 @@ async function start() {
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     // A área em volta do colêmbolo fica iluminada (luz.js).
     view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;
+    // Fase da água: a ponta da raiz dá luz pelo estado dela (ui/sede.js).
+    view.ponta=luzDaPonta(sim.ponta,now);
+    hudSede?.();
     const sprites=renderer.sprites;
     sprites.clear();
     if(bacteria==='enxame')drawSwarm(sprites,view,sim.swarm);

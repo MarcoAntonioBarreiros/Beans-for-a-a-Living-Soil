@@ -1,4 +1,4 @@
-import { M, LUZ } from '../../sim/params.js';
+import { M, LUZ, LUZ_PONTA } from '../../sim/params.js';
 import { DRAW } from '../../sim/snapshot.js';
 
 // Luz da cena pintada (M5). Tudo aqui é desenho: lê o retrato da simulação e nunca escreve nela.
@@ -15,7 +15,8 @@ import { DRAW } from '../../sim/snapshot.js';
 // Valores de luz e emissão são guardados divididos por ENC (8), para caber também num alvo de 8 bits
 // quando o aparelho não renderiza em ponto flutuante.
 
-const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||m>=200;}
+// A pele da raiz (205) segura a luz como sólido, mas a arte dela já tem o volume (sem relevo nem detalhe).
+const OPEN = `bool openCell(int m){return m==${M.AR}||m==${M.GAS}||(m>=200&&m!=205);}
 bool liquidCell(int m){return m==${M.AGUA}||m==${M.MUCILAGEM};}`;
 
 // Semente: emissão e tipo de cada amostra de luz (0 = aberto, 0,5 = água, 0,66 a 0,89 = solo, 1 =
@@ -30,8 +31,8 @@ uniform ivec2 uView;
 uniform int uD,uFlashN;
 uniform float uGain;
 uniform vec4 uFlash[8];
-uniform vec4 uAura;
-uniform vec3 uAuraCor;
+uniform vec4 uAura,uPonta;
+uniform vec3 uAuraCor,uPontaCor;
 out vec4 outSeed;
 ${OPEN}
 void main(){
@@ -60,6 +61,8 @@ void main(){
     }
     // Aura do colêmbolo: uma fonte pequena no corpo (a propagação a leva pelo ar até as paredes).
     if(uAura.w>0.)e+=uAuraCor*uAura.w*clamp(1.-distance(c,uAura.xy)/uAura.z,0.,1.);
+    // Fase da água: a ponta da raiz dá luz (fonte pequena na água e no ar em volta dela).
+    if(uPonta.w>0.)e+=uPontaCor*uPonta.w*clamp(1.-distance(c,uPonta.xy)/${LUZ_PONTA.FONTE_RAIO.toFixed(1)},0.,1.);
   }
   outSeed=vec4(e,type);
 }`;
@@ -163,8 +166,8 @@ uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
 uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
 uniform vec3 uTint,uHora;
 uniform float uCorpoHora;
-uniform vec4 uBloomW,uFlash[8],uAura;
-uniform vec3 uAuraCor;
+uniform vec4 uBloomW,uFlash[8],uAura,uPonta;
+uniform vec3 uAuraCor,uPontaCor;
 out vec4 color;
 ${OPEN}
 const float ENC=8.;
@@ -199,7 +202,7 @@ void main(){
   if(uLit==0){color=vec4(min(albedo+em*.25+bloom*.5,1.),1.);return;}
   vec2 lu=cf/float(uD)/vec2(textureSize(uLight,0));
   vec3 L=texture(uLight,lu).rgb*ENC, S=texture(uSky,lu).rgb*ENC;
-  bool solidCell=!openCell(m)&&!liquidCell(m);
+  bool solidCell=!openCell(m)&&!liquidCell(m)&&m!=205;
   if(solidCell){
     // No sólido, a luz é a da própria célula (pixel nítido, como na pixel art): o contorno não
     // borra. Com a luz em 2 ou 4 células por amostra, fica a leitura suave (senão viram blocos).
@@ -229,6 +232,8 @@ void main(){
   // sumindo suave até a borda (uAura.z de raio).
   vec3 aura=vec3(0.);
   if(uAura.z>0.)aura=uAuraCor*(1.-smoothstep(uAura.w,1.,distance(cf,uAura.xy)/uAura.z));
+  // A ponta da raiz (fase da água): uma poça de luz macia em volta dela, como a aura (sem bloqueio).
+  if(uPonta.z>0.)aura+=uPontaCor*uPonta.w*(1.-smoothstep(${LUZ_PONTA.MIOLO.toFixed(3)},1.,distance(cf,uPonta.xy)/uPonta.z));
   vec3 col;
   // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.
   // O céu ilumina o fundo por inteiro (acima da superfície é dia; no poro, o feixe bate na parede

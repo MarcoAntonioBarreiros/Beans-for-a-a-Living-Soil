@@ -1,4 +1,4 @@
-import { LUZ, M } from '../sim/params.js';
+import { LUZ, LUZ_PONTA, M } from '../sim/params.js';
 import { luzDaHora } from '../sim/clima.js';
 import { vertex } from './shaders/cells.js';
 import { seed, propagate, bloomDown, bloomBlur, composite } from './shaders/luz.js';
@@ -179,9 +179,11 @@ export class Lighting {
   }
   // tex: {color, emission, state} da cena; v: a janela; emissionTotal: soma da emissão da janela.
   // aura: {x, y} (célula do mundo) do personagem, que leva a luz em volta (ou null).
-  draw(tex, v, parts, emissionTotal, now, aura = null) {
+  // ponta: {x, y, cor, forca} (fase da água: a luz da ponta da raiz, em células do mundo) ou null.
+  draw(tex, v, parts, emissionTotal, now, aura = null, ponta = null) {
     const gl = this.gl, D = this.res, lw = Math.ceil(v.width / D), lh = Math.ceil(v.height / D);
     const ax = aura ? aura.x - v.x : 0, ay = aura ? aura.y - v.y : 0;
+    const px = ponta ? ponta.x - v.x : 0, py = ponta ? ponta.y - v.y : 0, pc = ponta?.cor ?? [0, 0, 0], pf = ponta?.forca ?? 0;
     // C1: a luz da hora (cena sem clima: dia neutro).
     const cl = v.world.clima, hora = cl ? luzDaHora(cl.hora(v.world), cl.dia, v.world.rain > 0) : SEM_HORA;
     this.collect();
@@ -197,6 +199,7 @@ export class Lighting {
       gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
       gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
       gl.uniform4f(s.u.uAura, ax, ay, 6, aura ? LUZ.AURA_LUZ / 8 : 0); gl.uniform3f(s.u.uAuraCor, ...LUZ.AURA_COR);
+      gl.uniform4f(s.u.uPonta, px, py, 0, ponta ? pf * LUZ_PONTA.FONTE : 0); gl.uniform3f(s.u.uPontaCor, ...pc);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // Propagação: PASSOS por quadro, partindo do quadro anterior.
       const p = this.propProg;
@@ -270,6 +273,7 @@ export class Lighting {
     gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash);
     gl.uniform4f(c.u.uAura, ax, ay, aura && this.on ? LUZ.AURA_RAIO : 0, LUZ.AURA_MIOLO);
     gl.uniform3f(c.u.uAuraCor, ...LUZ.AURA_COR.map(k => k * LUZ.AURA_AMB));
+    gl.uniform4f(c.u.uPonta, px, py, ponta && this.on ? LUZ_PONTA.RAIO : 0, pf); gl.uniform3f(c.u.uPontaCor, ...pc);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.end(q);
     gl.activeTexture(gl.TEXTURE0);

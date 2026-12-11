@@ -2988,6 +2988,38 @@ vale este registro.
   lanternas do recife nem a "luz do recife da região subindo" no aviso de ponta salva: ficam para
   quando houver uma luz do recife aprovada.
 
+### Etapa 1 (`?cena=sede`): o que foi feito e as escolhas "(confirmar)"
+- **A cena** (`src/sim/regiao-sede.js`): 1.152 × 640, montada à mão com as texturas da fase, sem
+  `Clima`, região ativa seguindo a câmera, colêmbolo jogável; painel de depuração (`src/ui/sede.js`)
+  com "ir" para cada peça, goteira liga/desliga e recomeçar. Sem a decoração do recife.
+- **Luz ambiente das bancadas** (`LUZ.AMBIENTE_BANCADA`) nesta região: sem as lanternas, com a luz
+  da fase a região fica no escuro.
+- **A raiz com a arte do lote 22**: a pele das peças de `assets/sprites/raiz` (trazidas da
+  `planta-p1`: só as imagens e a tabela das silhuetas, `src/sim/raiz-pecas.js`; nada da mecânica da
+  P1). A forma é a silhueta das peças na escala da arte (1 px = 1 célula): pivotante com a tira
+  principal (55 de largura) e a ponta dela; lateral com a base em broto (entra 3 colunas na mãe e cobre
+  a borda), a tira lateral (15) e a ponta com a coifa; espelho por ramo pela regra da P1; contorno de
+  1 px no conjunto. Na tela a raiz vai como `DRAW.PELE` (cor pronta, sem relevo nem detalhe por cima),
+  o mesmo caminho da P1 (`src/render/pele.js`). O plano dizia raio 5 e raio 3 (a raiz creme antiga):
+  a peça encolhida perde as paredes das células.
+- **A barragem**: tampão de agregado úmido com EPS, 12 de espessura, no pé da parede do lago, com a
+  altura que o tiro alcança inteira (24 linhas; mais alta, o topo fica preso). Embaixo dela, um poço
+  guarda os grãos derrubados (senão eles represam de novo). Medido: 3.700 a 4.400 células saem do lago
+  em 450 tiques depois do tiro no pé (6 linhas acima da base).
+- **Terra seca em volta da bacia** (16 células): sem isso a umidade da terra chega à ponta pela
+  difusão e ela bebe sem a enxurrada.
+- **Fusarium encostado na ponta**, não a 12 células: ele só avança pelo ar e para debaixo d'água; a 12
+  células, depois da enxurrada, nunca chegava à ferida. Uma mancha no canto do fundo com a parede.
+- **`PONTA.CHEIA` = 40.000** (o plano dizia umas 12.000): na bacia cheia a ponta bebe uns 17 por
+  tique, e 12.000 davam 23 s de água. Com 40.000, sem nada que a fira, a sede enche de 2.380 a 2.600
+  tiques depois do tiro (o plano pede até 3.000); com os J2 e o Fusarium, a ponta é perdida uns 2.400
+  tiques depois do tiro (≈ 65 s depois de a água chegar; o plano pedia cerca de 1 minuto), com a sede
+  perto de cheia: é uma corrida.
+- **A luz da ponta** (`LUZ_PONTA`): uma poça macia em volta da ponta, como a aura do colêmbolo, mais uma
+  fonte pequena; âmbar fraco pulsando com sede, firme bebendo, forte salva, do âmbar ao violeta
+  apodrecendo.
+- Sem som: o jogo ainda não tem áudio ("ouve-se a goteira", do plano, fica para quando tiver).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -1192,3 +1192,28 @@ export const CLIMA = Object.freeze({
     PE: [96, 32], DIAS: 8, A_SECO: 176, LATERAL: 24, EROSAO: 2, EROSAO_MIN: 3, EROSAO_PROF: 2, ACAO: 20, BOLSO: 16,
   }),
 });
+// Fase da água, etapa 1 (docs/fase-agua.md): a ponta com sede (ponta.js) "(confirmar)".
+// Sede: a cada CLIMA.BEBE_PERIODO tiques, cada célula molhada da zona da ponta (as últimas CARGAS.ZONA
+// células do eixo, até 2 além do raio; água livre, ou solo acima de CLIMA.MURCHA/256 da capacidade) dá
+// 1 de sede e perde 1 de água; CHEIA de sede mata a sede. O plano dizia umas 12.000; na bacia da
+// sede cheia a ponta bebe uns 17 por tique, e 12.000 davam 23 s de água: 40.000 dão uns 80 s (dentro
+// dos 40 a 100 s do plano) e a sede enche de 2.650 a 2.900 tiques depois do tiro (o teste pede até
+// 3.000). BEBENDO: a ponta conta como "bebendo" até
+// BEBENDO tiques depois do último gole. SALVA: sede cheia por SALVA tiques seguidos (10 s).
+// Saúde: SAUDE no começo; com ácido forte (a partir de CARGAS.ACIDO_FORTE, a até CARGAS.ACIDO_R da
+// zona) a ponta perde ACIDO por tique enquanto ele estiver ali (zera em uns 20 s). A podridão é a do
+// Fusarium (raizviva.js): o ramo morto pela podridão é a ponta perdida.
+// Na tela: o pulso de exsudato da ponta salva põe EXSUDATO nas células de água da zona.
+export const PONTA = Object.freeze({ CHEIA: 40000, BEBENDO: 45, SALVA: 300, SAUDE: 600, ACIDO: 1, EXSUDATO: 120 });
+// A luz da ponta (só desenho; render/luz.js e main.js) "(confirmar)": uma poça macia em volta da ponta,
+// como a aura do colêmbolo (some suave de MIOLO do raio até a borda, sem bloqueio), mais uma fonte
+// pequena (FONTE_RAIO células) que a propagação leva pela água até as paredes. Cor e força pelo
+// estado: com sede, âmbar fraco pulsando (PULSO ms por volta); bebendo, âmbar firme; salva, forte;
+// apodrecendo, vai do âmbar ao violeta e apaga (perdida, violeta fraco).
+export const LUZ_PONTA = Object.freeze({
+  RAIO: 70, MIOLO: 0.15, FONTE_RAIO: 8, FONTE: 0.5, PULSO: 2400,
+  SEDE: { cor: [1.0, 0.6, 0.2], forca: [0.12, 0.3] },
+  BEBENDO: { cor: [1.0, 0.68, 0.28], forca: [0.4, 0.4] },
+  SALVA: { cor: [1.0, 0.82, 0.5], forca: [0.85, 0.85] },
+  PODRE: { cor: [0.58, 0.24, 0.78], forca: [0.3, 0.1] },
+});
