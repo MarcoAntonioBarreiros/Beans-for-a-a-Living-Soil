@@ -256,6 +256,18 @@ export class Lighting {
     bind(0, tex.color, 'uColor'); bind(1, tex.emission, 'uEmit'); bind(2, tex.state, 'uState');
     bind(3, L.L, 'uLight'); bind(4, L.S, 'uSky');
     this.levels.forEach((lv, k) => bind(5 + k, lv.a.t, 'uB' + k));
+    // Lote 24: a poça da vegetação (render/luzveg.js), uma amostra por 2 × 2 células, filtrada.
+    if (v.pocaVeg) {
+      if (!this.pocaTex) {
+        this.pocaTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.pocaTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.pocaTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, v.pocaW, v.pocaH, 0, gl.RGBA, gl.UNSIGNED_BYTE, v.pocaVeg);
+      gl.uniform1i(c.u.uPoca, 9); gl.uniform2f(c.u.uPocaOff, ...v.pocaOff);
+    }
+    gl.uniform1i(c.u.uPocaOn, Number(!!v.pocaVeg && this.on));
     gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
     gl.uniform1i(c.u.uHeight, v.canvas.height); gl.uniform1i(c.u.uScale, v.scale); gl.uniform1i(c.u.uD, D);
     gl.uniform1i(c.u.uLit, Number(this.on)); gl.uniform1i(c.u.uBloomOn, Number(this.bloom));

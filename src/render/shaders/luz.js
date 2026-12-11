@@ -37,7 +37,7 @@ ${OPEN}
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy), base=q*uD;
   vec3 e=vec3(0.);vec3 sum=vec3(0.);
-  int n=0,solid=0,water=0,hard=0;
+  int n=0,solid=0,water=0,hard=0,veg=0;
   float lum=0.;
   for(int dy=0;dy<uD;dy++)for(int dx=0;dx<uD;dx++){
     ivec2 p=base+ivec2(dx,dy);
@@ -45,11 +45,15 @@ void main(){
     vec3 v=texelFetch(uEmit,p,0).rgb;
     e=max(e,v);sum+=v;n++;
     int m=int(texelFetch(uState,p,0).r*255.+.5);
+    if(m==${DRAW.VEG}&&v.r+v.g+v.b>0.)veg++;
     solid+=int(!openCell(m)&&!liquidCell(m));water+=int(liquidCell(m));hard+=int(m==${M.PEDRA});
     lum+=dot(texelFetch(uColor,p,0).rgb,vec3(.3,.59,.11));
   }
   if(n>1)e=mix(e,sum/float(n),.5);
   e*=uGain;
+  // Lote 24: a emissão da vegetação acesa entra na grade só com LUZ.VEG.GRADE (a poça dela é a da
+  // prévia, em render/luzveg.js, somada na composição).
+  if(veg>0)e*=${LUZ.VEG.GRADE.toFixed(3)};
   float t=clamp((lum/float(max(n,1))-.12)/.45,0.,1.);
   float type=solid*2>=max(n,1)?(hard*2>=max(n,1)?1.:.66+.23*t):water*2>=max(n,1)?.5:0.;
   if(type<.65){
@@ -157,7 +161,9 @@ void main(){
 export const composite = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3;
+uniform sampler2D uColor,uEmit,uState,uLight,uSky,uB0,uB1,uB2,uB3,uPoca;
+uniform int uPocaOn;
+uniform vec2 uPocaOff;
 uniform ivec2 uView,uShake;
 uniform int uHeight,uScale,uD,uLit,uBloomOn,uFlashN;
 uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDetail;
@@ -229,11 +235,15 @@ void main(){
   // sumindo suave até a borda (uAura.z de raio).
   vec3 aura=vec3(0.);
   if(uAura.z>0.)aura=uAuraCor*(1.-smoothstep(uAura.w,1.,distance(cf,uAura.xy)/uAura.z));
+  // Lote 24: a poça da vegetação acesa (render/luzveg.js), como na prévia: luz somada à da cena, sem
+  // relevo, macia (amostras de 2 × 2 células alinhadas ao mundo, filtradas).
+  vec3 Pv=uPocaOn==1?texture(uPoca,(cf+uPocaOff)*.5/vec2(textureSize(uPoca,0))).rgb:vec3(0.);
+  L+=Pv;
   vec3 col;
   // Fundo (visto pelos poros): mais escuro que a frente. O feixe do céu aparece na poeira do ar.
   // O céu ilumina o fundo por inteiro (acima da superfície é dia; no poro, o feixe bate na parede
   // do fundo); a luz das fontes chega ao fundo enfraquecida.
-  if(openCell(m)&&m<200)col=albedo*(uAmbBg+aura*(uAmbBg/max(uAmb,1e-3))+uTint*.5+L*uBgLight+S)+S*uHaze;
+  if(openCell(m)&&m<200)col=albedo*(uAmbBg+aura*(uAmbBg/max(uAmb,1e-3))+uTint*.5+L*uBgLight+Pv*(1.-uBgLight)+S)+S*uHaze;
   else if(liquidCell(m))col=albedo*(uAmb+aura+uTint+L+S)+S*uHazeWater*vec3(.45,.85,.9);
   // O corpo do colêmbolo: a luz que ele recebe tem teto (a própria aura não o estoura no branco).
   else if(m==${DRAW.CORPO})col=albedo*min(uAmb+aura+uTint+L+S,vec3(${LUZ.AURA_CORPO.toFixed(3)}));
@@ -242,6 +252,9 @@ void main(){
   // do sol; no corpo do colêmbolo, só parte (ele continua legível). A emissão fica fora.
   col*=m==${DRAW.CORPO}?mix(vec3(1.),uHora,uCorpoHora):uHora;
   col+=em+bloom;
+  // Vegetação do Lote 24: acesa pela própria luz e pela do céu, o pixel não estoura no branco; se
+  // passar de 1, a cor desce inteira (o matiz fica).
+  if(m==${DRAW.VEG}){float mx=max(col.r,max(col.g,col.b));if(mx>${LUZ.VEG.TETO.toFixed(3)})col*=${LUZ.VEG.TETO.toFixed(3)}/mx;}
   // Clarão da explosão (fria: ar comprimido, bolsão de gás): branco, curto, some no cinza (só desenho).
   for(int k=0;k<uFlashN;k++){
     float d=distance(cf,uFlash[k].xy)/max(uFlash[k].z,1.);

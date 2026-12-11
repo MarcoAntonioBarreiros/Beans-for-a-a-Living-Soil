@@ -109,12 +109,29 @@ As regras estão no `LEIA-integracao.md` e valem inteiras:
 - a luz **não tinge o desenho**;
 - a peça que dá luz aparece **acesa** (o brilho sobe e o matiz fica; nunca lava para branco) e solta
   brilho **com a forma dela**;
-- a poça de luz acende o chão e a parede em volta e respeita parede;
+- a poça de luz acende de leve o chão e a parede em volta (ver a decisão de 11/12 abaixo);
 - quem dá luz, por espécie, e os pulsos: a tabela do `LEIA-integracao.md` e os valores do
   `scripts\luz.js` (cor, força, raio e pulso de cada peça).
 
-No jogo isso entra no sistema de luz que já existe (emissão, luz espalhada e bloom), não como camada
-de canvas. A vegetação vira uma classe própria na luz: não barra a luz, não recebe sombreado de
+No jogo, o pixel aceso e o brilho entram no sistema de luz que já existe (emissão e bloom).
+
+**A poça (decisão do Marco de 11/12, no lugar da regra da prévia de a luz entrar só 5 células no
+chão).** A luminescência ilumina de leve a textura do solo em volta, com decaimento longo e suave, como
+luz ambiente. Na grade do M5 ela virava uma casca estreita na borda (fraca, sumia; forte, contraluz), e
+com o corte de 5 células da prévia também. Então a poça é calculada à parte (`render/luzveg.js`) e
+somada à luz da cena, sem relevo; a vegetação não entra na grade (`LUZ.VEG.GRADE` 0). A conta:
+- o solo é translúcido: em cada raio a luz perde por célula (ar, água e vegetação nada; solo 7%; pedra
+  e quartzo 15%), e a luz numa célula é curva(d/R) × o que passou até ela;
+- raio = raio da tabela da prévia × 1,8; curva = 0,8 × (1 − u²)^2,5 (u = d/R), para força 1, sem
+  miolo quente; o seletor muda só a força, não o raio;
+- a soma das fontes tem teto suave: 0,9 × (1 − exp(−soma / 0,9));
+- a cor que bate no solo é a da fonte com 25% de branco, para a textura aparecer;
+- uma amostra por 2 × 2 células, presa ao mundo, com borrão de 1 amostra e filtrada na tela.
+Perfil de partida (uma fonte de força 1 a 100%, sozinha): no ar 0,80 na fonte, 0,75 a 10 células,
+0,60 a 20, 0,40 a 30, 0,20 a 40, zero a 61; numa parede a 8 células, 0,70 na 1ª célula do solo, 0,50
+na 5ª, 0,38 na 8ª, 0,25 na 12ª, 0,10 na 20ª. Conferir com a simulação parada num jardim denso da
+semente 3: nenhuma célula de solo acima de 0,9; solo a 12 células de fundura ainda iluminado; nenhum
+degrau. A vegetação vira uma classe própria na luz: não barra a luz, não recebe sombreado de
 relevo e mantém a cor desenhada. (Conferido em 11/12 por quem planejou: hoje a luz trata a vegetação
 como parede e a sombreia como relevo. Confira de novo antes de mexer.)
 

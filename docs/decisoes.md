@@ -2989,6 +2989,38 @@ o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na 
   muda (o teste confere o mesmo hash com a dobra ligada e desligada). `?dobra=0` desliga.
 - Só as plantas com haste dobram; as rasteiras não (como na prévia).
 
+## 2026-12-11 — Lote 24 no jogo, Parte 3: a luz da vegetação (branch `vegetacao-v1`)
+
+- **A peça acesa e o brilho entram no M5** como uma classe própria do desenho (`DRAW.VEG`, 205): a
+  vegetação não barra a luz e não recebe relevo; a peça que dá luz emite (brilho sobe até 1,3×, o matiz
+  fica) e o bloom sai com a forma dela; o pixel da vegetação não passa de `LUZ.VEG.TETO` num canal,
+  para não lavar para branco. Quem acende e os pulsos: a tabela do `LEIA-integracao.md` e o
+  `scripts/luz.js` da prévia (`LUZ.VEG`). O conídio, o esporângio e o chapéu acendem só a cabeça (mapa
+  por célula feito do carimbo); as rasteiras acendem inteiras.
+- **A poça não vem da grade do M5** (`LUZ.VEG.GRADE` 0). Na grade, a luz de uma peça fina virava uma
+  casca estreita na face do sólido, estourada com ganho e apagada sem ele ("quase backlighting",
+  reprovada pelo Marco). A poça da prévia, com o corte de 5 células no chão, também foi trocada.
+- **Decisão do Marco (11/12): o solo é translúcido.** A luminescência ilumina de leve a textura do solo
+  em volta, com decaimento longo e suave, como luz ambiente (`render/luzveg.js`). Em cada raio a luz
+  perde por célula (solo 7%, pedra e quartzo 15%); raio = tabela × 1,8; curva 0,8 × (1 − u²)^2,5; soma
+  das fontes com teto suave 0,9 × (1 − exp(−soma/0,9)); cor com 25% de branco; amostra de 2 × 2
+  células presa ao mundo, borrão de 1 amostra, filtrada na tela e somada à luz da cena sem relevo. O
+  seletor muda só a força.
+- A poça é calculada na CPU, por fonte (um carimbo guardado, refeito quando o chão muda), no máximo
+  `POCA_POR_QUADRO` por quadro; a poça nova acende em `POCA_ACENDE` segundos, para a luz não estalar
+  ao entrar numa região. Desenho só: não lê nem muda a simulação além de olhar o material.
+- Seletor "Luz da vegetação" (0/50/100/150/200%, padrão 100) no kit de teste e em `?luzveg=`; caixa
+  "Poça da vegetação" e `?poca=0` para comparar sem a poça. `LUZ.AMBIENTE`, exposição e bloom geral não
+  mudaram.
+- Tremido da grade de luz, medido com a simulação parada e a câmera andando 1 célula por quadro (vista
+  da semente 3 em x 300, y 60; % de pixels cujo brilho muda mais de 2 níveis depois de alinhar o
+  quadro, contando fundo em paralaxe e animações, por isso maior que os 6,7% da medida de 11/12):
+  `main` 39,5%; `vegetacao-v1` a 0% 40,7%; a 100% 45,7%. A poça é presa ao mundo; o que sobe vem do
+  brilho das peças na grade do M5, presa à câmera (limite conhecido, não corrigido aqui).
+- Custo da poça na CPU, na vista inicial da semente 3: 3,9 ms por quadro (a casca anterior, 2,1 ms);
+  0,35 ms por poça nova, uma vez.
+- O Marco aprovou à noite ("perfeito"); o dia talvez precise de ajuste, a ver depois.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -14,6 +14,7 @@ import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
 import { pintarNodulos,carregarNodulos } from './render/nodulo.js';
 import { pintarColembolo,carregarColembolo,contatoColembolo } from './render/colembolo.js';
 import { Dobra } from './render/plantas.js';
+import { LuzVegetacao } from './render/luzveg.js';
 import { jogoColembolo } from './ui/colembolo.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
@@ -168,7 +169,11 @@ async function start() {
   // Lote 24: a dobra das plantas (só desenho; ?dobra=0 desliga).
   const dobra=fase ? new Dobra(fase.recife.plantas) : null;
   if(dobra) dobra.ligada=query.get('dobra')!=='0';
-  globalThis.deepRoots={sim,view,renderer,fase,dobra};
+  // Lote 24, Parte 3: a luz própria da vegetação (só desenho; ?luzveg=0 a 200, em %).
+  const luzVeg=fase ? new LuzVegetacao(sim.world,fase.recife.plantas) : null;
+  if(luzVeg&&query.has('luzveg')) luzVeg.nivel=Math.max(0,Number(query.get('luzveg'))||0)/100;
+  if(luzVeg) luzVeg.poca=query.get('poca')!=='0';
+  globalThis.deepRoots={sim,view,renderer,fase,dobra,luzVeg};
   // ?cena=fungo deixa dois esporos no solo de cima, um de cada lado da raiz, com a câmera parada.
   if(query.get('cena')==='fungo') {
     for(const dx of [-46,52]) sim.actions.enqueue({tique:1,ferramenta:'FUNGO',x:(w.width>>1)+dx,y:P.SURFACE+14,raio:0});
@@ -196,7 +201,7 @@ async function start() {
     // Cena de teste e fase: os pincéis do J2 e os do E1 (regra de 07/12/2026: cada etapa também na fase).
     : painted ? controls(view,sim,clock,P,{tools:{CAVAR:'Cavar',AGUA:'Água',AREIA:'Areia',GAS:'Gás',MUCILAGEM:'Mucilagem',LAMA:'Lama',PALHA:'Palha',FOGO:'Fogo',LANCAR:'Lançador'},grupos:{J2:j2,E1:e1},follow:false,charge:()=>charge.value})
     : controls(view,sim,clock,P);
-  const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true}) : null;
+  const scale=testScene ? teste(renderer,seed,sim,charge) : fase ? teste(renderer,fase.semente,sim,charge,{fase:true,luzVeg}) : null;
   if(painted) controleZoom(view,document.querySelector('#ferramentas'));
   const depurar=fase ? painelFase(fase,view,document.querySelector('#ferramentas'),sim,custo)
     : banc ? painelBancada(exp,banc,sim,bancadaE1?{lista:EXPERIMENTOS_E1,cena:'e1',rotulo:'Bancada do E1'}
@@ -249,6 +254,7 @@ async function start() {
     if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);
     // As plantas tocadas no quadro anterior dobram (desenho); o colêmbolo vai por cima.
     if(dobra){dobra.passo(w,sim.colembolo&&contatoColembolo.pontos.length?contatoColembolo:null);view.dobradas=dobra.pintar(view,w);}
+    if(luzVeg)luzVeg.pintar(view,w,view.dobradas,performance.now()/1000);
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     // A área em volta do colêmbolo fica iluminada (luz.js).
     view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;

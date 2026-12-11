@@ -343,6 +343,25 @@ export const LUZ = Object.freeze({
   // as outras fontes (bloqueada por elas). AURA_COR: o tom.
   // AURA_CORPO: teto da luz no próprio corpo dele (1 = a cor da arte), senão a fonte o estoura no branco.
   AURA_RAIO: 90, AURA_MIOLO: 0.3, AURA_AMB: 0.45, AURA_LUZ: 1.6, AURA_COR: [1.0, 0.93, 0.8], AURA_CORPO: 1.0,
+  // Lote 24 (Parte 3, render/luzveg.js): a luz própria da vegetação, só desenho. Força por quem dá
+  // luz (tabela do LEIA-integracao.md: lanternas, fracas e o perigo); pulso de respiração (RESPIRA de
+  // amplitude, RESPIRA_V rad/s) e o do Fusarium (PERIGO_V rad/s, de PERIGO_MIN a 1); o pixel aceso sobe
+  // o brilho até QUENTE_MAX vezes, sem passar de QUENTE_ALVO no canal mais forte (o matiz fica);
+  // EMISSAO: a emissão de uma célula acesa a 100%; TETO: o máximo de um canal do pixel da vegetação na
+  // tela, antes dos tons (acima, a cor desce inteira); GRADE: quanto da emissão da vegetação entra na
+  // grade de luz do M5 (0: a grade só acendia uma casca estreita na borda, reprovada pelo Marco);
+  // NIVEIS: o seletor "Luz da vegetação", em % (muda só a força).
+  // A poça (decisão do Marco de 11/12/2026): o solo é translúcido (passa POCA_SOLO da luz por célula;
+  // pedra e quartzo POCA_PEDRA; ar, água e vegetação tudo); raio = raio da tabela da prévia ×
+  // POCA_RAIO; curva POCA_PICO × (1 − u²)^POCA_EXPOENTE (força 1); a soma das fontes com teto suave
+  // POCA_TETO × (1 − exp(−soma / POCA_TETO)); a cor da fonte com POCA_BRANCO de branco;
+  // POCA_POR_QUADRO: quantas poças novas (ou refeitas, quando o chão muda) por quadro; POCA_ACENDE:
+  // segundos para uma poça nova chegar à força cheia (a luz não estala ao entrar numa região).
+  VEG: Object.freeze({ CONIDIOS: 1.0, ESPORANGIOS: 0.85, CHAPEU: 1.0, FUSARIUM: 0.75, MICELIO: 0.4, SERRATIA: 0.35,
+    RESPIRA: 0.1, RESPIRA_V: 1.1, PERIGO_V: 0.6, PERIGO_MIN: 0.45, QUENTE_MAX: 1.3, QUENTE_ALVO: 250,
+    EMISSAO: 2.0, TETO: 0.95, GRADE: 0,
+    POCA_SOLO: 0.93, POCA_PEDRA: 0.85, POCA_RAIO: 1.8, POCA_PICO: 0.8, POCA_EXPOENTE: 2.5, POCA_TETO: 0.9,
+    POCA_BRANCO: 0.25, POCA_POR_QUADRO: 8, POCA_ACENDE: 0.4, NIVEIS: [0, 50, 100, 150, 200] }),
   // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
   // nascer e no pôr, 1 ao meio-dia. DIA_DE..DIA_ATE: de onde a onde (na altura) a noite vira dia.
   // CEU_NOITE: a luz do céu à noite (multiplica CEU; azulada e fraca). CENA_NOITE: a cena inteira à
