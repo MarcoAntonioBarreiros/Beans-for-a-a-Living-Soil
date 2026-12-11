@@ -2980,6 +2980,15 @@ o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na 
 - Os testes de forma antiga (árvores, estratos, arquiteturas, cobertura que rareia com a fundura) foram
   reescritos para a forma nova; os de regra ficam.
 
+## 2026-12-11 — Lote 24 no jogo, Parte 2: a dobra (branch `vegetacao-v1`)
+
+- **A dobra é só desenho** (`src/render/plantas.js`): Verlet como em `plantas-verlet.js` da prévia
+  (rigidez por tipo, amortecimento 0,12, 6 iterações), empurrada pelos pontos do corpo, das patas e
+  das antenas do colêmbolo (`contatoColembolo`, `render/colembolo.js`) ao longo da tangente do apoio.
+  O desenho apaga a planta em repouso e pinta a dobrada com a cor das células vivas dela; o mundo não
+  muda (o teste confere o mesmo hash com a dobra ligada e desligada). `?dobra=0` desliga.
+- Só as plantas com haste dobram; as rasteiras não (como na prévia).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

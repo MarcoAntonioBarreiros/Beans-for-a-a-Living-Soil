@@ -12,7 +12,8 @@ import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
 import { pintarNodulos,carregarNodulos } from './render/nodulo.js';
-import { pintarColembolo,carregarColembolo } from './render/colembolo.js';
+import { pintarColembolo,carregarColembolo,contatoColembolo } from './render/colembolo.js';
+import { Dobra } from './render/plantas.js';
 import { jogoColembolo } from './ui/colembolo.js';
 import { readLegend,paintedScene,paintedOptions } from './sim/pintura.js';
 import { teste } from './ui/teste.js';
@@ -164,7 +165,10 @@ async function start() {
     view.follow=false;view.center={x:(w.width>>1)+44,y:0};
   }
   // Para inspeção no console e em testes de navegador; o jogo não depende disto.
-  globalThis.deepRoots={sim,view,renderer,fase};
+  // Lote 24: a dobra das plantas (só desenho; ?dobra=0 desliga).
+  const dobra=fase ? new Dobra(fase.recife.plantas) : null;
+  if(dobra) dobra.ligada=query.get('dobra')!=='0';
+  globalThis.deepRoots={sim,view,renderer,fase,dobra};
   // ?cena=fungo deixa dois esporos no solo de cima, um de cada lado da raiz, com a câmera parada.
   if(query.get('cena')==='fungo') {
     for(const dx of [-46,52]) sim.actions.enqueue({tique:1,ferramenta:'FUNGO',x:(w.width>>1)+dx,y:P.SURFACE+14,raio:0});
@@ -243,6 +247,8 @@ async function start() {
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     if(sim.alca)pintarAlca(view,sim,w.tick);
     if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);
+    // As plantas tocadas no quadro anterior dobram (desenho); o colêmbolo vai por cima.
+    if(dobra){dobra.passo(w,sim.colembolo&&contatoColembolo.pontos.length?contatoColembolo:null);view.dobradas=dobra.pintar(view,w);}
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);
     // A área em volta do colêmbolo fica iluminada (luz.js).
     view.aura=sim.colembolo?{x:sim.colembolo.x/256,y:sim.colembolo.y/256}:null;

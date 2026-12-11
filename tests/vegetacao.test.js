@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { World } from '../src/sim/world.js';
+import { Simulation } from '../src/sim/step.js';
 import { M, RECIFE } from '../src/sim/params.js';
 import { gerarFase, faseOptions } from '../src/sim/fase.js';
 import { ESPECIE as E, carimbada, NOME_ZONA_RECIFE } from '../src/sim/recife.js';
 import { rasterizar, gira } from '../src/sim/plantas.js';
+import { Dobra } from '../src/render/plantas.js';
+import { pintarColembolo, contatoColembolo } from '../src/render/colembolo.js';
 
 // Lote 24 (docs/tarefa.md): a vegetação aprovada no jogo. Parte 1, a forma: o jardim sai da semente,
 // nada flutua, nada dentro do sólido, nada em cima de planta, cada tipo em toda zona, nenhuma célula
-// dos tipos que saíram e a célula carimbada com a cor do pixel da peça.
+// dos tipos que saíram e a célula carimbada com a cor do pixel da peça. Parte 2, a dobra: só desenho
+// (o hash da simulação é o mesmo com a dobra ligada e desligada enquanto o colêmbolo cruza um jardim).
 
 const fases = new Map();
 const fase = s => { if (!fases.has(s)) fases.set(s, gerarFase(s)); return fases.get(s); };
@@ -140,3 +145,40 @@ test('Lote 24 — a célula carimbada tem a cor do pixel da peça (e o mundo gua
   }
 });
 
+test('Lote 24 — a dobra é só desenho: o mesmo hash com a dobra ligada e desligada enquanto o colêmbolo cruza um jardim', () => {
+  const f = fase(3);
+  // O jardim de chão mais cheio da semente 3.
+  const L = f.recife.plantas.filter(p => !p.rasteira && p.giro === 0);
+  let alvo = L[0], melhor = 0;
+  for (const p of L) { const n = L.filter(q => Math.abs(q.x - p.x) < 25 && Math.abs(q.y - p.y) < 6).length; if (n > melhor) { melhor = n; alvo = p; } }
+  const rodar = dobrar => {
+    const w = new World(f.semente, faseOptions(f)), sim = new Simulation(w, false), col = sim.colembolo, dobra = new Dobra(f.recife.plantas);
+    const VW = 200, VH = 120, view = { width: VW, height: VH, x: 0, y: 0, pixels: new Uint8Array(VW * VH * 4), tints: new Uint8Array(VW * VH * 4), extra: new Uint8Array(VW * VH * 4) };
+    const acao = (tipo, extra) => sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'COL', x: 0, y: 0, raio: 0, tipo, ...extra });
+    sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'FOCO', x: alvo.x, y: alvo.y, raio: 0 });
+    sim.step();
+    sim.actions.enqueue({ tique: w.tick + 1, ferramenta: 'COL', x: alvo.x + 26, y: alvo.y - 6, raio: 0, tipo: 'IR' });
+    sim.step();
+    acao('ENTRADA', { mx: -1, my: 0 });
+    let contatos = 0, desvio = 0;
+    for (let t = 0; t < 360; t++) {
+      sim.step();
+      view.x = Math.round(col.x / 256) - VW / 2; view.y = Math.round(col.y / 256) - VH / 2;
+      view.pixels.fill(0); view.tints.fill(0);
+      pintarColembolo(view, col, w, w.tick);
+      if (dobrar) {
+        dobra.passo(w, contatoColembolo);
+        dobra.pintar(view, w);
+        contatos += dobra.contatos;
+        for (const r of dobra.lista) if (r.awake) for (const n of r.all) desvio = Math.max(desvio, Math.hypot(n.x - n.rx, n.y - n.ry));
+      }
+    }
+    const h = createHash('sha256');
+    for (const l of [w.mat, w.flags, w.wat, w.cr, w.cg, w.cb, w.anchor, w.sol, w.solk, w.vcor]) h.update(l);
+    return { hash: h.digest('hex'), contatos, desvio, x: col.x / 256 };
+  };
+  const a = rodar(true), b = rodar(false);
+  assert.ok(a.contatos > 20 && a.desvio > 2, `o colêmbolo dobrou as plantas (${a.contatos} contatos, desvio ${a.desvio.toFixed(1)} células)`);
+  assert.ok(Math.abs(a.x - (alvo.x + 26)) > 15, `ele andou pelo jardim (de ${alvo.x + 26} a ${a.x.toFixed(0)})`);
+  assert.equal(a.hash, b.hash);
+});
