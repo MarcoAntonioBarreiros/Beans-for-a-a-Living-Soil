@@ -134,8 +134,8 @@ void main(){
 }`;
 
 // A grade andou com a câmera (em amostras inteiras): a luz do quadro anterior é levada junto, para
-// cada amostra continuar com a luz do mesmo lugar do mundo; o que entra pela borda começa no
-// escuro. O tipo (alfa da luz) já vem da semente deste quadro.
+// cada amostra continuar com a luz do mesmo lugar do mundo; o que entra pela borda começa com a luz
+// da vizinha (no salto, uPrev = 0, tudo no escuro). O tipo (alfa da luz) já vem da semente deste quadro.
 export const shift = `#version 300 es
 precision highp float;
 precision highp int;
@@ -146,7 +146,11 @@ layout(location=1) out vec4 outSky;
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy), p=q+uShift;
   float type=texelFetch(uSeed,q,0).a;
-  if(p.x<0||p.y<0||p.x>=uPrev.x||p.y>=uPrev.y){outLight=vec4(0.,0.,0.,type);outSky=vec4(0.,0.,0.,1.);return;}
+  if(uPrev.x==0){outLight=vec4(0.,0.,0.,type);outSky=vec4(0.,0.,0.,1.);return;}
+  // A amostra que entra pela borda começa com a luz da vizinha (a da borda antiga), não no escuro:
+  // o céu desce sem perda no ar aberto, e um zero na linha que entra pelo topo descia o feixe
+  // inteiro como uma linha escura (câmera subindo).
+  p=clamp(p,ivec2(0),uPrev-1);
   outLight=vec4(texelFetch(uLight,p,0).rgb,type);outSky=texelFetch(uSky,p,0);
 }`;
 
