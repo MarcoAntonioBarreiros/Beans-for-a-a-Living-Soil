@@ -14,23 +14,25 @@ import { rasterizar } from '../sim/plantas.js';
 //
 // Quem dá luz (tabela do LEIA-integracao.md e de scripts/luz.js da prévia): a cabeça dos conídios, a
 // bola dos esporângios e a vesícula do Pilobolus (o chapéu preto, as hastes e os pés não); fraca, o
-// micélio e a Serratia; o Fusarium com o pulso lento de perigo. Musgo, líquen, Xanthoria e plântula
-// não dão luz. Cada planta "respira" com um pulso pequeno, com a fase dela.
+// micélio e a Serratia; o Fusarium com o pulso lento de perigo; Lote 25: o cacho do Trichoderma, verde
+// fraco (LUZ.VEG.TRICHODERMA, raio 12; a base escura do cacho e o eixo não). Musgo, líquen, Xanthoria
+// e plântula não dão luz. Cada planta "respira" com um pulso pequeno, com a fase dela.
 
 const V = LUZ.VEG;
 // Força por espécie, para as que acendem inteiras (rasteiras e o que cresce durante a partida).
 const FORCA = [];
 FORCA[E.FUSARIUM] = V.FUSARIUM; FORCA[E.MICELIO] = V.MICELIO; FORCA[E.SERRATIA] = V.SERRATIA;
 // Nas plantas com haste, só os pixels de peça que acendem; pela peça e pela cor.
-const PECA = [['fungo-conidios', 1, V.CONIDIOS], ['fungo-esporangio', 2, V.ESPORANGIOS], ['fungo-chapeu', 3, V.CHAPEU]];
-const NAO = { 1: new Set(['#c8bc92']), 3: new Set(['#34343e']) };
-const FORCA_PECA = [0, V.CONIDIOS, V.ESPORANGIOS, V.CHAPEU];
+const PECA = [['fungo-conidios', 1, V.CONIDIOS], ['fungo-esporangio', 2, V.ESPORANGIOS], ['fungo-chapeu', 3, V.CHAPEU], ['tricho-cacho', 4, V.TRICHODERMA]];
+const NAO = { 1: new Set(['#c8bc92']), 3: new Set(['#34343e']), 4: new Set(['#2c6a50']) };
+const FORCA_PECA = [0, V.CONIDIOS, V.ESPORANGIOS, V.CHAPEU, V.TRICHODERMA];
 // A poça de luz, como na prévia aprovada (scripts/luz.js): por peça acesa, cor da luz, força, raio em
 // células e pulso. A peça é a fonte (o centro dos pixels que acendem).
 const POCA = [['fungo-conidios', [120, 190, 255], V.CONIDIOS, 34], ['fungo-esporangio-a', [255, 214, 90], V.ESPORANGIOS, 26],
   ['fungo-esporangio-b', [175, 155, 255], V.ESPORANGIOS, 26], ['fungo-esporangio-c', [255, 170, 80], V.ESPORANGIOS, 26],
   ['fungo-chapeu', [200, 238, 245], V.CHAPEU, 30], ['rasteira-fusarium', [200, 105, 255], V.FUSARIUM, 22, true],
-  ['rasteira-micelio', [225, 235, 255], V.MICELIO, 14], ['rasteira-serratia', [255, 105, 105], V.SERRATIA, 13]];
+  ['rasteira-micelio', [225, 235, 255], V.MICELIO, 14], ['rasteira-serratia', [255, 105, 105], V.SERRATIA, 13],
+  ['tricho-cacho', [110, 235, 165], V.TRICHODERMA, 12]];
 // Curva da poça (u = distância / raio): PICO × (1 − u²)^EXPOENTE; sem miolo quente, decaimento longo.
 const curva = u => u >= 1 ? 0 : V.POCA_PICO * Math.pow(1 - u * u, V.POCA_EXPOENTE);
 // Quanto da luz passa por célula (o solo é translúcido: a luz entra devagar na textura).
@@ -60,7 +62,7 @@ export class LuzVegetacao {
       rasterizar(p.P, (x, y, cor, c) => {
         if (!c || x < 0 || y < 0 || x >= W || y >= H) return;
         const t = POCA.find(([pre]) => c.peca.startsWith(pre));
-        if (!t || (t[0] === 'fungo-conidios' && NAO[1].has(cor)) || (t[0] === 'fungo-chapeu' && NAO[3].has(cor))) return;
+        if (!t || (t[0] === 'fungo-conidios' && NAO[1].has(cor)) || (t[0] === 'fungo-chapeu' && NAO[3].has(cor)) || (t[0] === 'tricho-cacho' && NAO[4].has(cor))) return;
         let f = porPeca.get(c);
         if (!f) porPeca.set(c, f = { t, sx: 0, sy: 0, cel: [] });
         f.sx += x; f.sy += y; f.cel.push(y * W + x);
@@ -170,7 +172,7 @@ export class LuzVegetacao {
       data[o] = DRAW.VEG;
       let f = FORCA[e] ?? 0;
       const a = this.acende[i];
-      if (a && (e === E.ASPERGILLUS || e === E.ESPORANGIO || e === E.PILOBOLUS)) f = FORCA_PECA[a];
+      if (a && (e === E.ASPERGILLUS || e === E.ESPORANGIO || e === E.PILOBOLUS || e === E.TRICHODERMA)) f = FORCA_PECA[a];
       this.celulas++;
       if (!f || !this.nivel) { extra[o] = 0; return; }
       const I = f * this.nivel * this.pulso(w.sol[i], e === E.FUSARIUM, t);

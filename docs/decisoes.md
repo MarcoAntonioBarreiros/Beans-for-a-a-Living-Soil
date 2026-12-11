@@ -3283,6 +3283,47 @@ Teste novo, `tests/colembolo-desenho.test.js`: desenha o colêmbolo no chão, no
 na parede e boiando. Contra o código antigo, ele falha com "linha is not a function". Na página
 (`?cena=agua&semente=1`), saltar no chão e de dentro do lago deu zero erro no console.
 
+## 2026-12-11 — Trichoderma com morfologia (Lote 25)
+
+Saem os dois desenhos antigos do Trichoderma (a pirâmide e a crosta "almofada verde"); entra o do
+Lote 25, pelo mesmo método do Lote 24: as peças `tricho-cacho-a/b/c`, `G.trichoderma` (avulso) e
+`G.moita_trichoderma`, a haste de comprimento exato (`haste(..., exato)`) e, na dobra, o comprimento
+de repouso por segmento. Cacho = `ESPECIE.TRICHODERMA`; eixo = `ESPECIE.TRICHO_EIXO`. Sem crosta nem
+tapete em lugar nenhum.
+
+- **Fase normal:** o avulso entra no sorteio do jardim (`VEGETACAO.planta.trichoderma`, peso 2, no
+  lugar da pirâmide; a rasteira `trichoderma` sai). A moita tem passada própria, antes dos canteiros,
+  só em chão plano de ±`MOITA_PLANO` (32) células (desnível 1): até `MOITAS` (12) por fase, a
+  `MOITA_ESPACO` (90) uma da outra. Nos canteiros não havia ±32 plano em nenhum vão. Nas sementes 1 e
+  2: 51 avulsos e 9 moitas; 43 e 6. Há mais avulsos que moitas, mas menos moitas que na página
+  aprovada, porque o chão plano é pouco.
+- **Fase da água:** a colônia-mãe vira moitas. A câmara do Trichoderma não tem ±32 de chão plano (o
+  maior trecho do bloco 3 tem 26 células, sementes 1 a 5), e o Marco decidiu: **a moita segue o
+  chão**. A moita é uma fileira de pés; cada pé desce ou sobe até o chão embaixo dele (até a altura
+  da câmara), com os ramos dele. O pé que bate na parede fica de fora, não a moita inteira.
+  `A.MAE_MIN` (240) continua, contado nas células `TRICHODERMA`. Primeira passada: até `A.MOITAS` (4)
+  moitas com metade dos pés ou mais, a 40 células uma da outra. Se o cacho não fecha (câmara
+  apertada), a segunda põe mais moitas no bloco: até `A.MOITAS_APERTO` (8), a partir de `A.MOITA_PES`
+  (2) pés, a `A.MOITA_PERTO` (20) uma da outra.
+- **A fase continua a mesma.** A primeira versão (cada pé só achava chão a ±12, e a moita era
+  recusada inteira) não cabia na câmara: o gerador sorteava a fase de novo, e a semente 1 saía em outro
+  mapa (a moita "no morrinho"), com a barragem e o lago diferentes. Isso derrubava os testes da A2.
+  Agora as sementes 1 a 5 saem com o mesmo número de sorteios de antes do Lote 25 (0, 2, 0, 0, 0):
+  cacho 267, 241, 316, 282 e 342; 1, 1, 2, 3 e 2 moitas. O Marco viu a do morrinho e preferia aquela,
+  mas ela só existe naquele outro mapa; decidiu deixar a da bacia.
+- **Aspirar:** o eixo carrega como Trichoderma (como antes). Aspirados os cachos, o resto sem chão
+  vira detrito e cai (`vida()`); nada fica flutuando.
+- **Cor:** o Trichoderma depositado fica com a cor chapada das plantas (`PLANA`), como as outras
+  espécies do jardim.
+- **Luz:** o cacho acende pelo sistema da vegetação (`luzveg.js`): cor [110, 235, 165], raio 12,
+  pulso de respiração. A base escura e o eixo não emitem. A força pedida era 0,20, mas a trava (a
+  moita, com 60 a 80 cachos somados, mais fraca no escuro que uma lanterna de conídios isolada) pediu
+  `LUZ.VEG.TRICHODERMA` = **0,03**: pico da poça 115 (a primeira moita-mãe, 387 cachos; a da bacia, 105) e 118 (moita da fase normal), contra
+  135 da lanterna. Com 0,20, a moita dava 227. Nenhum outro número de `LUZ.VEG` mudou.
+- **Painel** (`?cena=agua&semente=1&painel=1`, "ir" ao Trichoderma, moita na tela, 5 leituras), antes
+  → depois: 30 → 30 fps; simulação média 2,3–2,7 → 2,6–2,9 ms; preparo 15–26 → 15–21 ms; GPU luz
+  1,31–1,44 → 1,37–1,44 ms; 436 → 368 fontes de luz da vegetação.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -136,7 +136,7 @@ const PLANA = [];
 for (const [e, c] of [[E.MUSGO, '#3f7a22'], [E.LIQUEN, '#d86a1a'], [E.MICELIO, '#dcd7cc'], [E.SERRATIA, '#bc1a32'], [E.FUSARIUM, '#a44a8a'],
   [E.CLADONIA, '#7c9068'], [E.CLADONIA_PONTA, '#c62020'], [E.ASPERGILLUS, '#2884a0'], [E.ASPERGILLUS_PE, '#a89c76'],
   [E.PILOBOLUS, '#7c9ca6'], [E.PILOBOLUS_CHAPEU, '#34343e'], [E.ESPORANGIO, '#d6aa18'], [E.ESPORANGIO_PE, '#664028'],
-  [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a'], [E.TRICHODERMA, '#2a9672'], [E.TRICHO_EIXO, '#4a8a6c']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 // A espécie é da vegetação do Lote 24 (cor carimbada).
 export const carimbada = e => PLANA[e] !== undefined;
 // O valor da camada vcor para a espécie e e a cor rgb.
@@ -219,7 +219,6 @@ const TIPO = {
   stemonitis: { e: E.STEMONITIS, onde: 5, meia: A => Math.ceil(A * 0.28) + 4 },
   cladonia: { e: E.CLADONIA, onde: 1, meia: A => Math.ceil(A * 0.36) + 2 },
   aspergillus: { e: E.ASPERGILLUS, onde: 7, meia: A => Math.ceil(A * 0.5) + 3 },
-  piramide: { e: E.TRICHODERMA, onde: 7, meia: A => Math.ceil(A * 0.45) + 2 },
   musgo: { e: E.MUSGO, onde: 1, meia: A => Math.ceil(A * 0.3) + 7 },
   actino: { e: E.ACTINO, onde: 7, meia: A => Math.ceil(A * 0.5) + 2 },
   micelio: { e: E.MICELIO, onde: 7, meia: () => 12 },
@@ -229,7 +228,7 @@ const TIPO = {
   estrela: { e: E.MUSGO, onde: 1, meia: () => 9 },
   levedura: { e: E.LEVEDURA, onde: 7, meia: A => Math.ceil(A * 0.45) + 3 },
   tapete: { e: E.MUSGO, onde: 1 }, almofada: { e: E.MUSGO, onde: 1 },
-  liquen: { e: E.LIQUEN, onde: 15 }, fusarium: { e: E.FUSARIUM, onde: 15 }, trichoderma: { e: E.TRICHODERMA, onde: 15 },
+  liquen: { e: E.LIQUEN, onde: 15 }, fusarium: { e: E.FUSARIUM, onde: 15 },
   serratia: { e: E.SERRATIA, onde: 15 }, po: { e: E.ACTINO, onde: 15 }, rede: { e: E.MIXOMICETO, onde: 7 },
   agulhas: { e: E.AGULHA, onde: 7 }, concrecao: { e: E.CONCRECAO, onde: 7 }, manganes: { e: E.MANGANES, onde: 7 },
   monte: { e: E.COPROLITO, onde: 1 },
@@ -758,33 +757,6 @@ export function semearRecife(g, v, antigos = null) {
     ancora(q, 0, 4, E.ASPERGILLUS_PE);
     return ['dente-de-leão', 'colunar', 'buquê'][f];
   };
-  // Trichoderma: o conidióforo ramificado (eixo verde-claro) com cabeças de esporos verdes; ramos
-  // alternados (pirâmide), em pares (verticilos) ou que se dividem de novo (ramado).
-  const piramide = (q, A) => {
-    const f = qual(3), top = A - 2, sobe = entre(10, 50) / 100, passoR = f === 1 ? 4 : 3, larg = entre(40, 55) / 100, ram = [];
-    for (let u = 2, j = rnd(379) & 1; u < top - 2; u += passoR, j++) {
-      const len = Math.max(2, Math.round((top - u) * larg));
-      if (f === 1) { ram.push([u, -len, len]); ram.push([u, len, len]); }
-      else ram.push([u, (j & 1 ? 1 : -1) * len, len]);
-    }
-    const cabeca = (u, vv, len) => bola(q, u, vv, len >= 4 ? 2 : 1, E.TRICHODERMA);
-    bola(q, top, 0, 2, E.TRICHODERMA);
-    for (const [u, vv, len] of ram) {
-      const pu = u + Math.round(len * sobe);
-      if (f === 2 && len >= 4) {
-        for (const s of [-1, 1]) cabeca(pu + 2 + (s > 0 ? 1 : 0), vv + s * 2, 2);
-      } else cabeca(pu, vv, len);
-    }
-    for (const [u, vv, len] of ram) {
-      const pu = u + Math.round(len * sobe);
-      traco(q, u, 0, u + len * 0.1, vv * 0.6, pu, vv, 2, 2, E.TRICHO_EIXO);
-      if (f === 2 && len >= 4) for (const s of [-1, 1]) traco(q, pu, vv, pu + 1, vv + s, pu + 2 + (s > 0 ? 1 : 0), vv + s * 2, 2, 2, E.TRICHO_EIXO);
-    }
-    traco(q, 0, 0, top / 2, entre(-1, 1), top - 1, 0, 3, 2, E.TRICHO_EIXO);
-    carimbo(q, 0, 0, 4, E.TRICHO_EIXO);
-    ancora(q, 0, 4, E.TRICHO_EIXO);
-    return ['pirâmide', 'verticilos', 'ramado'][f];
-  };
   // Musgo alto: touceira de caulículos com folhinhas alternadas (2 de largura) e roseta no alto,
   // alguns com esporófito (seta avermelhada e cápsula); reta, em leque ou arqueada.
   const musgoAlto = (q, A, j, pontas, mw = 99) => {
@@ -963,7 +935,7 @@ export function semearRecife(g, v, antigos = null) {
   // Desenha a planta `tipo` de altura A no quadro q (os rasteiros e as peças minerais têm forma própria).
   const PLANTA = {
     sinemio: (q, A, j) => sinemio(q, A, j), stemonitis: (q, A) => stemonitis(q, A), cladonia: (q, A, j) => cladonia(q, A, j),
-    aspergillus, piramide, musgo: musgoAlto, actino: actinoTufo, levedura,
+    aspergillus, musgo: musgoAlto, actino: actinoTufo, levedura,
     micelio: (q, A, j, pontas) => { tufo(q.bx - q.ux, q.by - q.uy, q.ux, q.uy, pontas, A); return 'tufo'; },
     tacas, esporangios, pilobolus,
     estrela: q => { estrela(q.bx, q.by); return 'estrela'; },
@@ -979,7 +951,6 @@ export function semearRecife(g, v, antigos = null) {
         if (rnd(368) % 3 === 0) { bolhas(crosta(i, faixa(R.CROSTA_R), 2, 345), nx, ny, faixa(R.ROSETA_LOBOS), R.LOBO_R); return 'roseta'; }
         crosta(i, rr, R.TAPETE_ESP, 345); return 'crosta';
       case 'fusarium': bolhas(crosta(i, rr, R.TAPETE_ESP, 355), nx, ny, faixa(R.ESPORODOQUIOS) * mais, R.ESPORODOQUIO_R, E.ESPORODOQUIO); return 'tapete com esporodóquios';
-      case 'trichoderma': bolhas(crosta(i, rr, R.TRICHO_ESP, 349), nx, ny, faixa(R.TRICHO_BOLAS) * mais, R.TRICHO_BOLA_R); return 'almofada verde';
       case 'serratia': crosta(i, rr, R.TAPETE_ESP, 352); return 'crosta';
       case 'po': crosta(i, rr, R.TAPETE_ESP, 348); return 'pó';
       case 'rede': rede_(i, nx, ny); return 'rede';
@@ -1207,7 +1178,7 @@ export function semearRecife(g, v, antigos = null) {
   };
   // --- Vegetação do Lote 24 (aprovada pelo Marco em 11/12/2026) -------------------------------------
   // O que cada canteiro planta agora: as plantas do gerador de plantas.js (peças carimbadas, cor do
-  // desenho) e, como estão, o Trichoderma da munição (pirâmide e almofada) e os minerais. Sem regra de
+  // desenho), o Trichoderma do Lote 25 (avulso e moita: a munição) e, como estão, os minerais. Sem regra de
   // profundidade nem de luz: qualquer tipo em qualquer zona e em qualquer apoio (chão, parede, teto),
   // girado com o apoio. Nada flutua: cada pé assenta na superfície (assentar), cada coluna de rasteira
   // também (rasterizar com o sólido); planta com haste só em chão plano na largura dos pés
@@ -1219,7 +1190,8 @@ export function semearRecife(g, v, antigos = null) {
   const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const RGB = new Map(), rgbDe = h => { let c = RGB.get(h); if (!c) RGB.set(h, c = hexRgb(h)); return c; };
   // Espécie (regra de jogo) de cada pixel: pela peça e pela cor; na haste, pela planta.
-  const HASTE = { liquen: E.CLADONIA, conidios: E.ASPERGILLUS_PE, esporangios: E.ESPORANGIO_PE, chapeu: E.PILOBOLUS, plantula: E.PLANTULA, alga: E.ALGA };
+  const HASTE = { liquen: E.CLADONIA, conidios: E.ASPERGILLUS_PE, esporangios: E.ESPORANGIO_PE, chapeu: E.PILOBOLUS, plantula: E.PLANTULA, alga: E.ALGA,
+    trichoderma: E.TRICHO_EIXO, moita_trichoderma: E.TRICHO_EIXO };
   const RASTEIRA = { musgo: E.MUSGO, fusarium: E.FUSARIUM, serratia: E.SERRATIA, xanthoria: E.LIQUEN, micelio: E.MICELIO };
   const especieDe = (g, cor, c) => {
     if (!c) return g === 'musgo' ? (cor === '#9c4c1a' ? E.CAPSULA : E.MUSGO) : HASTE[g];
@@ -1227,6 +1199,7 @@ export function semearRecife(g, v, antigos = null) {
     if (p.startsWith('fungo-conidios')) return cor === '#c8bc92' ? E.ASPERGILLUS_PE : E.ASPERGILLUS;
     if (p.startsWith('fungo-esporangio')) return E.ESPORANGIO;
     if (p.startsWith('fungo-chapeu')) return cor === '#34343e' ? E.PILOBOLUS_CHAPEU : E.PILOBOLUS;
+    if (p.startsWith('tricho-cacho')) return E.TRICHODERMA; // o cacho inteiro (a base escura também) é a munição
     if (p.startsWith('musgo-capsula')) return E.CAPSULA;
     if (p.startsWith('musgo-tufo')) return E.MUSGO;
     if (p.startsWith('plantula')) return E.PLANTULA;
@@ -1234,13 +1207,15 @@ export function semearRecife(g, v, antigos = null) {
     return RASTEIRA[p.split('-')[1]];
   };
   // Tipos: o gerador (g), a espécie da colônia (e), rasteira ou com haste; `velho`: desenho antigo.
+  // Lote 25: a moita (chao) só no chão, em trecho plano de MOITA_PLANO para cada lado, e fora da
+  // garantia de cada tipo em toda zona (raro, como na página: ela pede chão plano largo).
   const VEG = {
     liquen: { g: 'liquen', e: E.CLADONIA }, conidios: { g: 'conidios', e: E.ASPERGILLUS }, esporangios: { g: 'esporangios', e: E.ESPORANGIO },
     chapeu: { g: 'chapeu', e: E.PILOBOLUS }, musgo: { g: 'musgo', e: E.MUSGO }, plantula: { g: 'plantula', e: E.PLANTULA },
     rasteira_musgo: { g: 'rasteira_musgo', e: E.MUSGO, rasteira: 'musgo' }, rasteira_fusarium: { g: 'rasteira_fusarium', e: E.FUSARIUM, rasteira: 'fusarium' },
     rasteira_serratia: { g: 'rasteira_serratia', e: E.SERRATIA, rasteira: 'serratia' }, rasteira_xanthoria: { g: 'rasteira_xanthoria', e: E.LIQUEN, rasteira: 'xanthoria' },
     rasteira_micelio: { g: 'rasteira_micelio', e: E.MICELIO, rasteira: 'micelio' },
-    piramide: { velho: true }, trichoderma: { velho: true, rasteira: true },
+    trichoderma: { g: 'trichoderma', e: E.TRICHODERMA }, moita_trichoderma: { g: 'moita_trichoderma', e: E.TRICHODERMA, chao: true },
     sinemio: { velho: true }, stemonitis: { velho: true }, actino: { velho: true }, levedura: { velho: true },
     rede: { velho: true, rasteira: true }, po: { velho: true, rasteira: true },
   };
@@ -1256,7 +1231,7 @@ export function semearRecife(g, v, antigos = null) {
     for (let tent = 0; tent < R.VEG_TENTA; tent++) {
       const semente = hash(seed, bx, by, 520 + tent), P0 = G[V.g](semente);
       // A largura dos pés no sentido de pts (o giro 2 e o 3 invertem o lado).
-      const [f0, f1] = pes(P0), inv = giro === 2 || giro === 3;
+      const [f0, f1] = V.chao ? [R.VEG_PLANO - R.MOITA_PLANO, R.MOITA_PLANO - R.VEG_PLANO] : pes(P0), inv = giro === 2 || giro === 3;
       if (!plano(pts, k, a, V.rasteira ? R.VEG_DESNIVEL : R.VEG_DESNIVEL_HASTE, inv ? -f1 : f0, inv ? -f0 : f1)) { recusas.desnivel++; continue; }
       const P = assentar(P0, bx, by, giro, solido);
       // Nenhum pé solto: o primeiro nó de cada haste-raiz encosta no substrato (pela normal do apoio).
@@ -1347,6 +1322,7 @@ export function semearRecife(g, v, antigos = null) {
   // Uma planta (ou rasteira) do tipo t em pts[k]; devolve a colônia ou null.
   const poe = (ct, t, pts, k, a) => {
     const V = VEG[t], amb = ct.amb, [px, py] = pts[k];
+    if (V.chao && !amb.chao) return null;
     if (V.velho) {
       if (V.rasteira) return poeRasteiro(ct, t, py * W + px, amb, R.CROSTA_R[0]);
       const q = a === 0 ? quadro(px, py, 0, amb.chao ? -1 : 1) : quadro(px, py, amb.nx, 0);
@@ -1420,6 +1396,26 @@ export function semearRecife(g, v, antigos = null) {
   cands.sort((p, q) => (p.z > 0) - (q.z > 0) || p.h - q.h || p.i - q.i);
   const meios = [], canteiros = [];
   let jardins = 0, desertos = 0;
+  // Lote 25: as moitas de Trichoderma, antes dos canteiros (a moita é larga e pede chão plano de
+  // MOITA_PLANO para cada lado, que quase nunca cabe no vão sorteado de um canteiro): pontos de chão em
+  // ordem sorteada, até MOITAS moitas, a MOITA_ESPACO uma da outra. O jardim depois cresce em volta.
+  const moitas = [];
+  for (let z = 0; z < 6; z++) for (const i of listas[z]) if (ambiente(i)?.chao) moitas.push([hash(seed, i, z, 995), i, z]);
+  moitas.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  let nMoitas = 0;
+  for (const [, i, z] of moitas) {
+    if (nMoitas >= R.MOITAS) break;
+    const amb = ambiente(i), ct = novo({ i, amb, z, h: 0 });
+    if (!pegavel(ct.x, ct.y) || perto(meios, ct.x, ct.y, R.MOITA_ESPACO)) continue;
+    const pts = vaoDe(ct.x, ct.y, -1, R.MOITA_PLANO + 2), k = pts.findIndex(p => p[0] === ct.x);
+    if (k < 0) continue;
+    const col = vegeta(ct, 'moita_trichoderma', pts[k][0], pts[k][1], 0, pts, k, 0);
+    if (!col) continue;
+    ct.k = canteiros.length; col.canteiro = ct.k; nMoitas++;
+    meios.push([ct.x, ct.y]);
+    canteiros.push({ id: ct.k, x: ct.x, y: ct.y, apoio: APOIO[1], ambiente: amb.a, densidade: ct.d,
+      vao: null, membros: ct.membros, especies: [...new Set(ct.especies)], tipos: [...new Set(ct.tipos)], arvore: false });
+  }
   for (const c of cands) {
     const ct = novo(c);
     if (!pegavel(ct.x, ct.y) || vaoDono[c.i] || perto(meios, ct.x, ct.y, R.CANTEIRO_ESPACO)) { recusas.ocupada++; continue; }
@@ -1446,7 +1442,7 @@ export function semearRecife(g, v, antigos = null) {
   for (const p of plantas) tem.set(p.tipo + ':' + p.zona, (tem.get(p.tipo + ':' + p.zona) ?? 0) + 1);
   const semGaleria = [];
   for (let z = 0; z < 6; z++) for (const t of [...Object.keys(R.VEGETACAO.planta), ...Object.keys(R.VEGETACAO.rasteira)]) {
-    if (VEG[t].velho || !listas[z].length) continue;
+    if (VEG[t].velho || VEG[t].chao || !listas[z].length) continue;
     const opcoes = semGaleria[z] ??= listas[z].filter(i => !galeria[i]);
     for (let q = 0; q < R.VEG_GARANTE && opcoes.length && (tem.get(t + ':' + z) ?? 0) < R.VEG_GARANTE_N; q++) {
       const i = opcoes[hash(seed, z, q, 540 + t.length) % opcoes.length], amb = ambiente(i);

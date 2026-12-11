@@ -3,7 +3,7 @@ import { hash } from './rng.js';
 import { Gerador, REDE, PAREDE, FAIXA, ruido } from './fase.js';
 import { validar } from './validacao.js';
 import { semearRecife, ESPECIE, corEspecie, NOME_ESPECIE, carimbada, vcorDe } from './recife.js';
-import { rasterizar } from './plantas.js';
+import { rasterizar, G } from './plantas.js';
 import { J2 } from './nematoide.js';
 import { planoDoColo, LATERAL } from './raiz-forma.js';
 import { Raizes } from './raizviva.js';
@@ -479,6 +479,73 @@ function colonia(g, cel, e, sol) {
 }
 const dentroNo = no => (i, W) => { const x = i % W, y = (i - x) / W; return ((x - no.x) / (no.rx + 8)) ** 2 + ((y - no.y) / (no.ry + 8)) ** 2 <= 1; };
 
+// Lote 25: a colônia-mãe do Trichoderma são moitas (G.moita_trichoderma) no chão da câmara. Decisão do
+// Marco de 11/12/2026: a câmara é uma caverna (não há chão plano de ±32 no bloco), então a moita segue
+// o chão: cada pé (cada pinheirinho) assenta sozinho no chão embaixo dele, até a altura da câmara acima
+// ou abaixo da base, e os ramos vão junto. A moita só entra inteira em ar livre (nada dentro do sólido,
+// da água ou de outra planta) e com todos os pés no substrato. Uma moita por vez, do meio da câmara
+// para fora, até o cacho somar A.MAE_MIN células (ou A.MOITAS_APERTO moitas). Devolve as células de cacho
+// (ESPECIE.TRICHODERMA) e as plantas postas (para a dobra e a luz).
+function moitasMae(g, no, sol, alvo, n0) {
+  const { W, H } = g, plantas = [];
+  const livre = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g.mat[y * W + x] === M.AR;
+  const sub = (x, y) => x < 0 || y < 0 || x >= W || y >= H || (g.mat[y * W + x] !== M.AR && g.mat[y * W + x] !== M.AGUA && g.mat[y * W + x] !== M.VIDA);
+  const dentro = dentroNo(no);
+  // Bases: o chão da câmara (ar com substrato logo abaixo), do meio para fora.
+  const bases = chao(g, i => dentro(i, W), 1).map(([i]) => i).sort((a, b) => Math.abs(a % W - no.x) - Math.abs(b % W - no.x) || a - b);
+  let cacho = 0;
+  // Duas passadas. A primeira quer moitas com pelo menos metade dos pés, a 40 células uma da outra. Se o
+  // cacho não fecha (câmara apertada), a segunda põe mais moitas no bloco: menores (a partir de
+  // A.MOITA_PES pés) e mais perto (A.MOITA_PERTO), sem uma entrar na outra.
+  for (const [minimo, perto, max] of [[null, 40, A.MOITAS], [A.MOITA_PES, A.MOITA_PERTO, A.MOITAS_APERTO]])
+  for (let k = 0; k < bases.length && cacho < alvo && plantas.length < max; k++) {
+    const bx = bases[k] % W, by = (bases[k] - bx) / W;
+    if (plantas.some(p => Math.abs(p.x - bx) < perto && Math.abs(p.y - by) < 30)) continue;
+    const semente = hash(g.seed, bx, by, 990), P0 = G.moita_trichoderma(semente);
+    // A moita é uma fileira de pés (cada haste-raiz com os ramos dela). Cada pé desce ou sobe até o
+    // chão da câmara embaixo dele (o mais perto da base, até a altura da câmara): a moita acompanha a
+    // linha do chão. O pé que não couber (bate na parede, sai da câmara) fica de fora; a moita, não.
+    const grupo = [], pes = [];
+    P0.hastes.forEach((h, j) => { grupo[j] = h.pai < 0 ? (pes.push(j), j) : grupo[h.pai]; });
+    const px = new Map(), fica = new Set();
+    for (const r of pes) {
+      const x = bx + Math.round(P0.hastes[r].nos[0].x);
+      let dy = null;
+      for (let d = 0; d <= 2 * no.ry && dy === null; d++)
+        for (const s of d ? [d, -d] : [0]) if (livre(x, by + s) && sub(x, by + s + 1) && dentro((by + s) * W + x, W)) { dy = s; break; }
+      if (dy === null) continue;
+      // Este pé sozinho, já no chão dele.
+      const so = P0.hastes.map((h, j) => grupo[j] === r);
+      const Pp = { hastes: P0.hastes.map((h, j) => ({ ...h, nos: h.nos.map(p => ({ x: p.x, y: p.y + (so[j] ? dy : 0) })) })), carimbos: [] };
+      const meus = new Map();
+      let ok = true;
+      rasterizar({ hastes: Pp.hastes.map((h, j) => (so[j] ? h : { ...h, cor: null })), carimbos: P0.carimbos.filter(c => so[c.h]) }, (x, y, cor, c) => {
+        if (!ok) return;
+        const i = y * W + x;
+        if ((!livre(x, y) && !px.has(i)) || !dentro(i, W)) { ok = false; return; }
+        meus.set(i, [cor, c]);
+      }, bx, by, 0);
+      if (!ok) continue;
+      for (const [i, v] of meus) px.set(i, v);
+      fica.add(r);
+      P0.hastes.forEach((h, j) => { if (so[j]) for (const p of h.nos) p.y += dy; });
+    }
+    if (fica.size < (minimo ?? Math.ceil(pes.length / 2))) continue; // pés de menos: não é moita
+    // A planta guardada só com os pés que ficaram (os índices das hastes renumerados).
+    const novo = [], P = { tipo: P0.tipo, hastes: [], carimbos: [] };
+    P0.hastes.forEach((h, j) => { if (fica.has(grupo[j])) { novo[j] = P.hastes.length; P.hastes.push({ ...h, pai: h.pai < 0 ? -1 : novo[h.pai] }); } });
+    for (const c of P0.carimbos) if (novo[c.h] !== undefined) P.carimbos.push({ ...c, h: novo[c.h] });
+    for (const [i, [cor, cb]] of px) {
+      const e = cb && cb.peca.startsWith('tricho-cacho') ? ESPECIE.TRICHODERMA : ESPECIE.TRICHO_EIXO;
+      g.mat[i] = M.VIDA; g.anchor[i] = 1; g.sol[i] = sol; g.solk[i] = e; g.tex[i] = 0; g.wat[i] = (CAP[M.VIDA] * 150) >> 8;
+      g.rgb[i * 3] = parseInt(cor.slice(1, 3), 16); g.rgb[i * 3 + 1] = parseInt(cor.slice(3, 5), 16); g.rgb[i * 3 + 2] = parseInt(cor.slice(5, 7), 16);
+      if (e === ESPECIE.TRICHODERMA) cacho++;
+    }
+    plantas.push({ n: n0 + plantas.length, id: -1, sol, tipo: 'moita_trichoderma', semente, x: bx, y: by, giro: 0, rasteira: false, P, ref: by * W + bx, zona: 0, mae: true });
+  }
+  return { cacho, plantas };
+}
+
 export function gerarFaseAgua(semente, op = {}) {
   const registro = [];
   let tentativa = 0, fase = null;
@@ -615,7 +682,8 @@ function tentar(s, semente, op, registro, tentativa) {
   const fora = (c, e, bloco) => c.especie === e && blocoDe(c.caixa[0], c.caixa[1]) !== bloco;
   let tirados = 0;
   const tirar = c => {
-    for (let i = 0; i < N; i++) if (g.mat[i] === M.VIDA && g.sol[i] === c.sol && (g.solk[i] === c.especie || (c.especie === ESPECIE.FUSARIUM && g.solk[i] === ESPECIE.ESPORODOQUIO))) {
+    for (let i = 0; i < N; i++) if (g.mat[i] === M.VIDA && g.sol[i] === c.sol && (g.solk[i] === c.especie || (c.especie === ESPECIE.FUSARIUM && g.solk[i] === ESPECIE.ESPORODOQUIO)
+      || (c.especie === ESPECIE.TRICHODERMA && g.solk[i] === ESPECIE.TRICHO_EIXO))) {
       g.mat[i] = M.AR; g.sol[i] = g.solk[i] = 0; g.anchor[i] = 0; g.wat[i] = 0; g.rgb[i * 3] = g.rgb[i * 3 + 1] = g.rgb[i * 3 + 2] = 0; tirados++;
     }
   };
@@ -627,7 +695,9 @@ function tentar(s, semente, op, registro, tentativa) {
   // 8. As peças vivas: as colônias-mãe (chão das câmaras), a língua do Fusarium e os bichos.
   const solMae = 250;
   const mae = (no, e, alto) => colonia(g, chao(g, i => dentroNo(no)(i, W), alto).map(([i]) => i), e, solMae);
-  const nTri = mae(nos.T, ESPECIE.TRICHODERMA, 4), nSol = mae(nos.S, ESPECIE.SOLUBILIZADORA, 4), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
+  const moitas = moitasMae(g, nos.T, solMae, A.MAE_MIN, recife.plantas ? recife.plantas.length : 0), nTri = moitas.cacho;
+  if (recife.plantas) recife.plantas.push(...moitas.plantas);
+  const nSol = mae(nos.S, ESPECIE.SOLUBILIZADORA, 4), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
   const lingua = linguaDoFusarium(g, nos.Fu, solMae);
   // A2: o fundo do lago desce até a barragem (a carga de profundidade escorrega até ela).
   const cova = fundoQueDesce(g);

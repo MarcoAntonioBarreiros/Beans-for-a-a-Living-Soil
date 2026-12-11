@@ -15,6 +15,7 @@ import { rasterizar, gira, SEG, PECAS } from '../sim/plantas.js';
 const RIG = {
   liquen: { k: .30, rest: .012 }, conidios: { k: .22, rest: .015 }, esporangios: { k: .25, rest: .02 },
   musgo: { k: .32, rest: .025 }, plantula: { k: .20, rest: .015 }, chapeu: { k: .24, rest: .02 }, alga: { k: .05, rest: .004 },
+  trichoderma: { k: .26, rest: .02 }, moita_trichoderma: { k: .26, rest: .02 }, // Lote 25
 };
 const AMORTECE = 0.12, PERTO = 70, ITERA = 6;
 const TAU = Math.PI * 2;
@@ -49,7 +50,10 @@ function montar(p) {
       turn[i] = a === b ? 0 : d;
     }
     if (h.pai < 0) nodes[0].pin = true;
-    chains.push({ nodes, pre, turn, depth: h.pai < 0 ? 0 : chains[h.pai].depth + 1 });
+    // Comprimento de repouso de cada segmento (Lote 25: o último do eixo do Trichoderma pode ser < SEG).
+    const segs = [];
+    for (let i = 1; i < nodes.length; i++) segs[i] = Math.hypot(nodes[i].rx - nodes[i - 1].rx, nodes[i].ry - nodes[i - 1].ry) || SEG;
+    chains.push({ nodes, pre, turn, segs, depth: h.pai < 0 ? 0 : chains[h.pai].depth + 1 });
   });
   for (const c of P.carimbos) if (c.i < 0) {
     const pc = PECAS[c.peca], n = chains[c.h].nodes.at(-1);
@@ -111,7 +115,7 @@ export class Dobra {
           const ns = ch.nodes;
           for (let i = 1; i < ns.length; i++) {
             const a = ns[i - 1], b = ns[i], wa = a.pin ? 0 : (i === 1 ? .15 : .5);
-            const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, k = (d - SEG) / d;
+            const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, k = (d - ch.segs[i]) / d;
             a.x += dx * k * wa; a.y += dy * k * wa; b.x -= dx * k * (1 - wa); b.y -= dy * k * (1 - wa);
           }
           for (let i = 1; i < ns.length; i++) {
@@ -119,7 +123,7 @@ export class Dobra {
             const ax = a.x === undefined ? a.rx : a.x, ay = a.y === undefined ? a.ry : a.y;
             const ang = Math.atan2(b.y - ay, b.x - ax) + ch.turn[i];
             const t = i / ns.length, wgt = r.k * (1.15 - .5 * t) / (1 + .4 * ch.depth);
-            c.x = mix(c.x, b.x + Math.cos(ang) * SEG, wgt); c.y = mix(c.y, b.y + Math.sin(ang) * SEG, wgt);
+            c.x = mix(c.x, b.x + Math.cos(ang) * ch.segs[i], wgt); c.y = mix(c.y, b.y + Math.sin(ang) * ch.segs[i], wgt);
           }
         }
         // Não entra no chão (a forma de repouso já encosta nele): volta pela normal.
