@@ -68,7 +68,7 @@ export function paint(w,tool,x,y) {
     if (m!==M.GAS) w.sol[i]=j2.sol ?? 0;
     w.solk[i]=j2.solk ?? 0;
     // As colônias ficam presas (vegetação) e com a cor da família (colônia 255: a dos pincéis).
-    if (m===M.VIDA) { w.sol[i]=255; w.anchor[i]=1; recolorir(w.mat,w.sol,w.solk,w.cr,w.cg,w.cb,w.width,w.mat.length/w.width,i); }
+    if (m===M.VIDA) { w.sol[i]=255; w.anchor[i]=1; recolorir(w.mat,w.sol,w.solk,w.cr,w.cg,w.cb,w.width,w.mat.length/w.width,i, w.vcor); }
     else if (m!==M.AGUA && m!==M.GAS) w.anchor[i]=1;
   }
   // Palha: matéria orgânica seca, cor de palha (a paleta da cena para a orgânica é o húmus escuro).

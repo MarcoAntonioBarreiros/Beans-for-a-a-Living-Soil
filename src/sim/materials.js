@@ -9,6 +9,9 @@ const sinks = m => m === M.AREIA || m === M.ARGILA || m === M.AGREGADO || m === 
 // Onde uma peça solta não tem apoio: poro, água, gás e mucilagem.
 const empty = m => m === M.AR || m === M.AGUA || m === M.GAS || m === M.MUCILAGEM;
 const N4 = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+// Lote 24: as hastes desenhadas andam na diagonal; a célula viva se liga à vizinha viva também pelas
+// diagonais (o apoio continua sendo o contato direto, pelos 4 lados).
+const DIAG = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 // Solta a ancoragem do que foi pintado num raio: dali em diante valem a regra de apoio e a queda
 // (e, para os fluidos, o escoamento). Com `fluids`, só os fluidos ancorados se soltam.
@@ -185,6 +188,15 @@ export class Physics {
           if (cells.length > RECIFE.GRUDA_MAX) { preso = true; break; }
         } else if (!empty(mj)) { preso = true; break; }
       }
+      if (preso) break;
+      for (const [dx, dy] of DIAG) {
+        if (!w.inside(kx+dx, ky+dy)) continue;
+        const j = k + dx + dy*w.width;
+        if (w.mat[j] !== M.VIDA || minha.has(j)) continue;
+        if (this.pieces.has(j)) { preso = true; break; }
+        this.pieces.add(j); cells.push(j); minha.add(j);
+        if (cells.length > RECIFE.GRUDA_MAX) { preso = true; break; }
+      }
     }
     if (!preso) {
       for (const k of cells) {
@@ -203,7 +215,7 @@ export class Physics {
         w.mat[k] = M.AR; w.sol[k] = w.solk[k] = 0; w.cr[k] = w.cg[k] = w.cb[k] = 0; w.poreVersion++;
         w.touch(kx, ky);
       } else w.anchor[k] = 1;
-      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, k);
+      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, k, w.vcor);
     }
   }
   cell(w,x,y,i) {

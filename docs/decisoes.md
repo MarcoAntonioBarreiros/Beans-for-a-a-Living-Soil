@@ -2933,6 +2933,53 @@ Aprovado pelo Marco e levado à main em 10/12/2026.
   bit"). A fase da água será refeita dentro da fase gerada, com galerias orgânicas e os 12 blocos do
   diagrama do Marco, numa tarefa própria. O `docs/fase-agua.md` daquelas branches não vale mais.
 
+## 2026-12-11 — Lote 24 no jogo, Parte 1: a forma (branch `vegetacao-v1`)
+
+Pedido do Marco: `docs/tarefa.md`. As peças (`src/sim/pecas.js`) e o gerador (`src/sim/plantas.js`) são
+os aprovados, em módulo; o `semearRecife` mantém a lógica dos canteiros (manchas de jardim e de deserto,
+o caminho com folga e os abrigos livres) e põe as peças. Decisões tomadas na integração:
+
+- **Cada pixel vira célula `M.VIDA`** com a espécie da parte (a regra de jogo) e a cor do pixel. A cor
+  carimbada fica numa camada nova do mundo, `vcor` ((espécie << 24) | rgb); o `tomVida` a usa como base,
+  e a seca e o ácido continuam agindo por cima. Cada parte tem também uma cor chapada (`PLANA`) para o
+  que nasce sem peça.
+- **Sem limite de famílias por tela para a vegetação nova** (o jardim denso da prévia não cabe nele); o
+  limite continua para o Trichoderma e os minerais.
+- **Minerais** como antes, pelo microambiente (`RECIFE.MINERAIS`, chance por canteiro).
+- **Chão plano na largura dos pés**: a planta com haste só nasce onde o apoio é contínuo na largura dos
+  pés mais `VEG_PLANO` de cada lado, com degrau de até `VEG_DESNIVEL_HASTE` (1) célula; cada pé encosta
+  no substrato. Rasteira: degrau até `VEG_DESNIVEL`, e só ficam as colunas que descem até o substrato
+  pelos próprios pixels. Colônia não conta como chão (nada em cima de planta, nem rasteira sobre rasteira).
+- **A planta fica com todos os pedaços apoiados** (o tufo de esporângios tem uma haste por pé); a colônia
+  antiga continua só com o maior. Pixel sozinho, cortado do resto, sai.
+- **Cada tipo em toda zona:** depois dos canteiros, o que faltou numa zona procura lugar (`VEG_GARANTE`
+  tentativas, até `VEG_GARANTE_N` por zona), longe de onde a galeria da minhoca vai passar. Exceção
+  medida: o fundo da semente 1 só tem paredes curvas, e os pés do musgo (7 a 13 células) não cabem; a
+  regra do chão plano vale mais.
+- **A galeria da minhoca (G4) anda depois do recife:** a planta que ela corta ou deixa com pé fora do
+  substrato sai inteira; a rasteira perde as colunas sem chão; a lista de plantas acompanha as células.
+- **A alga não nasce:** a fase gerada não tem água parada (0 células de água nas sementes 1 e 3). O
+  gerador dela está pronto para a fase da água.
+- **O micélio e o Fusarium crescem por peça rasteira** (`pecaRasteira`), já assentada e girada com o
+  apoio, com chance `PASSO_PECA` por passo, procurando a borda em até `PECA_PROCURA` células.
+- **A célula viva se liga à vizinha viva também pela diagonal** (`materials.js`, `vida`): as hastes
+  desenhadas andam na diagonal, e sem isso a copa cortada ficava no ar. O apoio continua sendo o
+  contato direto.
+- **Bancadas:** a "recife por família" (C1 B3) gera a fase com a Stemonitis, o actinomiceto e a rede de
+  volta (opção `antigos` do `gerarFase`, desenho antigo), para as regras da família continuarem à vista
+  e testadas (decisão do Marco: "crie os que faltam"). Na "manejo" (J2) a vegetação sai dos recortes: o
+  jardim novo cobria toda a superfície do trecho e a enxurrada não chegava ao solo.
+- **Arsenal nos abrigos:** pela decisão do J2 os abrigos não barram o arsenal; o teste do recife agora
+  diz isso (antes passava por acaso).
+- **A bancada por família escolhe a rede rasa com ar em cima** (pé e cabeça do esporângio): com o
+  jardim novo, a maior rede rasa da semente ficou sob um teto e não frutificava.
+- **O protozoário que nasce com o centro no sólido** (o anel ajustado numa quina; na semente 3, numa
+  Cladonia) é descartado no povoamento da fase.
+- **No teste do desbotado (B3), o micélio fica fora da conta de células brancas:** ele é branco no
+  desenho aprovado e cresce durante a partida.
+- Os testes de forma antiga (árvores, estratos, arquiteturas, cobertura que rareia com a fundura) foram
+  reescritos para a forma nova; os de regra ficam.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

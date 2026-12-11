@@ -1,6 +1,7 @@
 import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG, RECIFE_AGUA as RA } from './params.js';
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
+import { G, rasterizar, assentar, pecaRasteira, gira } from './plantas.js';
 
 // Recife do solo (etapas G3, G3b e G3c; seção 4 de docs/gerador-fase.md): a pele viva das
 // superfícies, como um jardim de coral.
@@ -32,19 +33,22 @@ export const ESPECIE = Object.freeze({ MUSGO: 1, TRICHODERMA: 2, LIQUEN: 3, MICE
   ASPERGILLUS: 21, ASPERGILLUS_PE: 22, PILOBOLUS: 23, PILOBOLUS_CHAPEU: 24, ESPORANGIO: 25, ESPORANGIO_PE: 26,
   CAPSULA: 27, TRICHO_EIXO: 28, LEVEDURA_PAREDE: 29,
   // J2 (arsenal: colônias de munição, fora do jardim e do limite de famílias por tela).
-  SOLUBILIZADORA: 30, PSEUDOMONAS: 31, BACILLUS: 32, DESNITRIFICANTE: 33, RIZOBIO: 34 });
+  SOLUBILIZADORA: 30, PSEUDOMONAS: 31, BACILLUS: 32, DESNITRIFICANTE: 33, RIZOBIO: 34,
+  // Lote 24: as duas plantas que não existiam (plântula; alga, só dentro d'água).
+  PLANTULA: 35, ALGA: 36 });
 export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermelho', 'micélio branco',
   'mixomiceto amarelo (rede)', 'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'Fusarium (tapete roxo)',
   'agulhas de gesso', 'concreção de ferro', 'concreção de manganês', 'montinho de coprólito', 'esporodóquio de Fusarium',
   'sinêmio (feixe de conidióforos de Penicillium)', 'tronco do sinêmio', 'Stemonitis (mixomiceto marrom)', 'pé da Stemonitis',
   'Cladonia (líquen ramificado)', 'ponta vermelha da Cladonia', 'Aspergillus', 'conidióforo do Aspergillus', 'Pilobolus',
   'chapéu do Pilobolus', 'esporângios de mixomiceto', 'pé dos esporângios', 'cápsula do musgo', 'eixo do Trichoderma', 'parede da levedura',
-  'solubilizadora de fosfato', 'Pseudomonas fluorescente', 'Bacillus', 'desnitrificante', 'rizóbio (faixa do sulco)'];
+  'solubilizadora de fosfato', 'Pseudomonas fluorescente', 'Bacillus', 'desnitrificante', 'rizóbio (faixa do sulco)',
+  'plântula', 'alga em fios'];
 // Família de cor de cada espécie, no limite por tela (0 = não conta: as peças da cor da própria terra).
 // Os esporângios e a rede são mixomicetos amarelos: uma família só.
 // As do arsenal (J2) têm família própria, mas ficam fora do limite (são munição; RECIFE.FAMILIAS vale
 // para o jardim).
-export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 5, 5, 1, 2, 7, 16, 17, 18, 19, 20];
+export const CONTA = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 9, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 5, 5, 1, 2, 7, 16, 17, 18, 19, 20, 21, 22];
 // Os que crescem durante a partida.
 // C1 (B3): o tom da água para a vida (recife-agua.js e aqui): 0 molhado (chovendo, ou memória da
 // chuva ≥ RECIFE_AGUA.UMIDO), 1 normal, 2 a 4 cada vez mais seco. Sem clima, 1.
@@ -57,9 +61,9 @@ export function tomDaAgua(w) {
   if (t < dia && c.molhado() >= RA.UMIDO) return 0;
   return t < D[0] * dia ? 1 : t < D[1] * dia ? 2 : t < D[2] * dia ? 3 : 4;
 }
-export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+export const CRESCE = [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Os que soltam esporos quando tocados (o pó dos conídios).
-export const ESPOROS = [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+export const ESPOROS = [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const E = ESPECIE;
 // Material das peças minerais (as outras são VIDA).
 const MINERAL = { [E.AGULHA]: M.GESSO, [E.CONCRECAO]: M.OXIDO, [E.MANGANES]: M.OXIDO, [E.COPROLITO]: M.COPROLITO };
@@ -123,13 +127,35 @@ const forte = (c, out, o) => {
   out[o] = l + (((c[0] - l) * k) >> 8); out[o + 1] = l + (((c[1] - l) * k) >> 8); out[o + 2] = l + (((c[2] - l) * k) >> 8);
 };
 
+// Lote 24 (aprovado pelo Marco em 11/12/2026): a vegetação nova tem a cor do desenho, chapada por
+// parte, como na peça; nada de contorno, brilho ou sombra por fórmula. A cor carimbada de cada célula
+// fica na camada `vcor` do mundo: (espécie << 24) | rgb. Sem ela (a célula nasceu de outro jeito: um
+// pedaço que caiu e pegou, a borda que incha com a água), a cor da parte principal da espécie (PLANA).
+// Os efeitos que mudam a cor (seca longa, ácido, fogo) partem desta cor.
+const PLANA = [];
+for (const [e, c] of [[E.MUSGO, '#3f7a22'], [E.LIQUEN, '#d86a1a'], [E.MICELIO, '#dcd7cc'], [E.SERRATIA, '#bc1a32'], [E.FUSARIUM, '#a44a8a'],
+  [E.CLADONIA, '#7c9068'], [E.CLADONIA_PONTA, '#c62020'], [E.ASPERGILLUS, '#2884a0'], [E.ASPERGILLUS_PE, '#a89c76'],
+  [E.PILOBOLUS, '#7c9ca6'], [E.PILOBOLUS_CHAPEU, '#34343e'], [E.ESPORANGIO, '#d6aa18'], [E.ESPORANGIO_PE, '#664028'],
+  [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+// A espécie é da vegetação do Lote 24 (cor carimbada).
+export const carimbada = e => PLANA[e] !== undefined;
+// O valor da camada vcor para a espécie e e a cor rgb.
+export const vcorDe = (e, r, g, b) => ((e << 24) | (r << 16) | (g << 8) | b) >>> 0;
+
 // Cor de uma célula viva, pela vizinhança na própria colônia (mesmo `sol` e mesma família de cor,
 // com as partes): contorno (célula da borda da silhueta com corpo atrás dela), luz de cima à
 // esquerda logo dentro da borda, sombra embaixo à direita, miolo médio. Fio de uma célula (sem corpo
 // atrás) fica claro. A cor vem da espécie da própria célula (a parte), e cada espécie tem o seu
 // padrão no miolo. Só depende do estado: serve ao gerador e à partida.
-export function tomVida(mat, sol, solk, W, i, out, o = 0) {
+export function tomVida(mat, sol, solk, W, i, out, o = 0, base = null) {
   const s = sol[i], k = solk[i], c = CONTA[k], f = FAMILIA[k]?.[s & 1] ?? CINZA;
+  const pl = PLANA[k];
+  if (pl) {
+    const v = base ? base[i] : 0;
+    if (v && (v >>> 24) === k) { out[o] = (v >>> 16) & 255; out[o + 1] = (v >>> 8) & 255; out[o + 2] = v & 255; }
+    else { out[o] = pl[0]; out[o + 1] = pl[1]; out[o + 2] = pl[2]; }
+    return out;
+  }
   const eh = j => mat[j] === M.VIDA && sol[j] === s && CONTA[solk[j]] === c;
   const L = eh(i - 1), Rt = eh(i + 1), U = eh(i - W), D = eh(i + W);
   let t;
@@ -158,22 +184,23 @@ export function tomVida(mat, sol, solk, W, i, out, o = 0) {
 }
 // Cor do miolo da espécie (variante da colônia `sol`): a da colônia em voo (o jato do colóforo).
 export function corEspecie(e, sol, out = [0, 0, 0]) {
+  if (PLANA[e]) { out[0] = PLANA[e][0]; out[1] = PLANA[e][1]; out[2] = PLANA[e][2]; return out; }
   forte((FAMILIA[e]?.[sol & 1] ?? CINZA)[2], out, 0);
   return out;
 }
 // Detrito: o pedaço que se solta da colônia é matéria orgânica (morta), escurecida.
 export const detrito = (r, g, b) => [(r * 3 + HUMUS[0] * 5) >> 3, (g * 3 + HUMUS[1] * 5) >> 3, (b * 3 + HUMUS[2] * 5) >> 3];
 // Recolore a célula viva i e as vivas a até 2 células (depois de a colônia crescer ou perder uma
-// célula). `cr`, `cg`, `cb`: camadas de cor.
+// célula). `cr`, `cg`, `cb`: camadas de cor; `base`: a camada vcor (a cor carimbada, Lote 24).
 const tmp = [0, 0, 0];
-export function recolorir(mat, sol, solk, cr, cg, cb, W, H, i) {
+export function recolorir(mat, sol, solk, cr, cg, cb, W, H, i, base = null) {
   const x0 = i % W, y0 = (i - x0) / W;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     const x = x0 + dx, y = y0 + dy;
     if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) continue;
     const j = y * W + x;
     if (mat[j] !== M.VIDA) continue;
-    tomVida(mat, sol, solk, W, j, tmp);
+    tomVida(mat, sol, solk, W, j, tmp, 0, base);
     cr[j] = tmp[0]; cg[j] = tmp[1]; cb[j] = tmp[2];
   }
 }
@@ -222,7 +249,9 @@ const APOIO = ['', 'chão', 'parede', '', 'teto'];
 // cor, `sol`, `solk`, água e ancoragem das células novas; não toca no caminho com folga nem nos
 // abrigos que a validação achou. Devolve o resumo, os canteiros e as colônias que crescem durante a
 // partida.
-export function semearRecife(g, v) {
+// antigos (só as bancadas): pesos extras {planta: {tipo: peso}, rasteira: {tipo: peso}} para tipos que
+// saíram da fase no Lote 24 (sinemio, stemonitis, actino, levedura, rede, po), com o desenho antigo.
+export function semearRecife(g, v, antigos = null) {
   const { W, H, mat, wat, rgb, anchor, rede, seed } = g, N = W * H;
   const sol = g.sol = new Uint8Array(N), solk = g.solk = new Uint8Array(N);
   const dono = new Int32Array(N), proibido = new Uint8Array(N);
@@ -964,20 +993,24 @@ export function semearRecife(g, v) {
 
   // --- Colônias -----------------------------------------------------------------------------------
   const colonias = [], crescem = [], porEspecie = new Int32Array(CONTA.length), cobertas = [0, 0, 0, 0, 0, 0];
-  const recusas = { ocupada: 0, deserto: 0, familias: 0, pequena: 0, solta: 0, sem_lugar: 0, base: 0, sem_tipo: 0, sem_apoio: 0 };
+  const recusas = { desnivel: 0, ocupada: 0, deserto: 0, familias: 0, pequena: 0, solta: 0, sem_lugar: 0, base: 0, sem_tipo: 0, sem_apoio: 0 };
   const corV = [0, 0, 0];
-  // Chão vivo: as células dos rasteiros (as plantas se apoiam nelas, como no substrato).
-  const chaoVivo = new Uint8Array(N);
   const abre = () => { id++; cel = []; cores = []; };
   const solta = () => { for (const c of cel) dono[c] = 0; cel = []; cores = []; id--; };
-  const apoiada = c => { for (const [dx, dy] of N4) { const k = c + dx + dy * W; if (firme(k) || chaoVivo[k]) return true; } return false; };
+  // Lote 24: sem planta em cima de planta: a colônia se apoia só no substrato (o chão vivo não conta).
+  const apoiada = c => { for (const [dx, dy] of N4) { const k = c + dx + dy * W; if (firme(k) && mat[k] !== M.AGUA) return true; } return false; };
   // Fecha a colônia desenhada: fica o maior pedaço ligado (8 vizinhos) que se apoia no substrato ou
   // num rasteiro (nada nasce solto: a copa cujo pé foi cortado é desfeita); confere a mancha mínima e
   // as famílias da tela pela caixa dela; grava material, colônia, espécie (ou parte), ancoragem, água
   // e cor.
-  const fecha = (e, forma, estrato, ct, pontas = [], arsenal = false) => {
+  // `nova`: planta do Lote 24 (cores carimbadas {e, c}; sem limite de famílias por tela; mancha mínima
+  // MANCHA_MIN_NOVA).
+  const fecha = (e, forma, estrato, ct, pontas = [], arsenal = false, nova = false) => {
     const ix = new Map(cel.map((c, k) => [c, k])), grupo = new Int32Array(cel.length).fill(-1);
     let melhor = -1, tam = 0;
+    // Lote 24: a planta nova fica com todos os pedaços apoiados (o tufo de esporângios tem uma haste
+    // por pé, cada uma presa no chão); a colônia antiga, só com o maior.
+    const presos = new Set();
     for (let k0 = 0; k0 < cel.length; k0++) {
       if (grupo[k0] >= 0) continue;
       const fila = [k0];
@@ -988,30 +1021,33 @@ export function semearRecife(g, v) {
         if (!preso && apoiada(c)) preso = true;
         for (const [dx, dy] of N8) { const k = ix.get(c + dx + dy * W); if (k !== undefined && grupo[k] < 0) { grupo[k] = k0; fila.push(k); } }
       }
+      // (Um pixel sozinho, cortado do resto por outra planta, não fica: nada vivo solto.)
+      if (preso && fila.length >= 2) presos.add(k0);
       if (preso && fila.length > tam) { tam = fila.length; melhor = k0; }
     }
     if (melhor < 0) { solta(); recusas[cel.length ? 'solta' : 'pequena']++; return null; }
-    if (tam < cel.length) {
+    const fica = k => nova ? presos.has(grupo[k]) : grupo[k] === melhor;
+    if (cel.some((_, k) => !fica(k))) {
       const c2 = [], k2 = [];
-      for (let k = 0; k < cel.length; k++) if (grupo[k] === melhor) { c2.push(cel[k]); k2.push(cores[k]); } else dono[cel[k]] = 0;
+      for (let k = 0; k < cel.length; k++) if (fica(k)) { c2.push(cel[k]); k2.push(cores[k]); } else dono[cel[k]] = 0;
       cel = c2; cores = k2;
     }
-    if (cel.length < R.MANCHA_MIN) { solta(); recusas.pequena++; return null; }
+    if (cel.length < (nova ? R.MANCHA_MIN_NOVA : R.MANCHA_MIN)) { solta(); recusas.pequena++; return null; }
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (const c of cel) { const cx = c % W, cy = (c - cx) / W; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
-    if (!arsenal && !cabe(CONTA[e], x0, y0, x1, y1)) { solta(); recusas.familias++; return null; }
+    if (!arsenal && !nova && !cabe(CONTA[e], x0, y0, x1, y1)) { solta(); recusas.familias++; return null; }
     const m = MINERAL[e] ?? M.VIDA, s = ((id - 1) % 255) + 1;
     for (let k = 0; k < cel.length; k++) {
       const c = cel[k];
       mat[c] = m; anchor[c] = 1;
-      if (m === M.VIDA) { sol[c] = s; solk[c] = cores[k] ?? e; }
+      if (m === M.VIDA && nova) { const p = cores[k]; sol[c] = s; solk[c] = p.e; rgb[c * 3] = p.c[0]; rgb[c * 3 + 1] = p.c[1]; rgb[c * 3 + 2] = p.c[2]; }
+      else if (m === M.VIDA) { sol[c] = s; solk[c] = cores[k] ?? e; }
       else { const cc = cores[k]; rgb[c * 3] = cc[0]; rgb[c * 3 + 1] = cc[1]; rgb[c * 3 + 2] = cc[2]; }
       if (CAP[m]) wat[c] = (CAP[m] * 150) >> 8;
       if (encosta(c)) cobertas[ct.z]++;
-      if (estrato === 'rasteiro') chaoVivo[c] = 1;
     }
-    if (m === M.VIDA) for (const c of cel) { tomVida(mat, sol, solk, W, c, corV); rgb[c * 3] = corV[0]; rgb[c * 3 + 1] = corV[1]; rgb[c * 3 + 2] = corV[2]; }
-    if (CONTA[e] && !arsenal) cantos(x0, y0, x1, y1, c => { mascara[c] |= 1 << CONTA[e]; });
+    if (m === M.VIDA && !nova) for (const c of cel) { tomVida(mat, sol, solk, W, c, corV); rgb[c * 3] = corV[0]; rgb[c * 3 + 1] = corV[1]; rgb[c * 3 + 2] = corV[2]; }
+    if (CONTA[e] && !arsenal && !nova) cantos(x0, y0, x1, y1, c => { mascara[c] |= 1 << CONTA[e]; });
     porEspecie[e]++;
     const x = cel[0] % W, y = (cel[0] - x) / W;
     const col = { id, sol: s, especie: e, tipo: '', forma, estrato, canteiro: ct.k, ambiente: ct.amb.a, x, y, celulas: cel.length, caixa: [x0, y0, x1, y1] };
@@ -1030,7 +1066,8 @@ export function semearRecife(g, v) {
   // com contraste, mais o viés do microambiente; 0 = deserto, 255 = jardim cheio.
   const denso = (x, y, el) => {
     const r = ruido(seed, x, y, R.DENSO_PASSO, 390);
-    return Math.max(0, Math.min(255, R.DENSO_MEIO + (((r - 128) * R.DENSO_CONTRASTE) >> 8) + (R.DENSO_AMB[el] ?? 0)));
+    // Lote 24: sem viés do microambiente (a mesma chance de jardim em qualquer profundidade).
+    return Math.max(0, Math.min(255, R.DENSO_MEIO + (((r - 128) * R.DENSO_CONTRASTE) >> 8)));
   };
   // Comunidade da mancha: cada família de cor tem o seu mapa de abundância (ruído de manchas de
   // ~COMUNIDADE_PASSO células); num lugar, as COMUNIDADE_K famílias mais abundantes ali formam a paleta
@@ -1061,32 +1098,6 @@ export function semearRecife(g, v) {
     let k = 0;
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) k += g[b * GA + a];
     return k;
-  };
-  // Sorteio do tipo de um estrato no canteiro, pelos pesos do microambiente: só os que cabem no apoio
-  // (`onde`) e cuja família ainda cabe nas telas em volta. Família nova numa tela, só a da paleta da
-  // mancha (comunidade): quem chega primeiro decide as cores da tela, e assim chega quem é abundante
-  // ali, não sempre os mesmos; se nada da paleta serve, a segunda volta aceita qualquer família que
-  // caiba. O que já está no canteiro pesa REPETE vezes menos (mistura), o que já é comum perto pesa
-  // PERTO/(PERTO + quantos) e o que já é comum na fase toda, EQUILIBRIO/(EQUILIBRIO + quantos); o da
-  // paleta pesa COMUNIDADE vezes mais.
-  const sorteia = (ct, estrato, onde, so = null) => {
-    const lista = R.ELENCO[ct.elenco][estrato] ?? {};
-    for (const livre of [false, true]) {
-      const op = [];
-      let soma = 0;
-      for (const t in lista) {
-        const T = TIPO[t], fa = CONTA[T.e], dela = (ct.com >> fa) & 1;
-        if (!lista[t] || !(T.onde & onde) || (so && !so(t))) continue;
-        if (!cabe(fa, ct.x - 60, ct.y - 50, ct.x + 60, ct.y + 50, dela || livre ? R.FAMILIAS : 0)) continue;
-        const p = Math.max(1, Math.round(lista[t] * 64 * (dela ? R.COMUNIDADE : 1) * (ct.tipos.includes(t) ? 1 : R.REPETE)
-          * R.PERTO / (R.PERTO + comum(t, ct.x, ct.y)) * R.EQUILIBRIO / (R.EQUILIBRIO + global[t])));
-        op.push([t, p]); soma += p;
-      }
-      if (!soma) continue;
-      let r = rnd(330) % soma;
-      for (const [t, p] of op) { if (r < p) return t; r -= p; }
-    }
-    return null;
   };
   // Ar livre (sem o caminho e os abrigos) no envelope de uma planta de altura A: o pé (3 colunas no
   // meio, até a metade da altura) quase todo livre, e a faixa da copa (da metade ao alto, v de v0 a
@@ -1139,7 +1150,7 @@ export function semearRecife(g, v) {
     if (!pegavel(x, y)) return -1;
     for (let q = 0; q < 8 && pegavel(x, y - sobe); q++) y -= sobe;
     const k = (y - sobe) * W + x;
-    return livre(x, y - sobe) && (firme(k) || chaoVivo[k]) ? y : -1;
+    return livre(x, y - sobe) && firme(k) && mat[k] !== M.AGUA ? y : -1;
   };
   // Na parede, a célula de ar encostada nela na linha y, a partir de x (−1 se não há parede ali).
   const naParede = (x, y, nx) => {
@@ -1152,51 +1163,11 @@ export function semearRecife(g, v) {
     return { k: -1, i: c.i, x, y, z: c.z, amb: c.amb, elenco, d: denso(x, y, elenco), com: comunidade(x, y), membros: [], especies: [], tipos: [],
       arvore: false, vao: null };
   };
-  // Árvore do canteiro (primeira passada): em pé no chão, pendente no teto ou em J na parede.
-  const arvoreDe = ct => {
-    const { x, y, amb } = ct;
-    if (amb.chao || amb.teto) {
-      const sobe = amb.chao ? -1 : 1, t = sorteia(ct, 'arvore', amb.chao ? 1 : 4), yy = t ? apoio(x, y, sobe) : -1;
-      return yy >= 0 && planta(ct, quadro(x, yy, 0, sobe), 'arvore', t);
-    }
-    if (rnd(333) % 100 >= R.ARVORE_J) return null;
-    const t = sorteia(ct, 'arvore', 1, tt => tt === 'sinemio' || tt === 'cladonia');
-    return t && planta(ct, quadro(x, y, 0, -1), 'arvore', t, amb.nx * (TIPO[t].meia(ALTURA.arvore[0]) + 2));
-  };
   const poeRasteiro = (ct, tr, i, amb, r = 0) => {
     abre();
     const pontas = [], f = rasteiro(tr, i, amb, pontas, r), col = fecha(TIPO[tr].e, f, 'rasteiro', ct, pontas);
     if (col) anota(col, tr, ct);
     return col;
-  };
-  // Fileira de plantas ao longo de `pts` (bases [x, y], uma por coluna, em ordem): arbusto com chance
-  // pA/100, senão flor. A próxima começa onde a copa desta acaba, menos SOBRE (as copas se cruzam),
-  // mais o vão `gap` (no deserto, as plantas se espaçam).
-  const fileira = (ct, pts, ux, uy, onde, pA, gap) => {
-    let k = 0;
-    while (k < pts.length) {
-      const estrato = rnd(337) % 100 < pA ? 'arbusto' : 'flor', t = sorteia(ct, estrato, onde);
-      if (!t) { recusas.sem_tipo++; k += R.FLOR_MEIA + 1; continue; }
-      const b = k + (estrato === 'flor' ? R.FLOR_MEIA : Math.ceil(TIPO[t].meia(ALTURA.arbusto[0]) * 0.6));
-      if (b >= pts.length) break;
-      const by = apoio(pts[b][0], pts[b][1], uy), col = by >= 0 ? planta(ct, quadro(pts[b][0], by, ux, uy), estrato, t) : null;
-      if (by < 0) recusas.sem_apoio++;
-      if (!col) { k = b + 2; continue; }
-      let fim = b;
-      while (fim + 1 < pts.length && pts[fim + 1][0] >= col.caixa[0] && pts[fim + 1][0] <= col.caixa[2]) fim++;
-      k = Math.max(b + 2, fim + 1 - R.SOBRE + gap + rnd(338) % 3);
-    }
-  };
-  // Enche os vãos que sobraram no jardim (entre os pés, embaixo das copas altas) com flores.
-  const preenche = (ct, pts, ux, uy, onde) => {
-    for (let k = 2; k < pts.length - 2; k += R.PREENCHE_PASSO) {
-      const yy = apoio(pts[k][0], pts[k][1], uy);
-      if (yy < 0) continue;
-      const q = quadro(pts[k][0], yy, ux, uy);
-      if (lado(q, -1, 3) < 2 || lado(q, 1, 3) < 2) continue;
-      const t = sorteia(ct, 'flor', onde);
-      if (t) planta(ct, q, 'flor', t);
-    }
   };
   // Vão do canteiro deitado: o chão (ou o teto) contínuo dos dois lados do meio, com degraus de até 2
   // células, até `lim` colunas para cada lado, sem entrar no vão de outro canteiro. Bases [x, y] em
@@ -1217,34 +1188,6 @@ export function semearRecife(g, v) {
     }
     return [...lados[0].reverse(), ...meio, ...lados[1]];
   };
-  // Canteiro de chão ou de teto, no vão todo (largo no jardim, curto no deserto): o rasteiro é o chão
-  // dele (num vão largo do jardim, dois rasteiros, metade cada; a rede e o micélio, que andam, depois
-  // das plantas); por cima, a fileira de arbustos e flores encostados, de copas cruzadas, e as flores
-  // nos vãos. No deserto, só a crosta e, às vezes, uma flor solitária.
-  const canteiroDeitado = ct => {
-    const { amb, x, y, d } = ct, sobe = amb.chao ? -1 : 1, onde = amb.chao ? 1 : 4, deserto = d < R.DENSO_DESERTO;
-    const pts = vaoDe(x, y, sobe, Math.round(R.CANTEIRO_VAO[0] + R.CANTEIRO_VAO[1] * d / 255));
-    if (!pts.length) return;
-    for (const [px, py] of pts) for (let k = -1; k <= R.VAO_FAIXA; k++) { const yy = py + sobe * k; if (yy >= 0 && yy < H) vaoDono[yy * W + px] = 1; }
-    ct.vao = [pts[0][0], pts[pts.length - 1][0]];
-    const tr = sorteia(ct, 'rasteiro', onde), duplo = tr && !deserto && pts.length >= R.VAO_DUPLO;
-    const tr2 = duplo ? sorteia(ct, 'rasteiro', onde, t => t !== tr) : null, h = pts.length >> 1;
-    const tapetes = tr2 ? [[tr, 0, h - 1], [tr2, h, pts.length - 1]] : tr ? [[tr, 0, pts.length - 1]] : [];
-    const anda = t => t === 'rede' || t === 'micelio';
-    const poe = ([t, a, b]) => {
-      const [px, py] = pts[(a + b) >> 1];
-      poeRasteiro(ct, t, py * W + px, amb, deserto ? faixa(R.CROSTA_R) : Math.max(R.CROSTA_R[0], (b - a + 2) >> 1));
-    };
-    for (const tp of tapetes) if (!anda(tp[0])) poe(tp);
-    if (!deserto) {
-      fileira(ct, pts, 0, sobe, onde, Math.round((amb.teto ? R.ARBUSTO_P_TETO : R.ARBUSTO_P) * d / 255), Math.round(R.VAO_DESERTO * (255 - d) / 255));
-      if (d >= R.DENSO_JARDIM) preenche(ct, pts, 0, sobe, onde);
-    } else if (rnd(339) % 100 < R.SOLITARIA) {
-      const [px, py] = pts[rnd(340) % pts.length], t = sorteia(ct, 'flor', onde), yy = t ? apoio(px, py, sobe) : -1;
-      if (yy >= 0) planta(ct, quadro(px, yy, 0, sobe), 'flor', t);
-    }
-    for (const tp of tapetes) if (anda(tp[0])) poe(tp);
-  };
   // Vão da parede: as linhas em que a parede continua (a célula de ar encostada nela anda no máximo 2
   // colunas de uma linha para a outra), até `lim` linhas para cima e para baixo, sem entrar no vão de
   // outro canteiro. [x, y] em ordem de y.
@@ -1262,60 +1205,212 @@ export function semearRecife(g, v) {
     }
     return [...lados[0].reverse(), [x0, y], ...lados[1]];
   };
-  // Canteiro de parede: ao longo do vão da parede (comprido no jardim), prateleiras do rasteiro a cada
-  // PRATELEIRA_PASSO linhas, cada uma com a fileira de flores e arbustos em cima e, às vezes, uma
-  // fileira de pendentes embaixo; depois, outro rasteiro cobre a parede entre elas. O rasteiro que não vira
-  // prateleira (e o do deserto) fica na parede com a forma dele, e as plantas saem de lado.
-  const canteiroParede = ct => {
-    const { amb, x, y, d } = ct, nx = amb.nx, deserto = d < R.DENSO_DESERTO;
-    const tr = (!deserto && sorteia(ct, 'rasteiro', 2, t => TIPO[t].onde & 8)) || sorteia(ct, 'rasteiro', 2);
-    if (!tr) return;
-    const pA = Math.round(R.ARBUSTO_P * d / 255), gap = Math.round(R.VAO_DESERTO * (255 - d) / 255);
-    if (TIPO[tr].onde & 8 && !deserto) {
-      const pts = vaoParede(x, y, nx, Math.round(R.PAREDE_VAO[0] + R.PAREDE_VAO[1] * d / 255));
-      if (!pts.length) return;
-      for (const [px, py] of pts) for (let k = 0; k <= R.VAO_FAIXA; k++) { const xx = px + nx * k; if (xx >= 0 && xx < W) vaoDono[py * W + xx] = 1; }
-      ct.vao = [pts[0][1], pts[pts.length - 1][1]];
-      for (let k = rnd(341) % (R.PRATELEIRA_PASSO[0] >> 1); k < pts.length; k += faixa(R.PRATELEIRA_PASSO)) {
-        const [xx, yy] = pts[k];
-        // A árvore em J do canteiro sai da parede no meio: a prateleira fica longe dela.
-        if (ct.arvore && yy < y + R.PRATELEIRA_PASSO[0] && yy > y - R.ARVORE_A[0]) continue;
-        abre();
-        const pr = prateleira(yy * W + xx, xx, yy, nx, 345 + TIPO[tr].e), col = fecha(TIPO[tr].e, 'prateleira', 'rasteiro', ct);
-        if (!col) continue;
-        anota(col, tr, ct);
-        if (pr.alto.length >= 4) fileira(ct, pr.alto.slice(1), 0, -1, 1, pA, gap);
-        if (pr.baixo.length >= 4 && rnd(334) % 100 < R.PENDENTE) fileira(ct, pr.baixo.slice(1), 0, 1, 4, 0, gap + R.SOBRE);
+  // --- Vegetação do Lote 24 (aprovada pelo Marco em 11/12/2026) -------------------------------------
+  // O que cada canteiro planta agora: as plantas do gerador de plantas.js (peças carimbadas, cor do
+  // desenho) e, como estão, o Trichoderma da munição (pirâmide e almofada) e os minerais. Sem regra de
+  // profundidade nem de luz: qualquer tipo em qualquer zona e em qualquer apoio (chão, parede, teto),
+  // girado com o apoio. Nada flutua: cada pé assenta na superfície (assentar), cada coluna de rasteira
+  // também (rasterizar com o sólido); planta com haste só em chão plano na largura dos pés
+  // (VEG_PLANO células para cada lado, no mesmo nível; a rasteira aceita VEG_DESNIVEL de desnível);
+  // sem planta em cima de planta (o sólido é só o substrato) e sem planta cortada (a de haste só entra
+  // inteira em ar livre; a rasteira perde o pixel que bate em outra planta).
+  // O substrato: nem água, nem colônia (nada de planta em cima de planta, nem rasteira sobre rasteira).
+  const solido = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return true; const j = y * W + x; return firme(j) && mat[j] !== M.AGUA && mat[j] !== M.VIDA; };
+  const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const RGB = new Map(), rgbDe = h => { let c = RGB.get(h); if (!c) RGB.set(h, c = hexRgb(h)); return c; };
+  // Espécie (regra de jogo) de cada pixel: pela peça e pela cor; na haste, pela planta.
+  const HASTE = { liquen: E.CLADONIA, conidios: E.ASPERGILLUS_PE, esporangios: E.ESPORANGIO_PE, chapeu: E.PILOBOLUS, plantula: E.PLANTULA, alga: E.ALGA };
+  const RASTEIRA = { musgo: E.MUSGO, fusarium: E.FUSARIUM, serratia: E.SERRATIA, xanthoria: E.LIQUEN, micelio: E.MICELIO };
+  const especieDe = (g, cor, c) => {
+    if (!c) return g === 'musgo' ? (cor === '#9c4c1a' ? E.CAPSULA : E.MUSGO) : HASTE[g];
+    const p = c.peca;
+    if (p.startsWith('fungo-conidios')) return cor === '#c8bc92' ? E.ASPERGILLUS_PE : E.ASPERGILLUS;
+    if (p.startsWith('fungo-esporangio')) return E.ESPORANGIO;
+    if (p.startsWith('fungo-chapeu')) return cor === '#34343e' ? E.PILOBOLUS_CHAPEU : E.PILOBOLUS;
+    if (p.startsWith('musgo-capsula')) return E.CAPSULA;
+    if (p.startsWith('musgo-tufo')) return E.MUSGO;
+    if (p.startsWith('plantula')) return E.PLANTULA;
+    if (p.startsWith('liquen')) return cor === '#ee4c3c' || cor === '#c62020' ? E.CLADONIA_PONTA : E.CLADONIA;
+    return RASTEIRA[p.split('-')[1]];
+  };
+  // Tipos: o gerador (g), a espécie da colônia (e), rasteira ou com haste; `velho`: desenho antigo.
+  const VEG = {
+    liquen: { g: 'liquen', e: E.CLADONIA }, conidios: { g: 'conidios', e: E.ASPERGILLUS }, esporangios: { g: 'esporangios', e: E.ESPORANGIO },
+    chapeu: { g: 'chapeu', e: E.PILOBOLUS }, musgo: { g: 'musgo', e: E.MUSGO }, plantula: { g: 'plantula', e: E.PLANTULA },
+    rasteira_musgo: { g: 'rasteira_musgo', e: E.MUSGO, rasteira: 'musgo' }, rasteira_fusarium: { g: 'rasteira_fusarium', e: E.FUSARIUM, rasteira: 'fusarium' },
+    rasteira_serratia: { g: 'rasteira_serratia', e: E.SERRATIA, rasteira: 'serratia' }, rasteira_xanthoria: { g: 'rasteira_xanthoria', e: E.LIQUEN, rasteira: 'xanthoria' },
+    rasteira_micelio: { g: 'rasteira_micelio', e: E.MICELIO, rasteira: 'micelio' },
+    piramide: { velho: true }, trichoderma: { velho: true, rasteira: true },
+    sinemio: { velho: true }, stemonitis: { velho: true }, actino: { velho: true }, levedura: { velho: true },
+    rede: { velho: true, rasteira: true }, po: { velho: true, rasteira: true },
+  };
+  for (const t in VEG) if (!nTipo[t]) { nTipo[t] = new Uint16Array(GA * GB); global[t] = 0; }
+  const giroDe = amb => amb.chao ? 0 : amb.teto ? 2 : amb.nx > 0 ? 1 : 3;
+  // As plantas do Lote 24 postas (para a dobra e a luz): o tipo, a semente, a base, o giro e a forma
+  // assentada (os nós de repouso).
+  const plantas = [];
+  let nPlanta = 0;
+  // Põe a planta t com a base em (bx, by) (a célula de ar junto ao apoio); devolve a colônia ou null.
+  const vegeta = (ct, t, bx, by, giro, pts, k, a) => {
+    const V = VEG[t];
+    for (let tent = 0; tent < R.VEG_TENTA; tent++) {
+      const semente = hash(seed, bx, by, 520 + tent), P0 = G[V.g](semente);
+      // A largura dos pés no sentido de pts (o giro 2 e o 3 invertem o lado).
+      const [f0, f1] = pes(P0), inv = giro === 2 || giro === 3;
+      if (!plano(pts, k, a, V.rasteira ? R.VEG_DESNIVEL : R.VEG_DESNIVEL_HASTE, inv ? -f1 : f0, inv ? -f0 : f1)) { recusas.desnivel++; continue; }
+      const P = assentar(P0, bx, by, giro, solido);
+      // Nenhum pé solto: o primeiro nó de cada haste-raiz encosta no substrato (pela normal do apoio).
+      if (!V.rasteira) {
+        const [nx, ny] = gira(0, 1, giro);
+        let solto = false;
+        for (const h of P.hastes) if (h.pai < 0) {
+          const [u, v] = gira(Math.round(h.nos[0].x), Math.round(h.nos[0].y), giro);
+          if (!solido(bx + u + nx, by + v + ny) || solido(bx + u, by + v)) solto = true;
+        }
+        if (solto) { recusas.solta++; continue; }
       }
-      // A parede entre as prateleiras: outro rasteiro, de preferência (a rede, o micélio e as crostas).
-      const [mx, my] = pts[pts.length >> 1], tp = sorteia(ct, 'rasteiro', 2, t => t !== tr) || tr;
-      poeRasteiro(ct, tp, my * W + mx, amb, Math.max(R.CROSTA_R[0], pts.length >> 1));
+      const px = [];
+      let ok = true;
+      rasterizar(P, (x, y, cor, c) => {
+        if (!ok) return;
+        if (!pegavel(x, y) && !px.some((_, k) => k % 3 === 0 && px[k] === y * W + x)) { if (!V.rasteira) ok = false; return; }
+        px.push(y * W + x, cor, c);
+      }, bx, by, giro, null, solido);
+      // Rasteira: só ficam as colunas (pela normal do apoio) que descem até o substrato pelos próprios
+      // pixels; a coluna que pousaria noutra colônia sai inteira.
+      if (ok && V.rasteira && px.length) {
+        const [nx, ny] = gira(0, 1, giro), meus = new Set();
+        for (let k = 0; k < px.length; k += 3) meus.add(px[k]);
+        const chega = i => { let x = i % W, y = (i - x) / W; while (meus.has(y * W + x)) { x += nx; y += ny; } return solido(x, y); };
+        const fica = [];
+        for (let k = 0; k < px.length; k += 3) if (chega(px[k])) fica.push(px[k], px[k + 1], px[k + 2]);
+        px.length = 0; px.push(...fica);
+      }
+      if (!ok || !px.length) { recusas.sem_lugar++; continue; }
+      abre();
+      const onde = new Map();
+      for (let k = 0; k < px.length; k += 3) {
+        const i = px[k], x = i % W, y = (i - x) / W, cor = { e: especieDe(V.g, px[k + 1], px[k + 2]), c: rgbDe(px[k + 1]) };
+        // O pixel pintado de novo (a peça por cima da haste) fica com a última cor, como na página.
+        if (onde.has(i)) cores[onde.get(i)] = cor;
+        else if (pega(x, y, cor)) onde.set(i, cel.length - 1);
+      }
+      const col = fecha(V.e, V.rasteira ? 'rasteira' : t, V.rasteira ? 'rasteiro' : 'planta', ct, [], false, true);
+      if (!col) continue;
+      anota(col, t, ct);
+      if (V.rasteira) { const cr = crescem.find(c => c.id === col.id); if (cr) cr.tipo = V.rasteira; }
+      plantas.push({ n: nPlanta++, id: col.id, sol: col.sol, tipo: t, semente, x: bx, y: by, giro, rasteira: !!V.rasteira, P, ref: col.y * W + col.x, zona: ct.z });
+      return col;
+    }
+    return null;
+  };
+  // A base pts[k] está num trecho plano de d0 a d1 (a largura dos pés, mais VEG_PLANO de margem para
+  // cada lado): células contíguas ao longo do apoio e no mesmo nível (até `tol` de desnível); assim
+  // nenhum pé fica sobre quina. a = eixo ao longo do apoio (0 = x).
+  const plano = (pts, k, a, tol, d0 = 0, d1 = 0) => {
+    d0 -= R.VEG_PLANO; d1 += R.VEG_PLANO;
+    if (k + d0 < 0 || k + d1 >= pts.length) return false;
+    const p = pts[k];
+    for (let d = d0; d <= d1; d++) { const q = pts[k + d]; if (q[a] - p[a] !== d || Math.abs(q[1 - a] - p[1 - a]) > tol) return false; }
+    return true;
+  };
+  // A largura dos pés da planta (no quadro dela, antes de girar): as colunas dos pixels das duas linhas
+  // de baixo (os pés e as peças que encostam no chão).
+  const pes = P => {
+    let x0 = 0, x1 = 0;
+    rasterizar(P, (x, y) => { if (y >= -1) { if (x < x0) x0 = x; if (x > x1) x1 = x; } });
+    return [x0, x1];
+  };
+  // Sorteio do tipo (classe 'planta' ou 'rasteira'), pelos pesos de VEGETACAO: o que já está no
+  // canteiro pesa REPETE vezes menos (mistura), o que já é comum perto, PERTO/(PERTO + quantos), e o
+  // que já é comum na fase toda, EQUILIBRIO/(EQUILIBRIO + quantos).
+  const sorteiaVeg = (ct, classe) => {
+    const lista = antigos?.[classe] ? { ...R.VEGETACAO[classe], ...antigos[classe] } : R.VEGETACAO[classe], op = [];
+    let soma = 0;
+    for (const t in lista) {
+      const p = Math.max(1, Math.round(lista[t] * 64 * (ct.tipos.includes(t) ? 1 : R.REPETE)
+        * R.PERTO / (R.PERTO + comum(t, ct.x, ct.y)) * R.EQUILIBRIO / (R.EQUILIBRIO + global[t])));
+      op.push([t, p]); soma += p;
+    }
+    let r = rnd(530) % soma;
+    for (const [t, p] of op) { if (r < p) return t; r -= p; }
+    return null;
+  };
+  // Mineral do canteiro (como era: pelo microambiente; chance MINERAIS/100).
+  const mineral = ct => {
+    const lista = R.MINERAIS[ct.elenco];
+    if (!lista) return null;
+    let r = rnd(531) % 100;
+    for (const t in lista) { if (r < lista[t]) return t; r -= lista[t]; }
+    return null;
+  };
+  // Uma planta (ou rasteira) do tipo t em pts[k]; devolve a colônia ou null.
+  const poe = (ct, t, pts, k, a) => {
+    const V = VEG[t], amb = ct.amb, [px, py] = pts[k];
+    if (V.velho) {
+      if (V.rasteira) return poeRasteiro(ct, t, py * W + px, amb, R.CROSTA_R[0]);
+      const q = a === 0 ? quadro(px, py, 0, amb.chao ? -1 : 1) : quadro(px, py, amb.nx, 0);
+      return planta(ct, q, 'arbusto', t);
+    }
+    return vegeta(ct, t, px, py, giroDe(amb), pts, k, a);
+  };
+  // Depois de pôr uma colônia em pts[k], o próximo índice: além da caixa dela ao longo do apoio, mais
+  // o vão `gap`.
+  const depois = (pts, k, a, col, gap) => {
+    const lo = col.caixa[a], hi = col.caixa[a + 2];
+    let f = k;
+    while (f + 1 < pts.length && pts[f + 1][a] >= lo && pts[f + 1][a] <= hi) f++;
+    return f + 1 + gap;
+  };
+  // Canteiro: o vão (o chão, o teto ou a parede contínuos dos dois lados do meio, largo no jardim,
+  // curto no deserto); o mineral, se o microambiente dá; as plantas com haste ao longo do vão, a
+  // VEG_VAO de distância (mais o vão do deserto, conforme falta densidade); depois as rasteiras, que
+  // cobrem o chão entre os pés. No deserto, uma rasteira só e, às vezes, uma planta solitária.
+  const canteiroVeg = ct => {
+    const { amb, x, y, d } = ct, deitado = amb.chao || amb.teto, a = deitado ? 0 : 1, deserto = d < R.DENSO_DESERTO;
+    let pts;
+    if (deitado) {
+      const sobe = amb.chao ? -1 : 1;
+      pts = vaoDe(x, y, sobe, Math.round(R.CANTEIRO_VAO[0] + R.CANTEIRO_VAO[1] * d / 255));
+      for (const [px, py] of pts) for (let k = -1; k <= R.VAO_FAIXA; k++) { const yy = py + sobe * k; if (yy >= 0 && yy < H) vaoDono[yy * W + px] = 1; }
+      if (pts.length) ct.vao = [pts[0][0], pts[pts.length - 1][0]];
+    } else {
+      pts = vaoParede(x, y, amb.nx, Math.round(R.PAREDE_VAO[0] + R.PAREDE_VAO[1] * d / 255));
+      for (const [px, py] of pts) for (let k = 0; k <= R.VAO_FAIXA; k++) { const xx = px + amb.nx * k; if (xx >= 0 && xx < W) vaoDono[py * W + xx] = 1; }
+      if (pts.length) ct.vao = [pts[0][1], pts[pts.length - 1][1]];
+    }
+    if (!pts.length) return;
+    const mi = mineral(ct);
+    if (mi) { const [px, py] = pts[pts.length >> 1]; poeRasteiro(ct, mi, py * W + px, amb); }
+    if (deserto) {
+      const t = sorteiaVeg(ct, 'rasteira');
+      for (let k = pts.length >> 1, q = 0; q < 6 && k < pts.length; q++, k += 3) if (poe(ct, t, pts, k, a)) break;
+      if (rnd(532) % 100 < R.SOLITARIA) {
+        const t2 = sorteiaVeg(ct, 'planta');
+        for (let k = rnd(533) % pts.length, q = 0; q < 6 && k < pts.length; q++, k += 3) if (poe(ct, t2, pts, k, a)) break;
+      }
       return;
     }
-    poeRasteiro(ct, tr, ct.i, amb, deserto ? faixa(R.CROSTA_R) : 0);
-    if (deserto && rnd(339) % 100 >= R.SOLITARIA) return;
-    for (let k = deserto ? 1 : 1 + rnd(335) % 2, dd = 0; k > 0; k--, dd += 12) {
-      const estrato = k === 2 ? 'arbusto' : 'flor', t = sorteia(ct, estrato, 2);
-      const yy = y + (k & 1 ? -1 : 1) * (6 + dd), xx = naParede(x, yy, nx);
-      if (t && xx >= 0) planta(ct, quadro(xx, yy, nx, 0), estrato, t);
+    const gap = Math.round(R.VAO_DESERTO * (255 - d) / 255);
+    // A planta sorteada procura lugar plano nas VEG_PROCURA posições seguintes antes de desistir.
+    for (let k = rnd(534) % 4; k < pts.length;) {
+      const t = sorteiaVeg(ct, 'planta');
+      let col = null, q = 0;
+      for (; q <= R.VEG_PROCURA && k + q < pts.length && !col; q++) col = poe(ct, t, pts, k + q, a);
+      k = col ? depois(pts, k + q - 1, a, col, R.VEG_VAO[0] + rnd(535) % (R.VEG_VAO[1] + 1) + gap) : k + q;
+    }
+    for (let k = rnd(536) % 3; k < pts.length;) {
+      const col = rnd(537) % 100 < R.VEG_RASTEIRA ? poe(ct, sorteiaVeg(ct, 'rasteira'), pts, k, a) : null;
+      k = col ? depois(pts, k, a, col, rnd(538) % (R.VEG_RASTEIRA_VAO + 1)) : k + 3;
     }
   };
 
-  // Candidatos a canteiro, por zona, em ordem sorteada. Primeira passada: as árvores, nos que estão
-  // numa mancha de jardim (DENSO_ARVORE) e têm lugar para elas (altura livre pela normal, ou para cima
-  // na parede), até ARVORES_TELA por tela; segunda: todos os canteiros (os das árvores juntos com os
-  // outros, na mesma ordem), com rasteiro, arbustos e flores. A superfície com luz vem antes (o musgo
-  // e o líquen dela pegam as famílias de cor da tela primeiro). No deserto, o candidato fica com chance
-  // de densidade/256 (no mínimo DESERTO_MIN/256).
-  const alto = (i, amb) => {
-    const x = i % W, y = (i - x) / W, dy = amb.teto ? 1 : -1;
-    let h = 0;
-    while (h < R.ARVORE_A[0] + 6 && pegavel(x, y + dy * h)) h++;
-    return h >= R.ARVORE_A[0] + 6;
-  };
+  // Candidatos a canteiro, em ordem sorteada: a mesma chance (CANTEIROS por 1000 células de
+  // superfície) em qualquer zona, da superfície ao fundo. A superfície com luz vem antes. No deserto,
+  // o candidato fica com chance de densidade/256 (no mínimo DESERTO_MIN/256).
   const cands = [], porAmbiente = new Int32Array(NOME_AMB.length), total = [0, 0, 0, 0, 0, 0];
   for (let z = 0; z < 6; z++) {
-    const lista = listas[z], q = Math.round(lista.length * R.CANTEIROS[z] / 1000);
+    const lista = listas[z], q = Math.round(lista.length * R.CANTEIROS / 1000);
     total[z] = lista.length;
     for (let k = 0; k < q; k++) {
       const i = lista[rnd(306) % lista.length], amb = ambiente(i);
@@ -1323,34 +1418,51 @@ export function semearRecife(g, v) {
     }
   }
   cands.sort((p, q) => (p.z > 0) - (q.z > 0) || p.h - q.h || p.i - q.i);
-  const meios = [];
-  for (const c of cands) {
-    const ct = novo(c);
-    if (ct.d < R.DENSO_ARVORE || !alto(c.i, c.amb) || !pegavel(ct.x, ct.y) || perto(meios, ct.x, ct.y, R.CANTEIRO_ESPACO) || !podeArvore(ct.x, ct.y)) continue;
-    if (!arvoreDe(ct)) continue;
-    ct.arvore = true; c.ct = ct; meios.push([ct.x, ct.y]);
-  }
-  const canteiros = [];
+  const meios = [], canteiros = [];
   let jardins = 0, desertos = 0;
   for (const c of cands) {
-    let ct = c.ct;
-    if (!ct) {
-      ct = novo(c);
-      if (!pegavel(ct.x, ct.y) || vaoDono[c.i] || perto(meios, ct.x, ct.y, R.CANTEIRO_ESPACO)) { recusas.ocupada++; continue; }
-      if ((rnd(309) & 255) >= Math.max(R.DESERTO_MIN, ct.d)) { recusas.deserto++; continue; }
-    }
+    const ct = novo(c);
+    if (!pegavel(ct.x, ct.y) || vaoDono[c.i] || perto(meios, ct.x, ct.y, R.CANTEIRO_ESPACO)) { recusas.ocupada++; continue; }
+    if ((rnd(309) & 255) >= Math.max(R.DESERTO_MIN, ct.d)) { recusas.deserto++; continue; }
     ct.k = canteiros.length;
-    for (const col of colonias) if (ct.membros.includes(col.id)) col.canteiro = ct.k;
-    if (ct.amb.chao || ct.amb.teto) canteiroDeitado(ct);
-    else canteiroParede(ct);
+    canteiroVeg(ct);
     if (!ct.membros.length) continue;
-    if (!c.ct) meios.push([ct.x, ct.y]);
+    for (const col of colonias) if (ct.membros.includes(col.id)) col.canteiro = ct.k;
+    meios.push([ct.x, ct.y]);
     porAmbiente[ct.amb.a]++;
     if (ct.d >= R.DENSO_JARDIM) jardins++; else if (ct.d < R.DENSO_DESERTO) desertos++;
     canteiros.push({ id: ct.k, x: ct.x, y: ct.y, apoio: APOIO[ct.amb.chao ? 1 : ct.amb.teto ? 4 : 2], ambiente: ct.amb.a, densidade: ct.d,
-      vao: ct.vao, membros: ct.membros, especies: [...new Set(ct.especies)], tipos: [...new Set(ct.tipos)], arvore: ct.arvore });
+      vao: ct.vao, membros: ct.membros, especies: [...new Set(ct.especies)], tipos: [...new Set(ct.tipos)], arvore: false });
   }
-
+  // Cada tipo do Lote 24 em toda zona: o que faltou numa zona (o fundo e o pé-de-grade têm pouca
+  // superfície) procura lugar nos pontos de superfície dela, em ordem sorteada, até GARANTE tentativas.
+  // (VEG_GARANTE_N por zona: a galeria da minhoca, depois, ainda pode cortar uma.)
+  const tem = new Map(), galeria = new Uint8Array(W * H);
+  if (g.linhaDaMinhoca) {
+    const { linha, RP } = g.linhaDaMinhoca(), m = RP + 6;
+    for (let k = 0; k < linha.length; k += 2) for (let y = linha[k + 1] - m; y <= linha[k + 1] + m; y++) for (let x = linha[k] - m; x <= linha[k] + m; x++)
+      if (x >= 0 && y >= 0 && x < W && y < H) galeria[y * W + x] = 1;
+  }
+  for (const p of plantas) tem.set(p.tipo + ':' + p.zona, (tem.get(p.tipo + ':' + p.zona) ?? 0) + 1);
+  const semGaleria = [];
+  for (let z = 0; z < 6; z++) for (const t of [...Object.keys(R.VEGETACAO.planta), ...Object.keys(R.VEGETACAO.rasteira)]) {
+    if (VEG[t].velho || !listas[z].length) continue;
+    const opcoes = semGaleria[z] ??= listas[z].filter(i => !galeria[i]);
+    for (let q = 0; q < R.VEG_GARANTE && opcoes.length && (tem.get(t + ':' + z) ?? 0) < R.VEG_GARANTE_N; q++) {
+      const i = opcoes[hash(seed, z, q, 540 + t.length) % opcoes.length], amb = ambiente(i);
+      if (!amb) continue;
+      const ct = novo({ i, amb, z, h: 0 });
+      if (!pegavel(ct.x, ct.y)) continue;
+      const deitado = amb.chao || amb.teto, a = deitado ? 0 : 1;
+      const pts = deitado ? vaoDe(ct.x, ct.y, amb.chao ? -1 : 1, R.CANTEIRO_VAO[0] + R.CANTEIRO_VAO[1]) : vaoParede(ct.x, ct.y, amb.nx, R.PAREDE_VAO[0] + R.PAREDE_VAO[1]);
+      let col = null;
+      for (let k = 0; k < pts.length && !col; k++) col = poe(ct, t, pts, k, a);
+      if (!col) continue;
+      ct.k = canteiros.length; col.canteiro = ct.k; tem.set(t + ':' + z, (tem.get(t + ':' + z) ?? 0) + 1);
+      canteiros.push({ id: ct.k, x: ct.x, y: ct.y, apoio: APOIO[amb.chao ? 1 : amb.teto ? 4 : 2], ambiente: amb.a, densidade: ct.d,
+        vao: null, membros: ct.membros, especies: [...new Set(ct.especies)], tipos: [...new Set(ct.tipos)], arvore: false });
+    }
+  }
   let familiasMax = 0, arvoresMax = 0;
   for (const c of mascara) familiasMax = Math.max(familiasMax, popcount(c));
   for (const c of arvores) arvoresMax = Math.max(arvoresMax, c);
@@ -1439,7 +1551,7 @@ export function semearRecife(g, v) {
     }
     return feitas;
   };
-  return { colonias, crescem, canteiros, porEspecie: Array.from(porEspecie), porAmbiente: Array.from(porAmbiente), cobertura,
+  return { colonias, crescem, plantas, canteiros, porEspecie: Array.from(porEspecie), porAmbiente: Array.from(porAmbiente), cobertura,
     superficie: total, familiasMax, arvoresMax, jardins, desertos, recusas, candidatos: cands.length, arsenal };
 }
 
@@ -1540,7 +1652,9 @@ export class Recife {
     const tom = tomDaAgua(w), vezes = tom === 0 ? RA.AGUA_VEZES : tom >= RA.PARA_DE ? 0 : 1;
     for (const c of this.colonias) {
       // C1 (B3): a rede em esclerócio (recife-agua.js) fica parada até a chuva.
-      if (!c.vivo || c.duro || !w.inside(c.x, c.y) || hash(w.seed, w.tick, c.id, 350) % 100 >= R.PASSO) continue;
+      // Lote 24: o micélio e o Fusarium põem uma peça por passo (várias células): chance PASSO_PECA.
+      const chance = c.especie === E.MICELIO || c.especie === E.FUSARIUM ? R.PASSO_PECA : R.PASSO;
+      if (!c.vivo || c.duro || !w.inside(c.x, c.y) || hash(w.seed, w.tick, c.id, 350) % 100 >= chance) continue;
       for (let v = 0; v < vezes && c.vivo; v++) {
         if (c.especie === E.MICELIO) this.micelio(w, c);
         else if (c.especie === E.FUSARIUM) this.fusarium(w, c);
@@ -1559,61 +1673,63 @@ export class Recife {
     return false;
   }
   livre(w, x, y) { return w.inside(x, y) && x >= 2 && y >= 2 && x < w.width - 2 && y < w.height - 2 && w.mat[w.index(x, y)] === M.AR; }
-  nasce(w, c, x, y) {
+  nasce(w, c, x, y, vcor = 0) {
     const i = w.index(x, y);
     w.mat[i] = M.VIDA; w.sol[i] = c.sol; w.solk[i] = c.especie; w.anchor[i] = 1; w.wat[i] = 0; w.flags[i] = 0;
+    if (vcor) w.vcor[i] = vcor;
     w.vx[i] = w.vy[i] = 0; w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y); this.passos++;
     return i;
   }
   some(w, i) {
     const x = i % w.width, y = w.top + Math.floor(i / w.width);
     w.mat[i] = M.AR; w.sol[i] = w.solk[i] = 0; w.anchor[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
   }
-  micelio(w, c) {
-    if (c.n >= (c.max ?? R.MICELIO_MAX) || !c.pontas.length) return;
-    const k = hash(w.seed, w.tick, c.id, 351) % c.pontas.length, p = c.pontas[k];
-    if (!this.nossa(w, c, p.i)) { c.pontas[k] = c.pontas[c.pontas.length - 1]; c.pontas.pop(); return; }
-    p.dir = (p.dir + (hash(w.seed, w.tick, c.id, 352) % 3) - 1) & 63;
-    const x = p.i % w.width, y = Math.floor(p.i / w.width), dx = Math.round(cosT(p.dir) / 1024), dy = Math.round(sinT(p.dir) / 1024);
-    // Passo diagonal: pega antes a célula do lado, para o fio continuar inteiro.
-    if (dx && dy) {
-      if (this.livre(w, x + dx, y)) { this.nasce(w, c, x + dx, y); c.n++; }
-      else if (this.livre(w, x, y + dy)) { this.nasce(w, c, x, y + dy); c.n++; }
-      else { if (++p.falhas >= 3) { c.pontas[k] = c.pontas[c.pontas.length - 1]; c.pontas.pop(); } return; }
-    }
-    if (!this.livre(w, x + dx, y + dy)) { if (++p.falhas >= 3) { c.pontas[k] = c.pontas[c.pontas.length - 1]; c.pontas.pop(); } return; }
-    p.i = this.nasce(w, c, x + dx, y + dy); c.n++; p.falhas = 0;
-    if (hash(w.seed, w.tick, c.id, 353) % R.RAMIFICA === 0 && c.pontas.length < R.MICELIO_PONTAS)
-      c.pontas.push({ i: p.i, dir: (p.dir + (hash(w.seed, w.tick, c.id, 354) & 1 ? 11 : -11)) & 63, falhas: 0 });
-  }
+  // Lote 24: o micélio e o Fusarium crescem pondo uma peça rasteira nova (pecaRasteira) na borda da
+  // colônia, já assentada na superfície e girada com o apoio; nunca mancha por fórmula. A célula nova
+  // tem a cor do pixel da peça (vcor).
+  micelio(w, c) { this.pecaNova(w, c, R.MICELIO_MAX, 351); }
   fusarium(w, c) {
     if (c.n >= (c.max ?? R.FUSARIUM_MAX) || !c.celulas.length) { if (!c.celulas.length) c.vivo = false; return; }
     const k = hash(w.seed, w.tick, c.id, 355) % c.celulas.length, i = c.celulas[k];
     if (!this.nossa(w, c, i)) { c.celulas[k] = c.celulas[c.celulas.length - 1]; c.celulas.pop(); return; }
     const extra = this.ambienteFusarium(w, i % w.width, w.top + Math.floor(i / w.width));
-    for (let t = 0; t <= extra && c.n < (c.max ?? R.FUSARIUM_MAX); t++) this.fusariumPasso(w, c, t);
+    for (let t = 0; t <= extra && c.n < (c.max ?? R.FUSARIUM_MAX); t++) this.pecaNova(w, c, R.FUSARIUM_MAX, t ? 370 + 2 * t : 355);
   }
-  fusariumPasso(w, c, t) {
-    // A primeira tentativa é a de sempre (G3); as a mais (J2) sorteiam em outros canais.
-    const k = hash(w.seed, w.tick, c.id, t ? 370 + 2 * t : 355) % c.celulas.length, i = c.celulas[k];
-    if (!this.nossa(w, c, i)) return;
-    const x = i % w.width, y = Math.floor(i / w.width), h = hash(w.seed, w.tick, c.id, t ? 371 + 2 * t : 356);
-    // Avança pela superfície (ar encostado no substrato); às vezes engrossa onde já é colônia dos dois lados.
-    for (let q = 0; q < 8; q++) {
-      const [dx, dy] = N8[(h + q) & 7];
-      if (!this.livre(w, x + dx, y + dy)) continue;
-      const j = w.index(x + dx, y + dy);
-      let lados = 0;
-      for (const [ex, ey] of N4) if (this.nossa(w, c, j + ex + ey * w.width)) lados++;
-      if (lados === 0 || (!this.superficie(w, x + dx, y + dy) && lados < 2)) continue;
-      c.celulas.push(this.nasce(w, c, x + dx, y + dy)); c.n++;
-      return;
+  // O substrato onde a peça assenta: sólido que não é colônia, água, gás nem mucilagem.
+  substrato(w, x, y) {
+    if (!w.inside(x, y)) return true;
+    const m = w.mat[w.index(x, y)];
+    return m !== M.AR && m !== M.VIDA && m !== M.AGUA && m !== M.GAS && m !== M.MUCILAGEM;
+  }
+  pecaNova(w, c, max, canal) {
+    if (c.n >= (c.max ?? max) || !c.celulas.length) { if (!c.celulas.length) c.vivo = false; return; }
+    // Procura a borda: até PECA_PROCURA células da colônia, sorteadas.
+    for (let tenta = 0; tenta < R.PECA_PROCURA; tenta++) {
+      const k = hash(w.seed, w.tick, c.id, canal + 7 * tenta) % c.celulas.length, i = c.celulas[k];
+      if (!this.nossa(w, c, i)) { c.celulas[k] = c.celulas[c.celulas.length - 1]; c.celulas.pop(); if (!c.celulas.length) return; continue; }
+      const W = w.width, x = i % W, y = Math.floor(i / W), h = hash(w.seed, w.tick, c.id, canal + 7 * tenta + 1);
+      // Um lugar de ar encostado no substrato, ao lado da colônia; o giro vem do apoio (chão, parede, teto).
+      for (let q = 0; q < 8; q++) {
+        const [dx, dy] = N8[(h + q) & 7], bx = x + dx, by = y + dy;
+        if (!this.livre(w, bx, by)) continue;
+        const giro = this.substrato(w, bx, by + 1) ? 0 : this.substrato(w, bx - 1, by) ? 1 : this.substrato(w, bx, by - 1) ? 2 : this.substrato(w, bx + 1, by) ? 3 : -1;
+        if (giro < 0) continue;
+        const tipo = c.tipo ?? (c.especie === E.MICELIO ? 'micelio' : 'fusarium'), P = pecaRasteira(tipo, hash(w.seed, w.tick, c.id, canal + 7 * tenta + 2));
+        let n = 0;
+        rasterizar(P, (px, py, cor) => {
+          if (c.n >= (c.max ?? max) || !this.livre(w, px, py)) return;
+          const r = parseInt(cor.slice(1, 3), 16), g = parseInt(cor.slice(3, 5), 16), b = parseInt(cor.slice(5, 7), 16);
+          c.celulas.push(this.nasce(w, c, px, py, vcorDe(c.especie, r, g, b))); c.n++; n++;
+        }, bx, by, giro, null, (px, py) => this.substrato(w, px, py));
+        if (n) return;
+      }
     }
   }
+
   mixomiceto(w, c) {
     // Confere as células (o que foi cavado ou se soltou sai da lista).
     const cel = c.celulas;

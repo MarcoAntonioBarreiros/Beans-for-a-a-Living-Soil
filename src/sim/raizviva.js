@@ -277,7 +277,7 @@ export class Raizes {
     // A água da célula fica com o fungo (entra no balanço como absorvida).
     w.ledger.absorvida += w.wat[i];
     w.mat[i] = M.VIDA; w.sol[i] = 251 + (r.id & 3); w.solk[i] = ESPECIE.MICELIO; w.anchor[i] = 1; w.wat[i] = 0; w.flags[i] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i, w.vcor);
     r.micelio++;
     w.poreVersion++; w.touch(i % W, w.top + Math.floor(i / W));
   }
@@ -308,7 +308,7 @@ export class Raizes {
       w.mat[i] = M.AR; w.wat[i] = 0; w.anchor[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0; this.dono[i] = 0;
       w.touch(i % W, w.top + Math.floor(i / W));
     }
-    for (const i of miolo) recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
+    for (const i of miolo) recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i, w.vcor);
     w.poreVersion++;
     r.estado = CANAL; this.canais++;
     for (const i of [...this.feridas]) if (w.mat[i] !== M.RAIZ) this.feridas.delete(i);

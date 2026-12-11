@@ -176,7 +176,7 @@ export class RecifeAgua {
     for (const i of c.extra) if (this.nossa(w, c, i)) this.pinta(w, i, c);
   }
   pinta(w, i, c) {
-    tomVida(w.mat, w.sol, w.solk, w.width, i, tmp);
+    tomVida(w.mat, w.sol, w.solk, w.width, i, tmp, 0, w.vcor);
     tingir(tmp, Math.max(0, c.n), c.tipo, c.verde, w.solk[i] === E.CLADONIA_PONTA);
     w.cr[i] = tmp[0]; w.cg[i] = tmp[1]; w.cb[i] = tmp[2];
   }
@@ -191,7 +191,7 @@ export class RecifeAgua {
       if (w.mat[j] !== M.VIDA) continue;
       const k = this.mapa[j], c = k ? this.colonias[k - 1] : null;
       if (c && this.nossa(w, c, j)) { this.pinta(w, j, c); continue; }
-      tomVida(w.mat, w.sol, w.solk, W, j, tmp);
+      tomVida(w.mat, w.sol, w.solk, W, j, tmp, 0, w.vcor);
       w.cr[j] = tmp[0]; w.cg[j] = tmp[1]; w.cb[j] = tmp[2];
     }
   }
@@ -362,14 +362,14 @@ export class RecifeAgua {
   apaga(w, i) {
     const x = i % w.width, y = w.top + (i - x) / w.width;
     w.mat[i] = M.AR; w.sol[i] = w.solk[i] = 0; w.anchor[i] = 0; w.cr[i] = w.cg[i] = w.cb[i] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
   }
   // Crosta: a cor de cada célula da rede puxada para ESCLERO_COR (ou de volta à dela).
   crosta(w, c, dura) {
     for (const i of c.celulas) {
       if (!this.rede(w, c, i)) continue;
-      tomVida(w.mat, w.sol, w.solk, w.width, i, tmp);
+      tomVida(w.mat, w.sol, w.solk, w.width, i, tmp, 0, w.vcor);
       if (dura) for (let k = 0; k < 3; k++) tmp[k] += Math.round((K.ESCLERO_COR[k] - tmp[k]) * K.ESCLERO_MIX / 100);
       w.cr[i] = tmp[0]; w.cg[i] = tmp[1]; w.cb[i] = tmp[2];
     }
@@ -456,7 +456,7 @@ export class RecifeAgua {
     const x = i % w.width, y = w.top + (i - x) / w.width;
     w.mat[i] = M.VIDA; w.sol[i] = c.sol; w.solk[i] = solk; w.anchor[i] = 1; w.wat[i] = 0; w.flags[i] = 0;
     w.vx[i] = w.vy[i] = 0; w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
   }
   // Pilobolus: dispara um chapéu por vez (de dia, molhado); à noite, os chapéus voltam.

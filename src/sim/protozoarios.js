@@ -74,6 +74,9 @@ export class Protozoarios {
       const tipo = k % 10 < 5 ? AMEBA : k % 10 < 8 ? CILIADO : TESTACEA;
       const p = this.novo(w, tipo, x, y);
       if (!this.temAgua(w, x, y, 2)) { p.estado = CISTO; p.cisto = 256; if (tipo === AMEBA) this.encolher(p); }
+      // O anel que se ajustou numa quina pode deixar o centro no sólido (com o jardim do Lote 24, numa
+      // planta): esse lugar não serve.
+      if (!FLUIDO(w.mat[w.index(p.x, p.y)])) { this.lista.pop(); continue; }
       k++;
     }
   }

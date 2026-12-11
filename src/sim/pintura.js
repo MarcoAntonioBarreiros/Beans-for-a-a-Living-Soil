@@ -91,6 +91,8 @@ export function paintedOptions(scene) {
           world.cr[offset] = scene.rgb[i * 3]; world.cg[offset] = scene.rgb[i * 3 + 1]; world.cb[offset] = scene.rgb[i * 3 + 2];
           world.anchor[offset] = scene.anchor[i];
           if (scene.sol) { world.sol[offset] = scene.sol[i]; world.solk[offset] = scene.solk[i]; world.bio.definirEps(offset, scene.eps[i]); }
+          // Lote 24: a cor carimbada da vegetação (recife.js).
+          if (scene.vcor) world.vcor[offset] = scene.vcor[i];
           // E1: bactérias já crescidas (bio, org), o N delas e o que está solto (amônio, nitrato,
           // exsudato), quando a bancada os grava.
           if (scene.bio) {

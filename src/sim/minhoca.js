@@ -331,7 +331,7 @@ class Minhoca {
     }
     w.mat[i] = M.VIDA; w.sol[i] = q.sol; w.solk[i] = q.e; w.wat[i] = 0; w.anchor[i] = 1; w.flags[i] = 0; w.vx[i] = w.vy[i] = 0;
     w.bio.definir(i, 0, 0); w.bio.definirEps(i, 0);
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
     S.recife?.semear(w, i, q.e, q.sol, K.SEMEIA);
   }
@@ -1346,7 +1346,7 @@ export class Minhocas {
     const colonia = (x, y, i, especie) => {
       w.ledger.removida += w.wat[i]; w.wat[i] = 0;
       transform(w, x, y, M.VIDA); w.solk[i] = especie; w.sol[i] = 255; w.anchor[i] = 1; w.flags[i] = 0;
-      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, H, i);
+      recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, H, i, w.vcor);
     };
     if (tipo === 'PALHA' || tipo === 'COPROLITO') disco(r, (x, y) => paint(w, tipo, x, y), true);
     else if (tipo === 'MICELIO') {

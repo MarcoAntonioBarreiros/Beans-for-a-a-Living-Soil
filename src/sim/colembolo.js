@@ -1111,7 +1111,7 @@ export class Colembolo {
     w.mat[i] = M.VIDA; w.sol[i] = p.sol; w.solk[i] = p.e; w.wat[i] = 0; w.flags[i] = 0; w.vx[i] = w.vy[i] = 0;
     w.bio?.definir(i, 0, 0); w.bio?.definirEps(i, 0);
     w.anchor[i] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, w.width, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
     this.recife?.semear(w, i, p.e, p.sol, K.SEMEIA_MICELIO);
     return true;
@@ -1256,7 +1256,7 @@ export class Colembolo {
     if (w.cargas) w.cargas.marca[i] = 0;
     w.mat[i] = M.AR; w.sol[i] = w.solk[i] = 0; w.anchor[i] = 0; w.wat[i] = 0; w.flags[i] = 0;
     w.cr[i] = w.cg[i] = w.cb[i] = 0;
-    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i);
+    recolorir(w.mat, w.sol, w.solk, w.cr, w.cg, w.cb, W, w.height, i, w.vcor);
     w.poreVersion++; w.touch(x, y);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!w.inside(x + dx, y + dy)) continue;

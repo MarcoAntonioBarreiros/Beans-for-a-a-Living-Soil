@@ -344,6 +344,9 @@ const FAM = {
     ['rede funda', 'funda'], ['Pilobolus', [E.PILOBOLUS, E.PILOBOLUS_CHAPEU]]],
   // A rede rasa: a até RASA células da superfície (abaixo ou acima); a funda: abaixo de FUNDA.
   rasa: 60, funda: 150,
+  // Lote 24: a Stemonitis, o actinomiceto e a rede saíram da fase do jogo; nesta bancada a fase é gerada
+  // com eles de volta (o desenho antigo), para as regras da família continuarem à vista.
+  antigos: { planta: { stemonitis: 3, actino: 3 }, rasteira: { rede: 4 } },
 };
 // A maior peça (8 vizinhos) das espécies `esp` que cabe folgada no recorte: a caixa [x0, y0, x1, y1].
 function maiorPeca(f, esp, jw, jh) {
@@ -377,12 +380,15 @@ function maiorRede(f, onde, jw, jh) {
     const fundo = y0 - sup[(x0 + x1) >> 1];
     if (onde === 'rasa' ? Math.abs(fundo) > FAM.rasa : fundo < FAM.funda) continue;
     if (x1 - x0 > jw - 14 || y1 - y0 > jh - 14) continue;
+    // A rasa precisa de ar em cima para frutificar (pé e cabeça do esporângio, recife-agua.js): com o
+    // jardim do Lote 24 a maior rede rasa da semente ficou sob um teto.
+    if (onde === 'rasa' && !c.celulas.some(i => { for (let k = 1; k <= RA.FRUTO_PE + 6; k++) for (const j of [i - k * W, i + 1 - k * W]) if (f.mat[j] !== M.AR) return false; return true; })) continue;
     if (!melhor || c.celulas.length > melhor.n) melhor = { n: c.celulas.length, caixa: [x0, y0, x1, y1] };
   }
   return melhor?.caixa ?? null;
 }
 function recifeFamilias() {
-  const F = FAM, f = gerarFase(F.semente), sup = f.faixas.superficie, eps = epsDaFase(f);
+  const F = FAM, f = gerarFase(F.semente, { antigos: F.antigos }), sup = f.faixas.superficie, eps = epsDaFase(f);
   const Wc = 2 + 5 * (F.jw + 2), Hc = F.ceu + 2 * F.jh + 2, W = f.width;
   const c = cena(Wc, Hc); caixa(c, 0, Wc - 1, 0, Hc - 1, M.PEDRA);
   for (let y = 0; y < F.ceu; y++) for (let x = 0; x < Wc; x++) pinta(c, x, y, M.AR);
