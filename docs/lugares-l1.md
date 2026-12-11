@@ -1,5 +1,11 @@
 # L1 — Mecânicas funcionando na fase: lugares com líquidos, vegetação que responde, bactérias identificáveis
 
+> **Atualizado em 11/12/2026 (decisão do Marco; ver `docs/decisoes.md`, entrada de 11/12).**
+> - **A tarefa de agora nesta branch é `docs/recife-luz.md`** (o recife dá luz).
+> - **A Parte A abaixo não será implementada como está.** Os lagos, o ácido e as quedas entram pela
+>   fase da água, montada a partir do objetivo, que está em planejamento. Não comece a Parte A.
+> - As Partes B e C continuam valendo, depois.
+
 Branch `lugares-l1` (a partir da `main` de 10/12/2026, `59b7fc4`). Pedido do Marco em 10/12/2026:
 "EU PRECISO DAS MECÂNICAS IMPLEMENTADAS FUNCIONANDO NA FASE." Referência de sensação: as fases do
 PixelJunk Shooter e do Noita — líquidos parados e caindo, que reagem entre si e com o cenário, na

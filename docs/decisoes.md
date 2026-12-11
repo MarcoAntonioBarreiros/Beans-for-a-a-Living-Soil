@@ -2923,6 +2923,55 @@ Branch `lugares-l1`; o que fazer está em `docs/lugares-l1.md`. Ainda sem códig
 - Pendentes, guardados para depois: os gestos do laboratório V6b que não foram ao jogo (lavar o rosto,
   investigar, tatear, agachar e amassar no salto, encolher as patas no ar, passo mais lento).
 
+## 2026-12-11 — Direção: jogo primeiro; fase por objetivo; o recife dá luz
+
+Decisões do Marco na conversa de 10 para 11/12/2026. **Substituem a Parte A do `docs/lugares-l1.md`**
+(lagos escritos no gerador atual), que não será implementada como estava.
+
+### O que o Marco decidiu
+- **Jogo primeiro, não simulador.** A ciência não veta ideia dele: entra como opção quando deixa a
+  ideia melhor, nunca como objeção. Pode-se mudar qualquer regra para o jogo funcionar.
+- **Formato:** sistemas em dominó com um objetivo, como o PixelJunk Shooter (um mecanismo desencadeia
+  o outro, e o mesmo dominó pode salvar ou destruir), com os materiais e reagentes do Noita e o
+  ecossistema correndo por trás, como no Rain World. Predadores entram como tempero, não como base.
+- **A raiz é a peça central:** parada (não precisa crescer), sempre ligada à superfície, na parte de
+  cima. O jogador traz as coisas até ela para salvar e ajudar, e isso abre a fase. O exsudato dela
+  atrai tanto os parasitas quanto os simbiontes.
+- **Os organismos são os personagens e os materiais vivos do jogo:** nematoides (têm de ter papel),
+  protozoários (acordam com a água), bactérias em enxame com os efeitos, fungos, o predador (hoje são
+  só dois ácaros, que quase não se encontram: melhorar).
+- **Fases semi-procedurais numa grade de blocos**, montadas **a partir do objetivo e do desafio**
+  (ideia do GPT, aceita): primeiro o que a fase pede, depois os blocos que a solução exige. Cada fase
+  tem um tema, com complicação, para usar todas as mecânicas. **Primeiro tema: a água**, que
+  desencadeia o resto.
+- **A minhoca:** a passagem dela pode ser o terremoto que desencadeia parte do dominó, e o que ela
+  deixa ajuda a recuperar a raiz.
+- **O recife dá luz** (fungos e colônias): resolve a fase escura sem subir a luz ambiente e mantém o
+  contraste com os efeitos. O tipo de brilho fica a critério de quem implementa. Ver
+  `docs/recife-luz.md`.
+- **Fases que carregam à medida que o personagem anda** continuam pedidas (hoje a fase é um mapa fixo
+  de 3 × 3 telas, todo na memória).
+
+### Revogado ou marcado para sair
+- Para o recife: "nenhuma colônia emite luz" (G3) e "nada decorativo" (`AGENTS.md`).
+- "A água só entra pela chuva" e "o ácido vem só dos organismos" (`cargas-e-reacoes.md`, 6 e 7.1).
+- A sair quando a fase da água for feita "(confirmar no plano dela)": os lençóis do C1 (Parte C), a
+  percolação e a varredura de fora da região, e a fase que espera a chuva para ter água.
+
+### O que foi medido na fase de hoje (11/12/2026, sementes 1 e 3, colêmbolo parado no começo)
+- Nenhum dos 44 nematoides nada e nenhum dos 40 protozoários está ativo, no início e depois de 1
+  minuto: só acordam na água, e a água não fica onde eles estão.
+- Nenhuma célula de ácido, de água com P ou de pioverdina na fase inteira: nada brilha.
+- Lago fora da região esvazia: quatro câmaras cheias longe do colêmbolo ficaram com 14% a 27% das
+  células em 60 s; na semente 1 a água livre cai de 7.042 para 1.041 células em 1 minuto.
+- Não há objetivo no código (nada mede se a raiz vai bem).
+- A fase inteira ocupa 229 MB só de arrays (gerador 80, mundo e simulação 149).
+
+### Ordem
+1. **Agora:** o recife dá luz, na fase que existe (`docs/recife-luz.md`), para o Marco ver.
+2. **Em planejamento:** a fase da água, começando por uma região de prova montada à mão.
+3. Seguem valendo, do L1: a vegetação que responde ao toque e as bactérias identificáveis.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).
