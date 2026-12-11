@@ -1,7 +1,7 @@
 import { LUZ, M } from '../sim/params.js';
 import { luzDaHora } from '../sim/clima.js';
 import { vertex } from './shaders/cells.js';
-import { seed, propagate, shift, bloomDown, bloomBlur, composite } from './shaders/luz.js';
+import { seed, propagate, shift, wall, bloomDown, bloomBlur, composite } from './shaders/luz.js';
 
 // Luz da cena pintada (M5): emissão → propagação com oclusão (fontes e céu) → bloom em quatro
 // escalas → composição em alta faixa com mapeamento de tons. Só desenho: lê o retrato e a lista de
@@ -42,6 +42,12 @@ export class Lighting {
     this.seedProg = program(gl, seed);
     this.propProg = program(gl, propagate);
     this.shiftProg = program(gl, shift);
+    this.wallProg = program(gl, wall);
+    // Acabamento da parede por célula (vale com a luz em 2 ou 4 células por amostra).
+    this.wallPasses = LUZ.PAREDE;
+    this.cell = [0, 1].map(() => ({ L: this.texture(aw, ah, gl.NEAREST), S: this.texture(aw, ah, gl.NEAREST) }));
+    for (const s of this.cell) s.f = this.fbo(s.L, s.S);
+    this.cellCur = 0; this.cellView = null;
     this.downProg = program(gl, bloomDown);
     this.blurProg = program(gl, bloomBlur);
     this.compProg = program(gl, composite);
@@ -251,6 +257,41 @@ export class Lighting {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         this.cur = 1 - this.cur;
       }
+      // Acabamento da parede, por célula: parte da luz das células abertas (a da grade) e entra no
+      // sólido uma célula por passada, com a mesma regra de perda da propagação (valores por célula).
+      this.cellOn = D > 1 && this.wallPasses > 0;
+      if (this.cellOn) {
+        const wp = this.wallProg, L = this.light[this.cur];
+        gl.useProgram(wp.id);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.L); gl.uniform1i(wp.u.uLight, 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.S); gl.uniform1i(wp.u.uSky, 1);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(wp.u.uState, 2);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(wp.u.uColor, 3);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tex.emission); gl.uniform1i(wp.u.uEmit, 4);
+        gl.uniform1i(wp.u.uPrevL, 5); gl.uniform1i(wp.u.uPrevS, 6);
+        gl.uniform2i(wp.u.uView, v.width, v.height); gl.uniform2i(wp.u.uOff, ox, oy); gl.uniform1i(wp.u.uD, D);
+        gl.uniform1f(wp.u.uK, LUZ.QUEDA); gl.uniform1f(wp.u.uKd, LUZ.QUEDA ** Math.SQRT2);
+        gl.uniform1f(wp.u.uSolid, this.solo); gl.uniform1f(wp.u.uSolidHard, LUZ.PEDRA); gl.uniform1f(wp.u.uFace, LUZ.FACE);
+        gl.uniform1f(wp.u.uSpread, LUZ.CEU_ABERTURA); gl.uniform1f(wp.u.uBounce, LUZ.CEU_REBATE); gl.uniform1f(wp.u.uGain, LUZ.LUZ_FONTE);
+        gl.uniform1f(wp.u.uScatter, LUZ.CEU_ESPALHA); gl.uniform3f(wp.u.uWater, ...LUZ.AGUA.map(a => a * LUZ.QUEDA));
+        // O sólido parte do quadro anterior, na mesma célula do mundo (a câmera anda em células).
+        const pv = this.cellView;
+        gl.uniform2i(wp.u.uShift, pv ? v.x - pv.x : 0, pv ? v.y - pv.y : 0);
+        gl.uniform2i(wp.u.uPrev, pv ? pv.w : 0, pv ? pv.h : 0);
+        gl.viewport(0, 0, v.width, v.height);
+        let c = this.cellCur;
+        for (let n = 0; n <= this.wallPasses; n++) {
+          const from = this.cell[c], to = this.cell[1 - c];
+          gl.uniform1i(wp.u.uInit, Number(n === 0));
+          gl.bindFramebuffer(gl.FRAMEBUFFER, to.f);
+          gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, from.L);
+          gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, from.S);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          c = 1 - c;
+        }
+        this.cellCur = c;
+        this.cellView = { x: v.x, y: v.y, w: v.width, h: v.height };
+      } else this.cellView = null;
     }
     this.end(q);
     q = this.query('bloom');
@@ -281,6 +322,8 @@ export class Lighting {
     const bind = (unit, t, name) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(c.u[name], unit); };
     bind(0, tex.color, 'uColor'); bind(1, tex.emission, 'uEmit'); bind(2, tex.state, 'uState');
     bind(3, L.L, 'uLight'); bind(4, L.S, 'uSky');
+    const cellOn = this.on && this.cellOn, C = this.cell[this.cellCur];
+    bind(9, C.L, 'uCellL'); bind(10, C.S, 'uCellS'); gl.uniform1i(c.u.uCell, Number(cellOn));
     this.levels.forEach((lv, k) => bind(5 + k, lv.a.t, 'uB' + k));
     gl.uniform2i(c.u.uView, v.width, v.height); gl.uniform2i(c.u.uOff, ox, oy); gl.uniform2i(c.u.uShake, ...(this.on ? this.shake : [0, 0]));
     gl.uniform1i(c.u.uHeight, v.canvas.height); gl.uniform1i(c.u.uScale, v.scale); gl.uniform1i(c.u.uD, D);

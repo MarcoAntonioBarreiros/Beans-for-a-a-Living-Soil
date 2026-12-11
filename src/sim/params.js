@@ -303,6 +303,10 @@ export const LUZ = Object.freeze({
   QUEDA: 0.955, AGUA: [0.93, 0.975, 0.985], SOLIDO: 0.72, PEDRA: 0.3, RELEVO: 1.2,
   // Quanto da luz que chega a face do sólido recebe (abaixo de 1, a borda não vira linha branca).
   FACE: 0.6,
+  // Acabamento da parede com a luz em 2 ou 4 células por amostra: passadas por quadro na resolução
+  // da célula; a luz entra no sólido uma célula por passada, continuando do quadro anterior (a borda
+  // acesa fica nítida, como com RES 1).
+  PAREDE: 2,
   // Luz do céu: cor, quanto abre para os lados ao descer (0 = feixe reto), quanto a superfície
   // iluminada devolve para os poros e quanto o feixe aparece no ar (poeira) e na água em suspensão.
   // CEU_ESPALHA: quanto do feixe vira luz que se espalha em volta (ilumina as paredes do poço).
