@@ -1,6 +1,7 @@
 import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF, LAGO_VIVO } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
+import { FX } from './desenho.js';
 import { recolorir, corEspecie, NOME_ESPECIE, ESPECIE as E } from './recife.js';
 import { especieCarga, substrato } from './cargas.js';
 import { FOGO } from './fogo.js';
@@ -1538,6 +1539,8 @@ export class Colembolo {
     if (j.colonia) { this.jatoVida(w, j); return; }
     const c = this.coloforo, porTique = Math.ceil(j.agua / (P.W_AGUA * j.tiques));
     const [x, y] = this.boca(w, j.vx, j.vy);
+    // Só desenho (desenho.js): o leque largo sai da boca junto, no 1º tique.
+    if (!j.n) w.desenho?.leque(w, x, y, j.vx, j.vy, FX.AGUA);
     for (let q = 0; q < porTique && j.agua > 0 && c.agua > 0; q++) {
       const h = hash(w.seed, w.tick, j.n++, 504), s = K.JATO_ESPALHA;
       const a = Math.min(P.W_AGUA, j.agua, c.agua);
@@ -1567,6 +1570,8 @@ export class Colembolo {
     pt.mat[k] = M.VIDA; pt.sol[k] = c.sol; pt.solk[k] = c.especie;
     pt.cr[k] = cor[0]; pt.cg[k] = cor[1]; pt.cb[k] = cor[2];
     w.cargas.voa(pt, k, col);
+    // Só desenho: onde a dose bater, a explosão de esporos (desenho.js, ESPOROS).
+    w.desenho?.marcar(pt.id[k], this.jato);
     return true;
   }
   // Solta n células da carga em volta do corpo (descarga, esvaziar, morrer), como colônia nova.
@@ -1656,6 +1661,8 @@ export class Colembolo {
     else { pt.cr[k] = 102; pt.cg[k] = 173; pt.cb[k] = 184; }
     // O ácido do colóforo sai ácido (na força que tem).
     if (this.coloforo.carga === C_ACIDO && this.coloforo.forca) { pt.solk[k] = SOL.ACIDO; pt.sol[k] = this.coloforo.forca; pt.cr[k] = 204; pt.cg[k] = 178; pt.cb[k] = 236; }
+    // Só desenho: onde o jato bater, o espirro de balde (desenho.js, ESPIRRO).
+    if (this.jato && !this.jato.colonia) w.desenho?.marcar(pt.id[k], this.jato);
     return true;
   }
   // Solta `agua` unidades em gotas em volta do corpo (esvaziar, morrer, descarga), com velocidade

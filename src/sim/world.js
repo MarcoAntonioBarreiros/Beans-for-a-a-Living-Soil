@@ -42,6 +42,7 @@ export class World {
     this.rain = 0;
     // Partículas livres (M3): criadas pela simulação quando os fluidos estão ligados.
     this.parts = null;
+    this.desenho = null;
     this.tick = this.top = this.ax = this.ay = 0;
     this.fx = this.width >> 1;
     this.fy = P.SURFACE;

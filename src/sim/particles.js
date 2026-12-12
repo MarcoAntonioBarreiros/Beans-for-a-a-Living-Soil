@@ -2,6 +2,7 @@ import { M, P, HARD, SOL, RECIFE, CARGAS } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { ESPECIE } from './recife.js';
+import { FX } from './desenho.js';
 
 // Partículas livres (M3), como no Noita: a célula que recebe impulso sai da grade e voa, levando
 // tudo o que tinha (material, cor herdada da pintura, água, biologia e soluto). Voa com gravidade e
@@ -456,6 +457,8 @@ export class Particles {
     let vx = this.vx[k], vy = this.vy[k];
     const speed = abs(vx) + abs(vy);
     const hit = w.inside(hx, hy) ? w.mat[w.index(hx, hy)] : M.PEDRA;
+    // O primeiro impacto de um tiro marcado solta o efeito dele (só desenho; desenho.js). Só lê.
+    if (w.desenho?.marcas.size) w.desenho.impacto(w, this.id[k], cx, cy, vx, vy, blockX, blockY, [this.cr[k], this.cg[k], this.cb[k]]);
     if (kind === KIND.PROJETIL) {
       // A2: a cápsula de ar que bate na água entra nela e afunda (carga de profundidade), com um
       // respingo pequeno na entrada.
@@ -566,10 +569,14 @@ export class Particles {
     this.flashes.push({ x: x0, y: y0, energia: energy, tique: w.tick });
     if (this.flashes.length > 16) this.flashes.shift();
     this.aoExplodir?.(x0, y0, energy, radius);
-    const dust = this.shatter(w, x0, y0, energy, radius);
+    const s0 = this.serial, dust = this.shatter(w, x0, y0, energy, radius);
+    // Os pedaços de verdade que a explosão lançou voam incandescentes (só desenho; desenho.js).
+    w.desenho?.incandescente(w, s0, this.serial);
     // A cratera solta o que está em volta: o que perdeu o apoio desaba pela regra que já existe.
     if (w.palette) release(w, x0, y0, radius + 3);
     this.dustCloud(w, ox, oy, energy, dust);
+    // Fogo de artifício de faíscas com rastro (só desenho; desenho.js, TIRO_AR).
+    w.desenho?.pedacos(w, ox, oy);
   }
   // Quebra o que a energia vence em volta de (x0, y0) e lança os pedaços para longe do centro. O
   // que está no caminho segura parte da energia. Devolve as cores do que quebrou (para a poeira).
@@ -697,7 +704,10 @@ export class Particles {
     if (nx && ny) { nx = (nx * 181) >> 8; ny = (ny * 181) >> 8; }
     if (carga === CARGA.AR) { this.remove(k); this.explode(w, hx, hy, P.EXPLO_ENERGY, P.EXPLO_RADIUS, cx, cy); return; }
     // Bolha de gás do plastrão: estoura em nuvem no ar (metano: inflamável; CO₂: pesado, escorre).
-    if (carga === CARGA.METANO || carga === CARGA.CO2) { this.nuvem(w, cx, cy, carga === CARGA.CO2 ? SOL.CO2 : 0, this.sol[k]); this.remove(k); return; }
+    if (carga === CARGA.METANO || carga === CARGA.CO2) {
+      this.nuvem(w, cx, cy, carga === CARGA.CO2 ? SOL.CO2 : 0, this.sol[k]);
+      this.remove(k); return;
+    }
     // Estourou dentro de algo (disparado de dentro do solo): a carga sai do vazio mais próximo; sem
     // vazio por perto, não estoura (nada é criado).
     [cx, cy] = this.nearest(w, cx, cy, 16);
@@ -707,6 +717,8 @@ export class Particles {
     if (dose) {
       // A cápsula do colóforo: só a água que ela leva, gota a gota, com a força do soluto dela.
       this.doses.delete(this.id[k]);
+      // O espirro de balde em volta (só desenho; desenho.js, ESPIRRO).
+      w.desenho?.balde(w, cx, cy, this.vx[k], this.vy[k], blockX, blockY, carga === CARGA.ACIDO && dose.forca ? FX.ACIDO : FX.AGUA);
       let resta = dose.agua;
       this.splat(w, k, cx, cy, blockX, blockY, (p, h) => {
         const a = Math.min(P.W_AGUA, resta); resta -= a;

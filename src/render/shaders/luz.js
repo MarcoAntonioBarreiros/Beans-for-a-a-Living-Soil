@@ -33,6 +33,7 @@ uniform ivec2 uView,uOff;
 uniform int uD,uFlashN;
 uniform float uGain;
 uniform vec4 uFlash[8];
+uniform vec3 uFlashCor[8];
 uniform vec4 uAura;
 uniform vec3 uAuraCor;
 out vec4 outSeed;
@@ -68,7 +69,7 @@ void main(){
     vec2 c=vec2(base)+float(uD)*.5;
     for(int k=0;k<uFlashN;k++){
       float d=distance(c,uFlash[k].xy)/max(uFlash[k].z,1.);
-      e+=vec3(1.,.95,.88)*uFlash[k].w*clamp(1.-d,0.,1.);
+      e+=uFlashCor[k]*uFlash[k].w*clamp(1.-d,0.,1.);
     }
     // Aura do colêmbolo: uma fonte pequena no corpo (a propagação a leva pelo ar até as paredes).
     if(uAura.w>0.)e+=uAuraCor*uAura.w*clamp(1.-distance(c,uAura.xy)/uAura.z,0.,1.);
@@ -283,6 +284,7 @@ uniform float uAmb,uAmbBg,uBgLight,uHaze,uHazeWater,uExposure,uKnee,uRelief,uDet
 uniform vec3 uTint,uHora;
 uniform float uCorpoHora;
 uniform vec4 uBloomW,uFlash[8],uAura;
+uniform vec3 uFlashCor[8];
 uniform vec3 uAuraCor;
 out vec4 color;
 ${OPEN}
@@ -380,7 +382,7 @@ void main(){
     float a=exp(-d*d*2.5)*uFlash[k].w;
     // Onda de choque: anel fino que se abre a 3 raios da bola e some junto.
     float ring=(d-3.)/.35;a+=exp(-ring*ring)*uFlash[k].w*.6;
-    col+=a*mix(vec3(1.,.98,.94),vec3(.78,.74,.68),clamp(d,0.,1.));
+    col+=a*mix(vec3(1.,.98,.94),uFlashCor[k],clamp(d,0.,1.));
   }
   color=vec4(tone(col),1.);
 }`;

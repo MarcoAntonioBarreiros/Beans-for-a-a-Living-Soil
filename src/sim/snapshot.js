@@ -1,5 +1,6 @@
 import { ACTIVE } from './root.js';
-import { M,P,LUZ,SOL,CAP } from './params.js';
+import { M,P,LUZ,SOL,CAP,EFEITO_QUENTE as EQ,TIRO_AR as TA,ESPIRRO as ES,ESPOROS as EP } from './params.js';
+import { FX } from './desenho.js';
 import { ESPECIE } from './recife.js';
 import { hash } from './rng.js';
 import { wetEnough, substrate } from './bio.js';
@@ -145,6 +146,8 @@ export const DRAW=Object.freeze({PART:200,TRAIL:201,AIM:202,FOGO:203,CORPO:204,P
 // Incandescência (M5, só desenho): a faísca esfria pela vida que lhe resta, de branco a amarelo,
 // laranja, vermelho-escuro e apagada; a intensidade cai junto. Devolve [r, g, b, intensidade].
 const ACID = [200, 140, 255];
+// Brasa do tiro de ar esfriando (t de 0 a 1): da cor c ao vermelho, depois ao marrom; nunca preto.
+const brasa=(c,t)=>{const m=(a,b,u)=>a.map((v,i)=>Math.round(v+(b[i]-v)*u)); return t<.5?m(c,TA.VERMELHO,t*2):m(TA.VERMELHO,TA.MARROM,t*2-1);};
 const RAMP = [[0, [70, 8, 2], 0], [0.18, [150, 24, 6], 40], [0.4, [255, 92, 18], 110], [0.65, [255, 190, 60], 190], [0.85, [255, 238, 170], 240], [1, [255, 252, 236], 255]];
 export function incandescence(life) {
   const t = Math.max(0, Math.min(1, life / LUZ.FAISCA_BRANCA));
@@ -346,6 +349,21 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
     const x=parts.x[k]>>8, y=parts.y[k]>>8;
     // Ácido grudado no teto: conta por célula (mancha na rocha, depois).
     if(parts.stick[k]===2&&parts.kind[k]===0&&parts.solk[k]===1&&parts.sol[k]){const key=w.index(x,y);hung.set(key,(hung.get(key)||0)+1);}
+    // Pedaço de verdade da cratera em voo, incandescente (desenho.js, TIRO_AR): ponta quente esfriando
+    // até a cor do material, e rastro contínuo pelo caminho que fez.
+    const cam=w.desenho?.caminho.get(parts.id[k]);
+    if(cam&&!parts.stick[k]&&parts.kind[k]===0){
+      const u=Math.min(1,(w.tick-cam.tique)/TA.PEDRA_QUENTE), cab=brasa(TA.PEDRA_COR,u*.8);
+      const g=Math.round(TA.PEDRA_BRILHO*(1-u)), p=cam.p, n=p.length/2;
+      let ax0=x, ay0=y, feito=0;
+      for(let q=1;q<n&&feito<TA.PEDRA_RASTRO;q++){
+        const bx=p[2*q], by=p[2*q+1], m=Math.max(Math.abs(bx-ax0),Math.abs(by-ay0));
+        for(let s=1;s<=m&&feito<TA.PEDRA_RASTRO;s++,feito++){const t=u*.8+(1-u*.8)*(feito+1)/TA.PEDRA_RASTRO; put(Math.round(ax0+(bx-ax0)*s/m),Math.round(ay0+(by-ay0)*s/m),DRAW.TRAIL,brasa(TA.PEDRA_COR,t),0,256);}
+        ax0=bx; ay0=by;
+      }
+      put(x,y,DRAW.PART,cab,g,256); total+=g;
+      continue;
+    }
     let c=parts.color(k), glow=parts.glow[k], fade=256;
     // Faísca: cor e brilho pela rampa de incandescência; o rastro é a mesma cor, mais fraco.
     if(parts.kind[k]===2){const r=parts.carga[k]===1?gasFlame(parts.life[k]):incandescence(parts.life[k]);c=r;glow=r[3];total+=glow;}
@@ -376,6 +394,107 @@ export function overlay(w,x0,y0,width,height,data,tints,extra,aim=null) {
   for(const c of parts.profundas){
     for(const b of c.bolhas) put(b.x,b.y,DRAW.PART,BOLHA,0,200);
     put(c.x,c.y,DRAW.PART,[235,235,225],60,256);
+  }
+  // Os três tiros (12/12/2026): as partículas só de desenho (desenho.js). Carvão e pedaço com rastro
+  // curvo (o arco que fizeram de verdade); brasa com rastro reto; o resto com o rastro de sempre.
+  const fx=w.desenho;
+  const arco=(k,cab,cor,glow,alfa,max)=>{
+    const b=k*fx.rx.length/fx.max, n=fx.rn[k], pts=[cab];
+    for(let q=0;q<n;q++) pts.push([fx.rx[b+q],fx.ry[b+q]]);
+    const seg=[];
+    for(let q=0;q+1<pts.length&&seg.length<max;q++){const [ax,ay]=pts[q],[bx,by]=pts[q+1],m=Math.max(Math.abs(bx-ax),Math.abs(by-ay));for(let s=1;s<=m&&seg.length<max;s++)seg.push([Math.round(ax+(bx-ax)*s/m),Math.round(ay+(by-ay)*s/m)]);}
+    for(let q=seg.length-1;q>=0;q--){const u=(q+1)/(seg.length+1);put(seg[q][0],seg[q][1],DRAW.TRAIL,cor(u),Math.round(glow*(1-u)),Math.round(alfa*(1-u)));}
+  };
+  // Ácido de desenho pelo campo somado (metaballs; ESPIRRO, CAMPO_*): cada gota soma uma mancha
+  // esticada pela velocidade; pinta-se só onde o campo passa do corte, com sombra pela forma da massa.
+  if(fx){
+    let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9,na=0;
+    for(let k=0;k<fx.n;k++) if(fx.tipo[k]===FX.ACIDO&&!fx.quica[k]){const px=fx.x[k]>>8,py=fx.y[k]>>8;if(px<bx0)bx0=px;if(px>bx1)bx1=px;if(py<by0)by0=py;if(py>by1)by1=py;na++;}
+    if(na){
+      const M_=Math.ceil(ES.CAMPO_R*(1+ES.CAMPO_ALONGA_MAX))+1;
+      bx0=Math.max(bx0-M_,x0-1);by0=Math.max(by0-M_,y0-1);bx1=Math.min(bx1+M_,x0+width);by1=Math.min(by1+M_,y0+height);
+      const W_=bx1-bx0+1,H_=by1-by0+1;
+      if(W_>0&&H_>0){
+        const F=new Float32Array(W_*H_), R=ES.CAMPO_R, R2=R*R;
+        for(let k=0;k<fx.n;k++){
+          if(fx.tipo[k]!==FX.ACIDO||fx.quica[k]) continue;
+          const fxp=fx.x[k]/256, fyp=fx.y[k]/256, vx=fx.vx[k], vy=fx.vy[k], sp=Math.hypot(vx,vy);
+          const al=1+Math.min(ES.CAMPO_ALONGA_MAX,sp*ES.CAMPO_ALONGA), ux=sp?vx/sp:1, uy=sp?vy/sp:0;
+          const ext=Math.ceil(R*al)+1, cx=Math.floor(fxp), cy=Math.floor(fyp);
+          // Some no fim da vida: a mancha encolhe.
+          const peso=Math.min(1,fx.life[k]/30);
+          for(let yy=cy-ext;yy<=cy+ext;yy++){ if(yy<by0||yy>by1) continue;
+            for(let xx=cx-ext;xx<=cx+ext;xx++){ if(xx<bx0||xx>bx1) continue;
+              const ddx=xx+.5-fxp, ddy=yy+.5-fyp, a=(ddx*ux+ddy*uy)/al, b=-ddx*uy+ddy*ux, d2=(a*a+b*b)/R2;
+              if(d2<1){const f=1-d2;F[(yy-by0)*W_+(xx-bx0)]+=f*f*peso;}
+            }}
+        }
+        const T=ES.CAMPO_CORTE, val=(x,y)=>x<bx0||x>bx1||y<by0||y>by1?0:F[(y-by0)*W_+(x-bx0)];
+        let g=0;
+        for(let y=by0;y<=by1;y++) for(let x=bx0;x<=bx1;x++){
+          if(val(x,y)<T) continue;
+          const cima=val(x,y-1)<T, baixo=val(x,y+1)<T, lado=val(x-1,y)<T||val(x+1,y)<T;
+          const c=cima?ES.ACIDO_CLARO:baixo?ES.ACIDO_FIM:lado?ES.ACIDO_COR.map((v,i)=>(v+ES.ACIDO_FIM[i])>>1):ES.ACIDO_COR;
+          put(x,y,DRAW.TRAIL,c,cima?ES.ACIDO_LUZ:0,256); if(cima) g+=ES.ACIDO_LUZ;
+        }
+        total+=Math.min(g,400);
+      }
+    }
+  }
+  if(fx) for(let k=0;k<fx.n;k++){
+    const t=fx.tipo[k], vida=fx.life[k], px=fx.x[k]>>8, py=fx.y[k]>>8;
+    // Respingo de ácido: gotinha solta de 1 célula (clara em voo), com um pixel de rastro.
+    if(t===FX.ACIDO){
+      if(!fx.quica[k]) continue;
+      if(!fx.stick[k]){const vx=fx.vx[k],vy=fx.vy[k],sp=Math.max(Math.abs(vx),Math.abs(vy));
+        if(sp>120){const n=Math.min(ES.ACIDO_RASTRO,1+(sp>>8));
+          for(let q=n;q>=1;q--){const u=(q-1)/Math.max(1,n-1),cc=ES.ACIDO_COR.map((v,i)=>Math.round(v+(ES.ACIDO_FIM[i]-v)*u));
+            put((fx.x[k]-vx*q*256/sp/ (n>2?1.6:1))>>8,(fx.y[k]-vy*q*256/sp/(n>2?1.6:1))>>8,DRAW.TRAIL,cc,0,256);}}}
+      put(px,py,DRAW.TRAIL,fx.stick[k]?ES.ACIDO_COR:ES.ACIDO_CLARO,ES.ACIDO_LUZ,256); total+=ES.ACIDO_LUZ; continue;
+    }
+    let c=[fx.cr[k],fx.cg[k],fx.cb[k]], glow=0, fade=Math.min(256,vida*16), longo=0;
+    if(t===FX.CARVAO){
+      // Carvão: cabeça incandescente e rastro fino que segue o arco, da cor dele ao escuro.
+      const f=vida/fx.vida0[k], r=incandescence(Math.round(Math.min(1,f*1.5)*EQ.BRASA_TETO*LUZ.FAISCA_BRANCA));
+      const cab=c.map(v=>Math.min(255,v+40));
+      if(!fx.stick[k]) arco(k,[px,py],u=>[c[0],Math.round(c[1]*(1-.6*u)),Math.round(c[2]*(1-.8*u))],r[3]*.8,240*Math.min(1,f*2.5),fx.rast[k]);
+      put(px,py,DRAW.PART,cab,Math.round(r[3]*EQ.BRASA_BRILHO),256);
+      total+=Math.round(r[3]*EQ.BRASA_BRILHO);
+      continue;
+    }
+    if(t===FX.PEDACO){
+      // Faísca do tiro de ar (fogos do Miguelito): a cabeça é luz; a cauda é a linha pelas últimas
+      // posições, forte perto da cabeça (CABECA da cauda) e fraca no resto; tudo apaga no fim da vida.
+      // A cor esfria pela rampa brasa (cabeça → vermelho → marrom), nunca escurecendo até o preto.
+      const fr=1-vida/fx.vida0[k], a=Math.min(1,(1-fr)*3)*(1-.38*fr);
+      if(a<=.02) continue;
+      const b=k*fx.rx.length/fx.max, n=Math.max(1,Math.round(Math.min(fx.rn[k],TA.CAUDA)*a)), meio=Math.max(1,Math.floor(n*TA.CABECA));
+      const cab=brasa(c,fr*.6);
+      let ax0=px, ay0=py;
+      for(let q=0;q<n;q++){
+        const bx=fx.rx[b+q], by=fx.ry[b+q], m=Math.max(Math.abs(bx-ax0),Math.abs(by-ay0)), forte=q<meio, t=fr*.6+(1-fr*.6)*(q+1)/n;
+        for(let s=1;s<=m;s++) put(Math.round(ax0+(bx-ax0)*s/m),Math.round(ay0+(by-ay0)*s/m),DRAW.TRAIL,brasa(c,t),forte?Math.round(TA.BRILHO*a*.35):0,256);
+        ax0=bx; ay0=by;
+      }
+      const viva=fx.quica[k], g=Math.round(TA.BRILHO*a*(viva?1.8:1));
+      put(px,py,DRAW.PART,viva&&fr<.5?[255,245,219]:cab,g,256);
+      total+=g;
+      continue;
+    }
+    // Brasa do efeito quente: a cor dela (a dada) esfriando para o escuro; o brilho, pela vida.
+    if(t===FX.BRASA){const f=Math.min(1,vida/fx.vida0[k]*1.3), r=incandescence(Math.round(f*EQ.BRASA_TETO*LUZ.FAISCA_BRANCA));c=c.map(v=>Math.round(v*(.35+.65*f)));glow=Math.round(r[3]*EQ.BRASA_BRILHO);total+=glow;longo=EQ.RASTRO_BRASA;fade=256;}
+    // Gota de ácido de desenho: brilha bem menos que a de verdade (são centenas; juntas estourariam
+    // no branco), e grudada menos ainda.
+    else if(t===FX.ACIDO){c=ACID;glow=fx.stick[k]?ES.ACIDO_BRILHO_GRUDADA:ES.ACIDO_BRILHO;total+=glow;}
+    else if(t===FX.TINTA) fade=Math.min(256,(vida*256/EP.TINTA_SOME)|0);
+    else if(t===FX.BOLHA) fade=Math.min(200,vida*16);
+    const vx=fx.vx[k], vy=fx.vy[k], speed=Math.max(Math.abs(vx),Math.abs(vy));
+    if(speed>(t===FX.POEIRA||t===FX.BOLHA?40:256)){
+      const sx=Math.round(vx*256/speed), sy=Math.round(vy*256/speed);
+      const n=longo?Math.min(longo,1+(speed>>8)):speed>768?2:1;
+      for(let q=n;q>=1;q--) put((fx.x[k]-sx*q)>>8,(fx.y[k]-sy*q)>>8,DRAW.TRAIL,c,glow,(fade*(q===1?170:Math.max(40,150-q*18)))>>8);
+    }
+    put(px,py,DRAW.PART,c,glow,fade);
   }
   total+=drawFire(w,x0,y0,width,height,data,tints,extra);
   if(extra) stain(w,x0,y0,width,height,data,extra,hung);

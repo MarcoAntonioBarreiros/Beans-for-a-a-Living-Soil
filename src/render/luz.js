@@ -1,4 +1,4 @@
-import { LUZ, M } from '../sim/params.js';
+import { LUZ, M, EFEITO_QUENTE as EQ } from '../sim/params.js';
 import { luzDaHora } from '../sim/clima.js';
 import { vertex } from './shaders/cells.js';
 import { seed, propagate, shift, wall, bloomDown, bloomBlur, composite } from './shaders/luz.js';
@@ -61,6 +61,7 @@ export class Lighting {
     // Clarões em andamento (tempo de tela) e explosões já vistas.
     this.flashes = []; this.seen = new Set();
     this.seedFlash = new Float32Array(32); this.ballFlash = new Float32Array(32);
+    this.luzFlash = new Float32Array(24); this.bordaFlash = new Float32Array(24);
     this.shake = [0, 0];
     // Temporizador de GPU, quando o aparelho oferece (custo da luz, do bloom e da composição).
     this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -210,22 +211,29 @@ export class Lighting {
   // Clarões: cada explosão nova (pela lista da simulação) vira um pulso de luz que cresce e some,
   // e um tremor de tela. Tempo de tela, não de simulação: com a simulação pausada o clarão acaba.
   updateFlashes(parts, v, now) {
-    if (parts) for (const f of parts.flashes) {
-      const key = f.tique + ':' + f.x + ':' + f.y;
+    // O efeito quente (desenho.js, EFEITO_QUENTE) traz o clarão dele: mais largo, mais longo, na cor dada.
+    const listas = [parts?.flashes, v.world?.desenho?.flashes];
+    for (const lista of listas) if (lista) for (const f of lista) {
+      const key = f.tique + ':' + f.x + ':' + f.y + ':' + (f.efeito || '');
       if (this.seen.has(key)) continue;
       this.seen.add(key);
-      this.flashes.push({ x: f.x, y: f.y, e: f.energia / 200, luz: f.tremor ? 0 : 1, t0: now });
+      const q = f.efeito === 'quente';
+      this.flashes.push({ x: f.x, y: f.y, e: f.energia / 200, luz: f.tremor ? 0 : 1, t0: now, ms: q ? EQ.CLARAO_MS : LUZ.CLARAO_MS, r1: q ? EQ.CLARAO_R1 : LUZ.CLARAO_R1,
+        bola: q ? EQ.CLARAO_BOLA : LUZ.CLARAO_BOLA, ilum: q ? EQ.CLARAO_LUZ : LUZ.CLARAO_LUZ, cor: q ? f.cor.map(c => c / 255) : null });
     }
     if (this.seen.size > 256) this.seen = new Set([...this.seen].slice(-64));
-    this.flashes = this.flashes.filter(f => now - f.t0 < LUZ.CLARAO_MS).slice(-8);
+    this.flashes = this.flashes.filter(f => now - f.t0 < f.ms).slice(-8);
     let shake = 0, burst = 0;
     this.flashN = this.flashes.length;
     this.flashes.forEach((f, k) => {
-      const a = (now - f.t0) / LUZ.CLARAO_MS, fade = (1 - a) * (1 - a);
-      const r = LUZ.CLARAO_R0 + (LUZ.CLARAO_R1 - LUZ.CLARAO_R0) * Math.sqrt(a);
+      const a = (now - f.t0) / f.ms, fade = (1 - a) * (1 - a);
+      const r = LUZ.CLARAO_R0 + (f.r1 - LUZ.CLARAO_R0) * Math.sqrt(a);
       const x = f.x - v.x + 0.5, y = f.y - v.y + 0.5;
-      this.seedFlash.set([x, y, r * 2.2, LUZ.CLARAO_LUZ * f.e * f.luz * fade / 8], k * 4);
-      this.ballFlash.set([x, y, r * 0.55, LUZ.CLARAO_BOLA * f.e * f.luz * fade], k * 4);
+      this.seedFlash.set([x, y, r * 2.2, f.ilum * f.e * f.luz * fade / 8], k * 4);
+      this.ballFlash.set([x, y, r * 0.55, f.bola * f.e * f.luz * fade], k * 4);
+      // Cor: a do clarão frio de sempre; a do quente, a que veio (a luz e a borda), miolo claro.
+      this.luzFlash.set(f.cor ? f.cor.map(c => (c + 1) / 2) : [1, .95, .88], k * 3);
+      this.bordaFlash.set(f.cor || [.78, .74, .68], k * 3);
       burst += f.e * f.luz * fade;
       const s = now - f.t0;
       if (s < LUZ.TREMOR_MS) shake = Math.max(shake, LUZ.TREMOR * f.e * (1 - s / LUZ.TREMOR_MS));
@@ -279,7 +287,7 @@ export class Lighting {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.state); gl.uniform1i(s.u.uState, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.color); gl.uniform1i(s.u.uColor, 2);
       gl.uniform2i(s.u.uView, v.width, v.height); gl.uniform2i(s.u.uOff, ox, oy); gl.uniform1i(s.u.uD, D); gl.uniform1f(s.u.uGain, LUZ.LUZ_FONTE);
-      gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash);
+      gl.uniform1i(s.u.uFlashN, this.flashN); gl.uniform4fv(s.u.uFlash, this.seedFlash); gl.uniform3fv(s.u.uFlashCor, this.luzFlash);
       gl.uniform4f(s.u.uAura, ax, ay, 6, aura ? LUZ.AURA_LUZ / 8 : 0); gl.uniform3f(s.u.uAuraCor, ...LUZ.AURA_COR);
       this.edgeCounts(v, lw, lh, gx, gy); gl.uniform1i(s.u.uEdge, 7);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -417,7 +425,7 @@ export class Lighting {
     gl.uniform3f(c.u.uTint, tint, tint * 0.55, tint * 0.28);
     gl.uniform3f(c.u.uHora, ...hora.cena); gl.uniform1f(c.u.uCorpoHora, LUZ.HORA.CORPO_HORA);
     gl.uniform4f(c.u.uBloomW, ...LUZ.BLOOM);
-    gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash);
+    gl.uniform1i(c.u.uFlashN, this.on ? this.flashN : 0); gl.uniform4fv(c.u.uFlash, this.ballFlash); gl.uniform3fv(c.u.uFlashCor, this.bordaFlash);
     gl.uniform4f(c.u.uAura, ax, ay, aura && this.on ? LUZ.AURA_RAIO : 0, LUZ.AURA_MIOLO);
     gl.uniform3f(c.u.uAuraCor, ...LUZ.AURA_COR.map(k => k * LUZ.AURA_AMB));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
