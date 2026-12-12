@@ -152,7 +152,11 @@ export function gera(esp, sem, tam) {
 
 // giro: 0 = chão (cresce para cima), 1 = parede à direita (cresce para a esquerda), 2 = teto, 3 = parede à esquerda
 const GIRA = [(x, y) => [x, y], (x, y) => [y, -x], (x, y) => [-x, -y], (x, y) => [-y, x]];
-export function colocar(col, x, y, giro, solido, put, op = {}) {
+// No recife o branco é só do micélio (decisão do Marco): o brilho quase branco do rizóbio (#f6e6de)
+// sai no tom seguinte da paleta dele (#dcb2a2). O desenho do Lote 27 fica igual.
+const BRILHO27 = '#f6e6de', BRILHO_RECIFE = '#dcb2a2';
+export function colocar(col, x, y, giro, solido, put0, op = {}) {
+  const put = (a, b, c, t) => put0(a, b, c === BRILHO27 ? BRILHO_RECIFE : c, t);
   const G = GIRA[giro], [sx, sy] = G(0, 1), desl = new Map(), mundo = [];
   for (let u = 0; u < col.w; u++) { // assenta cada coluna (sobe ou desce até 8 células)
     let [bx, by] = G(u, 0); bx += x; by += y; let d = 0;

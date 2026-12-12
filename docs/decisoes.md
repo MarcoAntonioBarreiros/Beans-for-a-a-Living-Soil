@@ -3382,6 +3382,24 @@ Segundo dos 4 commits (dose, colônias-mãe, recife da fase normal, Fusarium).
   384, 270, 267, 242 e 360 células.
 - O Fusarium da câmara-mãe muda no commit do Fusarium (Lote 26).
 
+## 11/12/2026 — Recife da fase normal: as cinco bactérias com a placa do Lote 27, sem crosta (aprovada pelo Marco em 11/12/2026)
+
+Terceiro dos 4 commits (dose, colônias-mãe, recife da fase normal, Fusarium).
+
+- O arsenal do recife (solubilizadora, pseudomonas, bacillus, desnitrificante, rizóbio) deixa a
+  crosta, a película e a faixa mucosa. No lugar entra a colônia de placa `gera(tipo, …, 'dep')` do
+  Lote 27 (20 a 40 células).
+- A placa fica centrada no ponto sorteado e gira com o apoio (chão, parede, teto). Cada coluna assenta
+  na superfície (`colocar`). A colônia entra como planta nova (`fecha(…, nova)`): fica a parte presa.
+- As regras de onde cada bactéria nasce não mudam: a solubilizadora perto do óxido, o rizóbio no sulco
+  junto ao colo etc. Os mínimos (`INSUMOS.ARSENAL_MIN`) continuam valendo.
+- A solubilizadora clareia o mineral em volta com o halo do Lote 27 (só a cor).
+- **Branco só no micélio:** o brilho quase branco do rizóbio no desenho do Lote 27 (`#f6e6de`) sai no tom
+  seguinte da paleta dele (`#dcb2a2`), em `colocar` (vale para o recife, a dose e as mães). O desenho
+  do lote fica igual.
+- `ARSENAL_CROSTA_R` e `ARSENAL_ESP` ficam em params.js sem uso; a limpeza fica para quando o Marco
+  pedir. `RIZOBIO_FAIXA` continua valendo como a largura da procura do lugar junto ao colo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

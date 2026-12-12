@@ -2,6 +2,7 @@ import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG, RECIFE_AGUA as
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
 import { G, rasterizar, assentar, pecaRasteira, gira } from './plantas.js';
+import { gera, colocar, EXTRA27 } from './bacterias.js';
 
 // Recife do solo (etapas G3, G3b e G3c; seção 4 de docs/gerador-fase.md): a pele viva das
 // superfícies, como um jardim de coral.
@@ -1501,16 +1502,22 @@ export function semearRecife(g, v, antigos = null) {
       return false;
     };
     const zonaDe = i => { const x = i % W, y = (i - x) / W; return rede[i] === REDE_CEU ? 0 : Math.max(1, Math.min(5, g.zona(x, y))); };
+    // Lote 27 (aprovado pelo Marco em 11/12/2026): a colônia de placa 'dep' (20 a 40 células), sem crosta,
+    // centrada no ponto e girada com o apoio (chão, parede, teto); cada coluna assenta na superfície
+    // (colocar). A solubilizadora clareia o mineral em volta (o halo, só cor).
+    const halo27 = [0, 2, 4].map(k => parseInt(EXTRA27.halo.slice(1 + k, 3 + k), 16));
     const desenha = (tipo, i, amb) => {
-      const { nx, ny } = amb, r = faixa(I.ARSENAL_CROSTA_R), esp = I.ARSENAL_ESP;
-      switch (tipo) {
-        case 'solubilizadora': bolhas(crosta(i, r, esp, 460), nx, ny, 3 + rnd(461) % 2, [1, 1]); return 'crosta com lobos';
-        case 'pseudomonas': crosta(i, r, esp, 462); return 'crosta lisa';
-        case 'bacillus': bolhas(crosta(i, r, esp, 463), nx, ny, 7 + rnd(464) % 4, [1, 0]); return 'crosta rugosa';
-        case 'desnitrificante': crosta(i, r, 2, 465); return 'película';
-        case 'rizobio': bolhas(crosta(i, I.RIZOBIO_FAIXA, 2, 466), nx, ny, 4, [1, 0]); return 'faixa mucosa';
+      const x = i % W, y = (i - x) / W, g27 = [0, 3, 2, 1][giroDe(amb)], e = ESPECIE_DE[tipo];
+      const col = gera(tipo, hash(seed, x, y, 467), 'dep'), u = -(col.w >> 1), [ux, uy] = [[u, 0], [0, -u], [-u, 0], [0, u]][g27];
+      const tons = [];
+      colocar(col, x + ux, y + uy, g27, solido, (X, Y, cor) => { pega(X, Y, { e, c: rgbDe(cor) }); },
+        { halo: tipo === 'solubilizadora' ? (X, Y, f) => tons.push([X, Y, f]) : null });
+      for (const [X, Y, f] of tons) {
+        if (X < 0 || Y < 0 || X >= W || Y >= H || mat[Y * W + X] === M.AR || mat[Y * W + X] === M.AGUA || mat[Y * W + X] === M.VIDA) continue;
+        const j = Y * W + X;
+        for (let c = 0; c < 3; c++) rgb[j * 3 + c] = Math.round(rgb[j * 3 + c] + (halo27[c] - rgb[j * 3 + c]) * f);
       }
-      return '';
+      return 'placa (Lote 27)';
     };
     const ESPECIE_DE = { solubilizadora: E.SOLUBILIZADORA, pseudomonas: E.PSEUDOMONAS, bacillus: E.BACILLUS, desnitrificante: E.DESNITRIFICANTE, rizobio: E.RIZOBIO };
     const feitas = { solubilizadora: 0, pseudomonas: 0, bacillus: 0, desnitrificante: 0, rizobio: 0 };
@@ -1522,7 +1529,7 @@ export function semearRecife(g, v, antigos = null) {
       const ct = { k: -1, z: zonaDe(i), amb, membros: [], especies: [], tipos: [] };
       abre();
       const forma = desenha(tipo, i, amb);
-      const col = fecha(ESPECIE_DE[tipo], forma, 'arsenal', ct, [], true);
+      const col = fecha(ESPECIE_DE[tipo], forma, 'arsenal', ct, [], true, true);
       if (!col) return false;
       col.tipo = tipo; feitas[tipo]++;
       return true;
