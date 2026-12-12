@@ -1,6 +1,6 @@
 import { M, LAGO_VIVO } from '../sim/params.js';
 import { DRAW } from '../sim/snapshot.js';
-import { NADANDO, ARRANCADA, GRUDADO, SECANDO, ESTOURANDO, MORTO_C } from '../sim/cacador.js';
+import { NADANDO, ARRANCADA, GRUDADO, SECANDO, ESTOURANDO, MORTO_C, SOLTO } from '../sim/cacador.js';
 import { CACADOR as C } from './cacador-dados.js';
 
 // O nematoide caçador do Lote 28 (aprovado pelo Marco em 11/12/2026), pintado célula a célula na
@@ -102,6 +102,8 @@ export function corpoDoCacador(c, tg, w = null) {
   if (c.estado === NADANDO) return { cel: celulas(pelaTrilha(c, 1.1, tg * TAU / 1.2 + fase, .8), TX[0], cel), seco };
   if (c.estado === ARRANCADA) return { cel: celulas(pelaTrilha(c, .25, tg * TAU / .3 + fase, .9), TX[0], cel), seco };
   if (c.estado === GRUDADO) return { cel: celulas(pelaCabeca(onda(.18, tg * TAU / 1.6 + fase, .7, true), w ? rumoLivre(w, rumo, x, y) : rumo, x, y), TX[0], cel), seco };
+  // Solto, caindo: se debate no lugar (a onda do nadando, pela cabeça).
+  if (c.estado === SOLTO) return { cel: celulas(pelaCabeca(onda(.32, tg * TAU / .6 + fase, .8), rumo, x, y), TX[0], cel), seco };
   // Secando: enrola em C (a queda é a da simulação).
   if (c.estado === SECANDO) return { cel: celulas(pelaCabeca(new Array(N - 1).fill(Math.min(.55, .42 + t * .14) * 10 / N), rumo + t * .8, x, y), TX[1], cel), seco };
   // Estourando: os 3 pedaços (0–35%, 35–70%, 70–100%) se afastam e giram.

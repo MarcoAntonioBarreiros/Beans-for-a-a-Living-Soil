@@ -12,9 +12,10 @@ import { FUN } from './fase-agua.js';
 //
 // O bicho é um ponto (a ponta do dente, em 1/256 de célula) com um rumo (1/1024 de volta); o corpo de
 // 31 células vem atrás dele no desenho (render/cacador.js), que não volta para a simulação.
-const K = LAGO_VIVO.CACADOR;
-export const NADANDO = 0, ARRANCADA = 1, GRUDADO = 2, SECANDO = 3, ESTOURANDO = 4, MORTO_C = 5;
-export const NOME_ESTADO_CACADOR = ['nadando', 'arrancada', 'grudado', 'secando', 'estourando', 'morto'];
+const K = LAGO_VIVO.CACADOR, KD = LAGO_VIVO.DEFESA;
+// SOLTO: derrubado pela perninha ou largado pela pele fora d'água, caindo (desenhado nadando no lugar).
+export const NADANDO = 0, ARRANCADA = 1, GRUDADO = 2, SECANDO = 3, ESTOURANDO = 4, MORTO_C = 5, SOLTO = 6;
+export const NOME_ESTADO_CACADOR = ['nadando', 'arrancada', 'grudado', 'secando', 'estourando', 'morto', 'solto'];
 const VOLTA = 1024, ONE = 256;
 const COS = new Int32Array(VOLTA), SEN = new Int32Array(VOLTA);
 for (let a = 0; a < VOLTA; a++) { COS[a] = Math.round(Math.cos(a * 2 * Math.PI / VOLTA) * 4096); SEN[a] = Math.round(Math.sin(a * 2 * Math.PI / VOLTA) * 4096); }
@@ -92,18 +93,19 @@ export class Cacadores {
     r.unshift([c.fx, c.fy]);
     if (r.length > K.RASTRO) r.length = K.RASTRO;
   }
-  // Quantos estão grudados no colêmbolo (o peso; colembolo.js lê).
-  grudados() { let n = 0; for (const c of this.lista) if (c.estado === GRUDADO) n++; return n; }
-  // O ponto do casco p está debaixo d'água agora?
-  pontoNaAgua(w, col, p) { return this.aguaQualquer(w, col.cx + PONTOS[p][0], col.cy + PONTOS[p][1]); }
-  // O ponto livre (debaixo d'água) mais perto do caçador; -1 se não há.
-  pontoLivre(w, col, c) {
-    const usados = new Set(this.lista.filter(o => o !== c && o.ponto >= 0 && o.estado !== SECANDO).map(o => o.ponto));
+  // Quantos estão grudados no colêmbolo (o peso; colembolo.js lê). Os da pele não contam.
+  grudados() { let n = 0; for (const c of this.lista) if (c.estado === GRUDADO && !c.naPele) n++; return n; }
+  // O centro (em células) de quem o caçador quer: o colêmbolo ou a pele da muda.
+  centro(col, naPele) { return naPele ? [col.pele.x >> 8, col.pele.y >> 8] : [col.cx, col.cy]; }
+  // O ponto livre (debaixo d'água) mais perto do caçador no colêmbolo ou na pele; -1 se não há.
+  pontoLivre(w, col, c, naPele = false) {
+    const usados = new Set(this.lista.filter(o => o !== c && o.ponto >= 0 && !!o.naPele === naPele && o.estado !== SECANDO).map(o => o.ponto));
     if (usados.size >= K.MAX) return -1;
+    const [ox, oy] = this.centro(col, naPele);
     let melhor = -1, md = Infinity;
     for (let p = 0; p < PONTOS.length; p++) {
-      if (usados.has(p) || !this.pontoNaAgua(w, col, p)) continue;
-      const dx = col.cx + PONTOS[p][0] - (c.fx >> 8), dy = col.cy + PONTOS[p][1] - (c.fy >> 8), d = dx * dx + dy * dy;
+      if (usados.has(p) || !this.aguaQualquer(w, ox + PONTOS[p][0], oy + PONTOS[p][1])) continue;
+      const dx = ox + PONTOS[p][0] - (c.fx >> 8), dy = oy + PONTOS[p][1] - (c.fy >> 8), d = dx * dx + dy * dy;
       if (d < md) { md = d; melhor = p; }
     }
     return melhor;
@@ -118,16 +120,38 @@ export class Cacadores {
   run(w) {
     const col = this.colembolo;
     const alc = this.alcance(w, col);
+    // A muda nova: os grudados vão com a pele.
+    if (col?.pele && col.pele.serial !== this.peleVista) {
+      this.peleVista = col.pele.serial;
+      for (const c of this.lista) if (c.estado === GRUDADO) c.naPele = true;
+    }
+    // A perninha derrubou um (o último que grudou cai primeiro).
+    while (col?.derrubar > 0) {
+      col.derrubar--;
+      let q = null;
+      for (const c of this.lista) if (c.estado === GRUDADO && !c.naPele && (!q || c.serialGruda > q.serialGruda)) q = c;
+      if (q) this.largar(w, q, col.face || 1);
+    }
     for (const c of this.lista) {
       c.t++;
       if (c.estado === MORTO_C) continue;
       if (c.estado === ESTOURANDO) { if (c.t > K.SECANDO) c.estado = MORTO_C; continue; }
       if (c.estado === SECANDO) { this.cair(w, c); if (c.t > K.SECANDO) c.estado = MORTO_C; continue; }
+      if (c.estado === SOLTO) { this.caindo(w, c); continue; }
       if (c.estado === GRUDADO) { this.grudado(w, c, col); continue; }
       if (c.descansa > 0) c.descansa--;
-      // Caça: o colêmbolo na água, dentro do alcance, com ponto livre.
+      // Caça: a pele da muda perto (PELE_ATRAI) ganha do colêmbolo; o colêmbolo, na água, dentro do
+      // alcance, com ponto livre.
       let alvo = null;
-      if (alc && !c.descansa) {
+      c.naPele = false;
+      if (col?.pele && !c.descansa) {
+        const [px, py] = this.centro(col, true), dx = px - (c.fx >> 8), dy = py - (c.fy >> 8);
+        if (dx * dx + dy * dy <= KD.PELE_ATRAI * KD.PELE_ATRAI) {
+          const p = this.pontoLivre(w, col, c, true);
+          if (p >= 0) { c.ponto = p; c.naPele = true; alvo = [px + PONTOS[p][0], py + PONTOS[p][1]]; }
+        }
+      }
+      if (!alvo && alc && !c.descansa) {
         const dx = col.cx - (c.fx >> 8), dy = col.cy - (c.fy >> 8);
         if (dx * dx + dy * dy <= alc * alc) {
           const p = this.pontoLivre(w, col, c);
@@ -140,6 +164,7 @@ export class Cacadores {
       this.marcar(c);
     }
     this.lista = this.lista.filter(c => c.estado !== MORTO_C || c.t < 2);
+    if (col) col.peso = this.grudados();
   }
   // Um passo de v (1/256) no rumo a; desvia da parede (e do que não é água boa) pelas sondas.
   nadar(w, c, a, v, sonda = 4) {
@@ -173,7 +198,7 @@ export class Cacadores {
     if (c.estado === ARRANCADA && c.t > K.ARRANCADA_T) { c.estado = NADANDO; c.t = 0; c.descansa = K.DESCANSA; c.ponto = -1; return; }
     const v = c.estado === ARRANCADA ? K.ARRANCADA_V : K.CACA_V;
     // Chegou: gruda pelo dente.
-    if (d * ONE <= v + 96) { c.fx = (alvo[0] << 8) + 128; c.fy = (alvo[1] << 8) + 128; c.estado = GRUDADO; c.t = 0; c.seco = 0; return; }
+    if (d * ONE <= v + 96) { c.fx = (alvo[0] << 8) + 128; c.fy = (alvo[1] << 8) + 128; c.estado = GRUDADO; c.t = 0; c.seco = 0; c.serialGruda = ++this.serial; return; }
     // Sem chegar mais perto por PRESO tiques (uma parede no caminho): desiste e descansa.
     if (c.melhor === undefined || d < c.melhor - .5) { c.melhor = d; c.preso = 0; }
     else if (++c.preso > K.PRESO) { c.estado = NADANDO; c.t = 0; c.descansa = K.DESCANSA; c.ponto = -1; c.melhor = undefined; return; }
@@ -186,16 +211,47 @@ export class Cacadores {
   }
   // Grudado: anda com o colêmbolo; fora d'água seca e cai em SECA tiques.
   grudado(w, c, col) {
-    if (!col || col.modo === MORTO || c.ponto < 0) { this.soltar(c); return; }
-    const [px, py] = PONTOS[c.ponto];
-    c.fx = ((col.cx + px) << 8) + 128; c.fy = ((col.cy + py) << 8) + 128;
+    // A pele acabou (ou o colêmbolo morreu): solta.
+    if (!col || c.ponto < 0 || (c.naPele ? !col.pele : col.modo === MORTO)) { this.largar(w, c, 0); return; }
+    const [px, py] = PONTOS[c.ponto], [ox, oy] = this.centro(col, c.naPele);
+    c.fx = ((ox + px) << 8) + 128; c.fy = ((oy + py) << 8) + 128;
     c.ang = (768 + (Math.abs(px) >= 8 ? -Math.sign(px) * 65 : 0) + VOLTA) & 1023;
-    if (this.molhado(w, col.cx + px, col.cy + py)) c.seco = 0;
-    else if (++c.seco >= K.SECA) { c.estado = SECANDO; c.t = 0; c.ponto = -1; c.vy = 0; return; }
-    col.sugar?.(w, K.SUGA);
+    if (this.molhado(w, ox + px, oy + py)) c.seco = 0;
+    else if (++c.seco >= K.SECA) { c.estado = SECANDO; c.t = 0; c.ponto = -1; c.vy = 0; c.naPele = false; return; }
+    if (!c.naPele) col.sugar?.(w, K.SUGA);
   }
-  // Solta do casco (vivo): volta a nadar, sem caçar por DESCANSA tiques.
-  soltar(c) { c.estado = NADANDO; c.t = 0; c.ponto = -1; c.descansa = K.DESCANSA; c.seco = 0; }
+  // Solta (vivo): na água volta a nadar, sem caçar por DESCANSA tiques; fora d'água cai.
+  largar(w, c, lado) {
+    c.ponto = -1; c.naPele = false; c.seco = 0; c.t = 0; c.descansa = K.DESCANSA; c.vy = 0;
+    if (lado) c.fx += lado * 3 * ONE;
+    if (this.agua(w, c.fx >> 8, c.fy >> 8)) { c.estado = NADANDO; c.rastro = [[c.fx, c.fy]]; }
+    else c.estado = SOLTO;
+  }
+  // Solto fora d'água: cai; caiu na água, nada; no seco, seca (a Parte 5 dá o arrasto até a água).
+  caindo(w, c) {
+    if (this.agua(w, c.fx >> 8, c.fy >> 8)) { c.estado = NADANDO; c.t = 0; c.rastro = [[c.fx, c.fy]]; return; }
+    const vy0 = c.vy;
+    this.cair(w, c);
+    if (!c.vy && vy0 >= 0 && c.t > 2) { c.estado = SECANDO; c.t = 0; }
+  }
+  // Defesa: o tiro de ar estoura os caçadores livres no raio da explosão (os grudados ficam).
+  explosao(x, y, e, r) {
+    for (const c of this.lista) {
+      if (c.estado === GRUDADO || c.estado === MORTO_C || c.estado === ESTOURANDO) continue;
+      const dx = (c.fx >> 8) - x, dy = (c.fy >> 8) - y;
+      if (dx * dx + dy * dy <= r * r) this.estourar(c);
+    }
+  }
+  // Espoleta de contato: algum caçador vivo (a cabeça ou o caminho do corpo) a até ESPOLETA de (x, y)?
+  encosta(x, y) {
+    const R2 = KD.ESPOLETA * KD.ESPOLETA;
+    for (const c of this.lista) {
+      if (c.estado === MORTO_C || c.estado === ESTOURANDO) continue;
+      const pts = c.estado === NADANDO || c.estado === ARRANCADA ? [[c.fx, c.fy], ...c.rastro.slice(0, 20)] : [[c.fx, c.fy]];
+      for (const [px, py] of pts) { const dx = (px >> 8) - x, dy = (py >> 8) - y; if (dx * dx + dy * dy <= R2) return true; }
+    }
+    return false;
+  }
   // Seco, cai (gravidade) até o chão.
   cair(w, c) {
     c.vy = Math.min(c.vy + K.G, 1024);

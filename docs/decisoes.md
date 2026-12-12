@@ -3484,6 +3484,27 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
 - Testes (tests/cacador.test.js): onde nascem; as mesmas ações dão o mesmo resultado; grudam,
   pesam, afundam com 4 e sugam; com 3 boia mais fundo e com 4 afunda; grudado fora d'água seca em ~5 s.
 
+## 11/12/2026 — Lago vivo, Parte 2: a defesa do colêmbolo (aprovado pelo Marco em 11/12/2026)
+
+- Teclas: C já centraliza a câmera, então limpar ficou no **V** (segurado); a muda no **X**. Os dois
+  têm botão de toque ("Limpar", segurado, e "Muda"), só na fase que tem caçadores. `LAGO_VIVO.DEFESA`.
+- Limpar: fora d'água (nada de água no casco), segurando, a perninha derruba um grudado a cada 12
+  tiques (0,4 s), o último que grudou primeiro. O derrubado cai (estado novo `SOLTO`, desenhado se
+  debatendo); caiu na água, volta a nadar (3 s sem caçar); no seco, seca (o arrasto até a água é a
+  Parte 5). Na água, limpar não faz nada.
+- Muda de emergência: a pele (uma cópia pálida e translúcida do colêmbolo daquela hora) fica 6 s no
+  lugar com todos os grudados; os caçadores a até 60 células dela vão para ela em vez do colêmbolo.
+  Custa o ar do plastrão (zera; na superfície ele volta a encher como sempre, 1 por tique) e só muda de
+  novo depois de 20 s. A pele some e os dela voltam a nadar.
+- O tiro de ar estoura (estado estourando) os caçadores livres a até o raio da explosão
+  (`EXPLO_RADIUS`); os grudados ficam (a explosão feriria o colêmbolo).
+- Espoleta de contato: a carga de profundidade estoura também quando passa a até 2 células de um bicho
+  (o caçador, pela cabeça e pelo caminho do corpo; o nematoide, o protozoário e o ácaro, como em
+  `bichoEm`); o colêmbolo não conta (ela sai dele). A regra de estourar parada no fundo continua.
+- Testes (tests/defesa.test.js): limpar derruba 3 em ~1,2 s e no seco eles secam; na água não limpa;
+  a muda leva os grudados, esvazia o plastrão, a pele atrai, espera 20 s; o tiro estoura no raio e
+  deixa os grudados; a carga estoura no caçador, antes do fundo.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

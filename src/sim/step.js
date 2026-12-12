@@ -129,8 +129,10 @@ export class Simulation {
     // nematoides (arremessados) e as minhocas (recuam).
     if (this.particles) this.particles.aoExplodir = (x, y, e, r) => {
       this.colembolo?.explosao(x, y, e, r); this.nematoides?.explosao(x, y, e, r); this.minhocas?.explosao(x, y, e, r);
-      this.acaros?.explosao(x, y, e, r);
+      this.acaros?.explosao(x, y, e, r); this.cacadores?.explosao(x, y, e, r);
     };
+    // Lago vivo (Defesa): a carga de profundidade estoura ao encostar num bicho (não no colêmbolo).
+    if (this.particles) this.particles.tocaBicho = (x, y) => !!this.cacadores?.encosta(x, y) || this.bichoEm(x, y, false);
     // O ar simulado é uma grade da região ativa: quando a região anda (fase gerada), ele anda junto.
     world.moved = (dx, dy) => this.fluids?.air?.shift(dx, dy);
     world.resized = (left, top) => this.fluids?.air?.relayout(world, left, top);
@@ -199,9 +201,9 @@ export class Simulation {
     this.alca.pastadores = [this.protozoarios, this.nematoides, this.acaros].filter(Boolean);
   }
   // P1: algum bicho em (x, y) (ou perto o bastante para a célula ser do corpo dele)?
-  bichoEm(x, y) {
+  bichoEm(x, y, colembolo = true) {
     const c = this.colembolo, B = RAIZ_P1.BICHO;
-    if (c && Math.abs(c.cx - x) <= B.COLEMBOLO && Math.abs(c.cy - y) <= B.COLEMBOLO) return true;
+    if (colembolo && c && Math.abs(c.cx - x) <= B.COLEMBOLO && Math.abs(c.cy - y) <= B.COLEMBOLO) return true;
     for (const n of this.nematoides?.lista ?? []) if (Math.abs(n.x - x) < 40 && Math.abs(n.y - y) < 40 && pontoDoCorpo(n, x, y)[2] <= B.NEMATOIDE ** 2) return true;
     for (const p of this.protozoarios?.lista ?? []) if (Math.abs(p.x - x) <= B.PROTOZOARIO && Math.abs(p.y - y) <= B.PROTOZOARIO) return true;
     for (const a of this.acaros?.lista ?? []) if (Math.abs((a.x >> 8) - x) <= B.ACARO && Math.abs((a.y >> 8) - y) <= B.ACARO) return true;
@@ -294,7 +296,6 @@ export class Simulation {
     this.cargas?.run(w);
     this.fusario?.run(w);
     this.cacadores?.run(w);
-    if (this.colembolo) this.colembolo.peso = this.cacadores ? this.cacadores.grudados() : 0;
     this.colembolo?.run(w);
     this.acaros?.run(w);
     w.account();

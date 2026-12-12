@@ -325,7 +325,9 @@ const OLHO = {
 };
 
 // Pinta o colêmbolo na vista. `tick`: o tique da simulação.
-export function pintarColembolo(view, col, w, tick) {
+// op.pele (Lago vivo, a muda): a pele solta, pálida e translúcida, sem a ondinha da linha d'água.
+const PELE = [232, 220, 212];
+export function pintarColembolo(view, col, w, tick, op = {}) {
   if (!view.tints || !col) return;
   const data = view.pixels, tints = view.tints, extra = view.extra, VW = view.width, VH = view.height;
   const ox = view.x, oy = view.y;
@@ -340,6 +342,7 @@ export function pintarColembolo(view, col, w, tick) {
     // Boiando, a metade de baixo aparece dentro da água (mais tingida); submerso, um véu leve.
     const f = linhaAgua !== null && Y >= linhaAgua ? 0.42 : 0.2;
     for (let q = 0; q < 3; q++) tints[p + q] = agua ? rgb[3 * k + q] * (1 - f) + AGUA_COR[q] * f : rgb[3 * k + q];
+    if (op.pele) for (let q = 0; q < 3; q++) tints[p + q] = (tints[p + q] * .35 + PELE[q] * .65) * .55 + (agua ? AGUA_COR[q] : 34) * .45;
     if (extra) extra[p] = extra[p + 1] = extra[p + 2] = 0;
   };
   let st = estados.get(col);
@@ -469,7 +472,7 @@ export function pintarColembolo(view, col, w, tick) {
     pintar(bx0 + x, by0 + y, k);
   }
   // Boiando: a ondinha na linha d'água, por cima do corpo e um pouco para cada lado.
-  if (linhaAgua !== null) {
+  if (linhaAgua !== null && !op.pele) {
     let xa = 1e9, xb = -1e9;
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (tem[y * bw + x] && tem[y * bw + x] !== 3) { xa = Math.min(xa, x); xb = Math.max(xb, x); }
     for (let x = xa - 3; x <= xb + 3; x++) {

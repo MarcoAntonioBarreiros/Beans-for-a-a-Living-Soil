@@ -192,6 +192,7 @@ async function start() {
   if(dobra) dobra.ligada=query.get('dobra')!=='0';
   // Lote 24, Parte 3: a luz própria da vegetação (só desenho; ?luzveg=0 a 200, em %).
   const luzVeg=fase ? new LuzVegetacao(sim.world,fase.recife.plantas) : null;
+  let peleCopia=null;
   if(luzVeg&&query.has('luzveg')) luzVeg.nivel=Math.max(0,Number(query.get('luzveg'))||0)/100;
   if(luzVeg) luzVeg.poca=query.get('poca')!=='0';
   globalThis.deepRoots={sim,view,renderer,fase,dobra,luzVeg};
@@ -287,6 +288,10 @@ async function start() {
     if(sim.raizes)pintarRaizes(view,sim);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     // Lago vivo: os nematoides caçadores (Lote 28); o intestino vira poça de luz que anda.
+    // Lago vivo (Defesa): a pele da muda (uma cópia do colêmbolo daquela hora, pálida) fica no lugar.
+    const pele=sim.colembolo?.pele;
+    if(pele){if(!peleCopia||peleCopia.serial!==pele.serial){const c=Object.assign(Object.create(Object.getPrototypeOf(sim.colembolo)),sim.colembolo,{pontos:[],sacode:0,ferido:0});peleCopia={serial:pele.serial,c};}
+      peleCopia.c.x=pele.x;peleCopia.c.y=pele.y;pintarColembolo(view,peleCopia.c,w,w.tick,{pele:true});}
     if(sim.cacadores){const fc=pintarCacadores(view,w,sim.cacadores.lista,w.tick,performance.now()/1000);if(luzVeg)luzVeg.moveis=fc;}
     if(sim.alca)pintarAlca(view,sim,w.tick);
     if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);

@@ -47,6 +47,8 @@ export class Particles {
     // Quem precisa saber das explosões no mesmo tique (o colêmbolo, os nematoides e as minhocas):
     // (x, y, energia, raio).
     this.aoExplodir = null;
+    // Lago vivo (Defesa): a espoleta de contato da carga de profundidade; (x, y) → algum bicho ali?
+    this.tocaBicho = null;
     // J2: as cargas (cargas.js): sabem quando uma célula de colônia sai da grade e decidem onde ela
     // volta (solta(w, i, k) e pousar(w, parts, k, x, y)).
     this.vida = null;
@@ -229,6 +231,8 @@ export class Particles {
         if (!parou) c.parado = 0;
         else { c.a = 0; c.s = 0; c.parado++; }
         estoura = c.parado >= P.PROF_PARADO;
+        // Lago vivo: também estoura quando encosta num bicho (o caçador, o nematoide, o ácaro).
+        if (!estoura && this.tocaBicho?.(c.x, c.y)) estoura = true;
       }
       if (estoura) {
         // A explosão do seco, na célula em que ela se apoia (ou onde está, se não houver apoio).

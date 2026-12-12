@@ -1442,4 +1442,11 @@ export const LAGO_VIVO = Object.freeze({
     SECA: 150, SECANDO: 48, G: 24, RASTRO: 28, RASTRO_PASSO: 384, NASCE: 90,
     LUZ_COR: [255, 160, 90], LUZ_FORCA: 0.45, LUZ_RAIO: 9, RESPIRA_V: 1.6,
   }),
+  // DEFESA do colêmbolo contra os grudados. Limpar (V ou o botão, segurado, fora d'água): a perninha
+  // derruba um grudado a cada LIMPA tiques. Muda de emergência (X ou o botão): solta a pele com todos
+  // os grudados; a pele fica PELE tiques no lugar e os caçadores a até PELE_ATRAI células dela vão para
+  // ela em vez do colêmbolo; custa o ar do plastrão e só se muda de novo depois de MUDA_ESPERA tiques.
+  // O tiro de ar mata (estoura) os caçadores livres a até o raio da explosão; os grudados ficam. A carga
+  // de profundidade estoura também quando encosta num bicho (a até ESPOLETA células do corpo dele).
+  DEFESA: Object.freeze({ LIMPA: 12, PELE: 180, PELE_ATRAI: 60, MUDA_ESPERA: 600, ESPOLETA: 2 }),
 });

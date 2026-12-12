@@ -18,7 +18,8 @@ import { faixaPrevisao } from './previsao.js';
 // (a força cresce com o tempo; sem mouse, para cima e para a frente) e soltar salta; o clique
 // esquerdo mira e dispara o plastrão (o tiro de ar, que começa cheio), o direito o colóforo; E (segurado) aspira; Q esvazia o colóforo (Shift+Q, o plastrão); F arma o salto com
 // descarga. J2: E aspira também a colônia (para o colóforo) e o gás do bolsão (para o plastrão);
-// R (segurado) esfrega a carga biológica na superfície encostada; G deixa uma gota-mina. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
+// R (segurado) esfrega a carga biológica na superfície encostada; G deixa uma gota-mina. Fase da água:
+// V (segurado) limpa os caçadores grudados; X é a muda de emergência. Toque (paisagem): metade esquerda, joystick; metade direita, estilingue (puxar e soltar)
 // para saltar, ou para disparar o órgão escolhido nos botões.
 // O salto sempre sai do apoio: no chão, pelo menos SAIDA graus acima da horizontal; na parede, pelo
 // menos SAIDA graus para fora dela; embaixo do beiral, pelo menos SAIDA graus abaixo da horizontal. Um toque curto no espaço já dá um pulinho visível (MINIMO).
@@ -62,7 +63,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     b.addEventListener('contextmenu', e => e.preventDefault());
     orgaos.append(b); return b;
   };
-  let escolhido = 0, aspirarToque = false, esfregarToque = false, descarga = false;
+  let escolhido = 0, aspirarToque = false, esfregarToque = false, descarga = false, limparToque = false;
   const bColoforo = botao('', 'Colóforo: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(COLOFORO); });
   const bPlastrao = botao('', 'Plastrão: tocar escolhe; o próximo arrasto à direita dispara', (e, b, d) => { if (d) escolher(PLASTRAO); });
   const bAspirar = botao('Aspirar', 'Aspirar (E): o colóforo puxa a colônia do arsenal ou a água que encosta; o plastrão, o gás do bolsão; encostado em outra colônia (ou na do arsenal, com o colóforo cheio), a boca come', (e, b, d) => { aspirarToque = d; });
@@ -70,6 +71,13 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
   const bMina = botao('Mina', 'Gota-mina (G): uma dose da carga fica parada aos pés e age depois de um tempo', (e, b, d) => { if (d) enviar('MINA', {}); });
   const bEsvaziar = botao('Esvaziar', 'Esvaziar o colóforo (Q); Shift+Q esvazia o plastrão', (e, b, d) => { if (d) enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO }); });
   const bDescarga = botao('Descarga', 'Salto com descarga (F): no ápice, solta o colóforo em nuvem', (e, b, d) => { if (d) descarga = !descarga; });
+  // Lago vivo (Defesa): limpar (V, segurado, fora d'água: a perninha derruba os caçadores grudados) e a
+  // muda de emergência (X: a pele fica com os grudados; esvazia o plastrão; de novo só depois de 20 s).
+  // Só na fase que tem caçadores.
+  if (sim.cacadores) {
+    botao('Limpar', 'Limpar (V, segurado, fora d\'água): a perninha derruba um caçador grudado a cada ~0,4 s', (e, b, d) => { limparToque = d; });
+    botao('Muda', 'Muda de emergência (X): a pele fica com os caçadores grudados; esvazia o ar do plastrão; de novo só depois de 20 s', (e, b, d) => { if (d) enviar('MUDA', {}); });
+  }
   const escolher = o => { escolhido = escolhido === o ? 0 : o; };
   const avisarVazio = b => { b.classList.remove('vazio'); void b.offsetWidth; b.classList.add('vazio'); };
   hud.append(orgaos);
@@ -226,6 +234,7 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
     if (e.code === 'KeyQ') enviar('ESVAZIA', { orgao: e.shiftKey ? PLASTRAO : COLOFORO });
     if (e.code === 'KeyF') descarga = !descarga;
     if (e.code === 'KeyG') enviar('MINA', {});
+    if (e.code === 'KeyX' && sim.cacadores) enviar('MUDA', {});
     if (e.code === 'KeyC' && jogo) centralizar();
   });
   addEventListener('keyup', e => {
@@ -416,10 +425,10 @@ export function jogoColembolo({ canvas, view, sim, bar, pinceis = null }) {
       if (Math.abs(dx) > MORTA && Math.abs(dx) >= Math.abs(dy) * 0.5) mx = Math.sign(dx);
       if (Math.abs(dy) > MORTA && Math.abs(dy) >= Math.abs(dx) * 0.5) my = Math.sign(dy);
     }
-    const aspira = teclas.has('KeyE') || aspirarToque, esfrega = teclas.has('KeyR') || esfregarToque;
+    const aspira = teclas.has('KeyE') || aspirarToque, esfrega = teclas.has('KeyR') || esfregarToque, limpa = teclas.has('KeyV') || limparToque;
     andando = mx !== 0 || my !== 0;
-    const chave = `${mx},${my},${aspira},${esfrega}`;
-    if (chave !== ultima) { ultima = chave; enviar('ENTRADA', { mx, my, aspira, esfrega }); }
+    const chave = `${mx},${my},${aspira},${esfrega},${limpa}`;
+    if (chave !== ultima) { ultima = chave; enviar('ENTRADA', { mx, my, aspira, esfrega, limpa }); }
   }
 
   // ---------- Câmera ----------

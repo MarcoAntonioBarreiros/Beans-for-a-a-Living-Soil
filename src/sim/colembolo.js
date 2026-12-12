@@ -44,7 +44,7 @@ export const nomeCarga = (col, o) => {
 };
 export const VOLTA = 1024;
 const ONE = 256, HALF = 128;
-const KC = LAGO_VIVO.CACADOR;
+const KC = LAGO_VIVO.CACADOR, KD = LAGO_VIVO.DEFESA;
 const R = K.RAIO;
 // Casco: disco de raio R (pares dx, dy).
 const DISCO = [];
@@ -112,7 +112,7 @@ export class Colembolo {
     this.abrigos = op.abrigos ?? w.g4?.abrigos ?? [];
     this.fila = [];
     this.explosoes = [];
-    this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false };
+    this.entrada = { mx: 0, my: 0, aspira: false, esfrega: false, limpa: false };
     this.x = this.y = 0; this.vx = this.vy = 0;
     this.modo = CHAO; this.lado = 1; this.face = 1; this.vert = -1;
     this.ang = 0; this.giro = 0; this.espelho = false;
@@ -128,7 +128,9 @@ export class Colembolo {
     // desenho), intestino (1/1024 de pelota) e as fezes (fezes.js; ligadas pela simulação).
     this.vibra = 0; this.preso = 0; this.ferido = 0; this.intestino = 0; this.ultimaFezes = 0; this.fezes = null;
     // Lago vivo: quantos caçadores estão grudados nele (cacador.js escreve a cada tique; o peso).
-    this.peso = 0;
+    // Defesa: limpando (tiques até a próxima perninha), quantos a derrubar (cacador.js consome), a
+    // pele da muda ({x, y, t, serial, face}; fica PELE tiques) e a espera até poder mudar de novo.
+    this.peso = 0; this.limpo = 0; this.derrubar = 0; this.pele = null; this.mudas = 0; this.mudaEspera = 0;
     // B2: energia (o que está no intestino) e o bolo alimentar (do mais antigo ao mais novo:
     // [r, g, b, quanto], somando a energia); tiques até a próxima mordida; se a boca come agora
     // (o rótulo "Comer" do botão); células comidas; os pontinhos de colônia grudados no corpo
@@ -376,7 +378,7 @@ export class Colembolo {
   // uma dose da carga biológica parada aos pés. Depuração, na hora (mesmo fora da região ativa ou
   // morto): IR, x e y do alvo; KIT, orgao, carga e especie.
   comando(a, w) {
-    if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira, esfrega: !!a.esfrega };
+    if (a.tipo === 'ENTRADA') this.entrada = { mx: sign(a.mx | 0), my: sign(a.my | 0), aspira: !!a.aspira, esfrega: !!a.esfrega, limpa: !!a.limpa };
     else if (a.tipo === 'IR') { if (w) this.irPara(w, a.x | 0, a.y | 0); }
     else if (a.tipo === 'KIT') { if (w) this.kit(w, a.orgao | 0, a.carga | 0, a.especie | 0); }
     else this.fila.push({ ...a });
@@ -386,6 +388,20 @@ export class Colembolo {
     else if (a.tipo === 'DISPARO') this.disparar(w, a.orgao | 0, a.vx | 0, a.vy | 0);
     else if (a.tipo === 'ESVAZIA') this.esvaziar(w, a.orgao | 0);
     else if (a.tipo === 'MINA') this.mina(w);
+    else if (a.tipo === 'MUDA') this.muda(w);
+  }
+  // Defesa: a muda de emergência. Solta a pele (os grudados vão com ela: cacador.js), esvazia o ar do
+  // plastrão e só deixa mudar de novo depois de MUDA_ESPERA tiques.
+  muda(w) {
+    if (this.modo === MORTO || this.mudaEspera > 0) return;
+    this.pele = { x: this.x, y: this.y, t: KD.PELE, serial: ++this.mudas, face: this.face };
+    if (this.plastrao.carga === C_AR) this.plastrao.ar = 0;
+    this.mudaEspera = KD.MUDA_ESPERA;
+  }
+  // Defesa: limpar (segurado, fora d'água): a perninha derruba um grudado a cada LIMPA tiques.
+  limpar(w) {
+    if (!this.entrada.limpa || !this.peso || this.modo === AGUA || this.aguaNoCasco(w, this.cx, this.cy)) { this.limpo = 0; return; }
+    if (++this.limpo >= KD.LIMPA) { this.limpo = 0; this.derrubar++; }
   }
   // Explosão (avisada pelas partículas, no mesmo tique).
   explosao(x, y, energia, raio) { if (this.modo !== MORTO) this.explosoes.push(x, y, energia, raio); }
@@ -405,6 +421,8 @@ export class Colembolo {
     const cx = this.cx, cy = this.cy;
     this.vibra = 0;
     if (this.ferido > 0) this.ferido--;
+    if (this.mudaEspera > 0) this.mudaEspera--;
+    if (this.pele && --this.pele.t <= 0) this.pele = null;
     // Fora da região ativa, fica parado, como o resto do mundo.
     if (!w.inside(cx, cy)) { this.explosoes.length = 0; return; }
     if (this.modo === MORTO) {
@@ -431,6 +449,7 @@ export class Colembolo {
     }
     this.entrada = entrada;
     if (this.modo !== MORTO) {
+      this.limpar(w);
       this.jatoPasso(w);
       this.orgaos(w);
       this.hidratar(w);
