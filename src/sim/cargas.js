@@ -1,4 +1,4 @@
-import { M, P, CAP, SOL, CARGAS as K, INSUMOS as I, COLEMBOLO as CO } from './params.js';
+import { M, P, CAP, SOL, ESPIRRO as ES, CARGAS as K, INSUMOS as I, COLEMBOLO as CO } from './params.js';
 import { hash } from './rng.js';
 import { ESPECIE as E, recolorir, corEspecie, vcorDe } from './recife.js';
 import { KIND } from './particles.js';
@@ -507,7 +507,7 @@ export class Cargas {
   // Trichoderma: come o Fusarium (e o micélio branco) encostado em qualquer célula dos conidióforos
   // (vira o cordão murcho); a cada TRICHO_PASSO tiques, um conidióforo novo brota TRICHO_AVANCO células
   // à frente pela superfície, rumo ao Fusarium mais perto (a até BUSCA_R de um conidióforo), até
-  // TRICHO_MAX / DOSE_CEL conidióforos. Sem conidióforo (a carga esfregada), come como antes, célula a célula.
+  // TRICHO_MAX / ES.CEL_CONIDIOFORO conidióforos. Sem conidióforo (a carga esfregada), come como antes, célula a célula.
   trichoderma(w, c, cel) {
     const toca = [];
     for (const p of c.formas) for (const i of p.cel) if (w.mat[i] === M.VIDA && w.sol[i] === c.sol) toca.push(i);
@@ -533,7 +533,7 @@ export class Cargas {
       }
     }
     if (!c.formas.length) { if (!comeu) this.trichoCelula(w, c, cel); return; }
-    if (w.tick < c.passo || c.formas.length >= Math.floor(K.TRICHO_MAX / CO.DOSE_CEL) || c.fila.length) return;
+    if (w.tick < c.passo || c.formas.length >= Math.floor(K.TRICHO_MAX / ES.CEL_CONIDIOFORO) || c.fila.length) return;
     // O Fusarium mais perto de algum conidióforo (a até BUSCA_R da base), fora do que os conidióforos
     // já cobrem (a até TRICHO_AVANCO[0] de uma base: esse ele come por contato).
     const R = K.BUSCA_R, A2 = K.TRICHO_AVANCO[0] ** 2;

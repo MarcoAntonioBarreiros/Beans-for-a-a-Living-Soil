@@ -1,9 +1,10 @@
-import { M, P, CAP, SOL, QUEIMA, CARGAS as CG } from './params.js';
+import { M, P, CAP, SOL, QUEIMA, CARGAS as CG, ESPIRRO as ES } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { ESPECIE, recolorir } from './recife.js';
 import { Fire, FOGO } from './fogo.js';
 import { Pressure } from './pressao.js';
+import { KIND } from './particles.js';
 
 // Reações (M4). Tabela de dados: cada entrada diz quem (B, a célula que se transforma) em contato
 // com quem (A, o vizinho que causa), a taxa (chance 1/taxa por tique e par), o que sai e a energia
@@ -508,11 +509,26 @@ export class Reactions {
     if (g?.length) { const c = 3 * (h % (g.length / 3)); w.cr[i] = g[c]; w.cg[i] = g[c + 1]; w.cb[i] = g[c + 2]; }
     w.gasLedger.criado++;
     this.glow(w, i, 200);
+    this.bolhasVisiveis(w, x, y, h);
     // Sem saída para o ar (cavidade fechada), o CO₂ novo faz pressão.
     this.pressure.produced(w, i, P.GAS_PROD);
     w.poreVersion++; w.touch(x, y);
     // A água em volta (mesmo a pintada) se solta, para a bolha subir e o ácido descer.
     release(w, x, y, 2, true);
+  }
+  // Efervescência visível (escala de lançador, 11/12/2026): ES.BOLHAS bolhas de poeira (sem massa,
+  // sem conta no livro do gás) na cor do gás, subindo de (x, y). Só desenho.
+  bolhasVisiveis(w, x, y, h0) {
+    const parts = this.parts, g = w.palette?.[M.GAS];
+    if (!parts) return;
+    for (let q = 0; q < ES.BOLHAS; q++) {
+      const h = hash(h0, q, x, 95), v = ES.BOLHA_V;
+      const p = parts.spawn(x * 256 + 128, y * 256 + 128, (h % (v + 1)) - (v >> 1), -v - ((h >>> 10) % (2 * v)), KIND.POEIRA);
+      if (p < 0) return;
+      parts.carga[p] = 1; parts.life[p] = ES.POEIRA_VIDA + ((h >>> 20) % ES.POEIRA_VIDA);
+      if (g?.length) { const c = 3 * ((h >>> 14) % (g.length / 3)); parts.cr[p] = g[c]; parts.cg[p] = g[c + 1]; parts.cb[p] = g[c + 2]; }
+      else { parts.cr[p] = 220; parts.cg[p] = 230; parts.cb[p] = 235; }
+    }
   }
   // Ferro: o ácido da gota passa a carregar o ferro que tira do óxido (o ácido se gasta). O óxido
   // com P preso solta também o P: o primeiro ataque tira Fe (o óxido fica marcado como atacado e não

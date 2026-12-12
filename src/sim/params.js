@@ -568,6 +568,29 @@ export const INSUMOS = Object.freeze({
   ARSENAL_CROSTA_R: [7, 8], ARSENAL_ESP: 3, SOLUB_OXIDO: 14, DESNIT_UMIDO: 200, RIZOBIO_FAIXA: 22,
 });
 
+// Escala de lançador (Marco, 11/12/2026: "quero tudo espirrando e reagindo"). Cada disparo do
+// colêmbolo tem a escala do lançador dos testes (LANCAR: CAPSULE_DROPS 360 gotas, CAPSULE_SPREAD 700).
+// Os números para regular estão todos aqui; COLEMBOLO e CARGAS leem deste bloco.
+// - DOSE: células de água (ou ácido) por dose do colóforo (era 120); ASPIRA: células aspiradas por
+//   tique (era 6): uma dose em DOSE / ASPIRA = 15 tiques, 0,5 s. Água e ácido saem como a cápsula do
+//   lançador, que estoura em leque de pelo menos GOTAS gotas (a água da dose dividida entre elas).
+// - DOSE_CEL: células por dose da carga biológica (era 8); ASPIRA_VIDA: por tique (era 1, o mesmo
+//   tempo por dose). Cada tiro solta junto uma baforada de POEIRA grãos de poeira (sem massa) na cor
+//   da espécie, a POEIRA_V (1/256 de célula por tique), que vivem POEIRA_VIDA + até POEIRA_VIDA tiques.
+//   CEL_CONIDIOFORO: células por conidióforo no teto do Trichoderma (TRICHO_MAX / CEL_CONIDIOFORO,
+//   era o DOSE_CEL antigo; fica 8 para o teto não cair com a dose maior).
+// - GAS_DOSE: células de gás por dose do plastrão (era 6: nuvem 3 vezes maior); ASPIRA_GAS: por
+//   tique (era 2, o mesmo tempo por dose).
+// - Efervescência visível (só desenho; a conta da reação por célula não muda): cada célula de
+//   calcário atacada solta BOLHAS bolhas de poeira na cor do gás, subindo a BOLHA_V; a espuma da
+//   surfactina, ESPUMA_BOLHAS por ação (era 3).
+export const ESPIRRO = Object.freeze({
+  DOSE: 360, ASPIRA: 24, GOTAS: 360,
+  DOSE_CEL: 24, ASPIRA_VIDA: 3, POEIRA: 100, POEIRA_V: 520, POEIRA_VIDA: 30, CEL_CONIDIOFORO: 8,
+  GAS_DOSE: 18, ASPIRA_GAS: 6,
+  BOLHAS: 3, BOLHA_V: 160, ESPUMA_BOLHAS: 9,
+});
+
 // J2, Parte B: as cargas biológicas depositadas pelo colêmbolo (cargas.js) e as respostas do mundo.
 // Tempos em tiques (30 por segundo).
 export const CARGAS = Object.freeze({
@@ -583,12 +606,12 @@ export const CARGAS = Object.freeze({
   // (COLA_EPS). ESPUMA: tiques da espuma de surfactina depois de assentar; ESPUMA_R: raio dela;
   // ESPUMA_BOLHAS: bolhas por ação; INFILTRA: água que passa, por ação, de cada célula d'água na
   // espuma para o solo encostado (o surfactante molha o solo seco).
-  COLA_R: 2, COLA_EPS: 220, ESPUMA: 300, ESPUMA_R: 7, ESPUMA_BOLHAS: 3, INFILTRA: 60,
+  COLA_R: 2, COLA_EPS: 220, ESPUMA: 300, ESPUMA_R: 7, ESPUMA_BOLHAS: ESPIRRO.ESPUMA_BOLHAS, INFILTRA: 60,
   // Inibição do Fusarium: Bacillus e Trichoderma depositados, e pioverdina, a até INIBE_R.
   INIBE_R: 8,
   // Trichoderma: come o Fusarium (e o micélio branco) encostado; procura Fusarium a até BUSCA_R e
   // cresce na direção dele. Até TRICHO_MAX células por colônia: na dose que vira forma (11/12/2026),
-  // TRICHO_MAX / DOSE_CEL conidióforos (cada dose de 8 células vale um).
+  // TRICHO_MAX / ESPIRRO.CEL_CONIDIOFORO conidióforos (cada 8 células valem um).
   TRICHO_MAX: 160, BUSCA_R: 14,
   // A dose que vira forma (aprovada pelo Marco em 11/12/2026). No voo é pó de esporo na cor da espécie
   // (PO_CLARO: quanto clareia); gruda na primeira superfície que toca (chão, parede, teto) e só assenta
@@ -1188,13 +1211,13 @@ export const COLEMBOLO = Object.freeze({
   ESMAGA: 250, EMPURRA: 24, FOGO_MATA: 40,
   EXPLO_ALCANCE: 384, EXPLO_EMPURRA: 9, EXPLO_SOBE: 300, EXPLO_DANO_MIN: 120, EXPLO_DANO: 8,
   MORTO: 90,
-  DOSE: 120, DOSES: 3, ASPIRA: 6, JATO: 6, JATO_V: 2560, JATO_ESPALHA: 180,
+  DOSE: ESPIRRO.DOSE, DOSES: 3, ASPIRA: ESPIRRO.ASPIRA, JATO: 6, JATO_V: 2560, JATO_ESPALHA: 180,
   AR_DOSE: 60, AR_DOSES: 3, AR_V: 4096, DESCARGA_V: 640,
   // J2 (Parte B). Colóforo com carga biológica: DOSE_CEL células de colônia por dose (as mesmas
   // DOSES doses); aspira ASPIRA_VIDA células por tique da colônia a até ASPIRA_R células do casco.
   // Jato de microcolônias: VIDA_V. Esfregar: uma célula a cada ESFREGA tiques, na superfície
   // encostada (a raiz primeiro).
-  DOSE_CEL: 8, ASPIRA_VIDA: 1, ASPIRA_R: 5, VIDA_V: 1792, ESFREGA: 8,
+  DOSE_CEL: ESPIRRO.DOSE_CEL, ASPIRA_VIDA: ESPIRRO.ASPIRA_VIDA, ASPIRA_R: 5, VIDA_V: 1792, ESFREGA: 8,
   // Fase da água: o ácido entra pela margem (a até ACIDO_R do casco: o colóforo alcança mais fundo que
   // a beira, que encostada fere) e sai da superfície do corpo de ácido ligado a ela; a busca anda até
   // ACIDO_CORPO células.
@@ -1202,7 +1225,7 @@ export const COLEMBOLO = Object.freeze({
   // Plastrão com gás: GAS_DOSE células de gás por dose, GAS_DOSES doses; aspira ASPIRA_GAS células por
   // tique (do bolsão encostado, ou do ar com pelo menos GAS_AR_MIN de densidade). Tiro da bolha:
   // GAS_V; a fosfina estoura na boca em FOSFINA_FAISCAS faíscas por célula de gás.
-  GAS_DOSE: 6, GAS_DOSES: 3, ASPIRA_GAS: 2, GAS_AR_MIN: 2048, GAS_V: 2304, FOSFINA_FAISCAS: 3,
+  GAS_DOSE: ESPIRRO.GAS_DOSE, GAS_DOSES: 3, ASPIRA_GAS: ESPIRRO.ASPIRA_GAS, GAS_AR_MIN: 2048, GAS_V: 2304, FOSFINA_FAISCAS: 3,
   // Depuração (07/12/2026). "ir" do painel do mapa: o colêmbolo vai para o lugar livre mais perto do
   // alvo pelos poros, procurado a até IR_R células dele (em cada eixo); se o poro do alvo não tem onde
   // ele caiba, o lugar mais perto em linha reta, a até IR_LONGE (na semente 3, uma ponta de raiz no
