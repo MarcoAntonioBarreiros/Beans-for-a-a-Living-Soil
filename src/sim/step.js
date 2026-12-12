@@ -20,6 +20,7 @@ import { Nematoides, BACTERIVORO, pontoDoCorpo } from './nematoide.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
+import { FusarioGaleria } from './fusario.js';
 import { Alca } from './alca.js';
 import { Protozoarios, CISTO, AMEBA } from './protozoarios.js';
 import { Acaros } from './acaro.js';
@@ -91,6 +92,9 @@ export class Simulation {
     // quando uma célula de colônia sai da grade e onde ela pousa.
     this.cargas = this.particles ? new Cargas(world) : null;
     if (this.cargas) { this.particles.vida = this.cargas; this.cargas.recife = this.recife; this.cargas.raizes = this.raizes; }
+    // Lote 26: o Fusarium da fase da água cresce da câmara-mãe pela galeria até a lateral (fusario.js).
+    this.fusario = agua?.fusario ? new FusarioGaleria(agua.fusario, world) : null;
+    if (this.fusario) this.fusario.raizes = this.raizes;
     // E1: a alça microbiana (exsudato, bactérias, N) e os protozoários (na fase, perto das raízes).
     this.alca = this.particles ? new Alca(world) : null;
     this.protozoarios = agua ? cistosDaAgua(world, agua) : world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
@@ -283,6 +287,7 @@ export class Simulation {
     this.protozoarios?.run(w);
     this.alca?.run(w);
     this.cargas?.run(w);
+    this.fusario?.run(w);
     this.colembolo?.run(w);
     this.acaros?.run(w);
     w.account();

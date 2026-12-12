@@ -3400,6 +3400,53 @@ Terceiro dos 4 commits (dose, colônias-mãe, recife da fase normal, Fusarium).
 - `ARSENAL_CROSTA_R` e `ARSENAL_ESP` ficam em params.js sem uso; a limpeza fica para quando o Marco
   pedir. `RIZOBIO_FAIXA` continua valendo como a largura da procura do lugar junto ao colo.
 
+## 11/12/2026 — Fusarium da fase da água: o Lote 26 cresce da câmara-mãe pela galeria até a lateral (decisão do Marco de 11/12/2026, opção 3)
+
+Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começar crescido até a raiz.
+
+- **Crescimento:** o `crescer`/`desenhar` do Lote 26 (scripts/fusarium.js), sem o modo raiz, em
+  `src/sim/fusario.js` (peças e cores em `fusario-pecas.js`). Saem da câmara-mãe e andam pela
+  superfície da galeria (até DMAX da parede), puxados por uma guia (distância pela galeria até a
+  língua) dentro de um corredor (o caminho mais curto + `FUSARIO_FOLGA`). Nos primeiros
+  `FUSARIO_LIVRE` passos o fungo fica na câmara (enche a colônia-mãe); depois sai.
+- **Relógio:** a idade do desenho é a do tique da fase (`FusarioGaleria.idade`), no mundo inteiro, com o
+  colêmbolo longe ou perto. Sem ninguém impedir, a ponta pisa na língua em `FUSARIO_CHEGADA` = 8 min
+  (params.js, para o Marco regular). A língua de antes se completa em `FUSARIO_LINGUA_T` tiques a partir
+  da chegada. A crosta da câmara-mãe sai: a colônia-mãe é o próprio Lote 26 crescido na câmara.
+- **Podridão:** a regra não muda (ferida do J2 + Fusarium a até 2; `LINGUA`, `PODRE_PASSO` e `PODRE_T`
+  iguais). Antes da chegada nada do Fusarium encosta na ponta, então a ferida espera. Depois da
+  infecção o cordão cobre a lateral junto com a frente da podridão (`envolver`, sobre
+  `podre.feitas` de raizviva.js), numa rede de losangos.
+- Em algumas sementes (a 3) o único caminho pela galeria passa rente ao corpo da lateral, longe da
+  ponta. Ali não há ferida (os J2 se fixam na ponta), então não apodrece nada. Proibir essa passagem
+  mudava o sorteio da semente 3, por isso não entrou.
+- **Como impedir:** Trichoderma ou Bacillus depositados, ou pioverdina, a até `INIBE_R` da frente nova
+  cortam ali (a regra de `ambienteFusarium`, mas checada no mundo inteiro); o Trichoderma que come o
+  cordão (MURCHO) também corta. O cordão que já existe a até `INIBE_R` de Trichoderma ou Bacillus
+  depositados também corta: o avanço do Trichoderma parava com células ao alcance que não encostavam
+  nele (o teste "Trichoderma no Fusarium antes da enchente" deixava 2 células da língua junto à ferida).
+  A língua cresce como árvore (cada célula da vizinha de onde a frente veio; pedaços separados se ligam
+  pela célula mais perto), então a mordida murcha o que está adiante. O que já cresceu adiante do corte murcha (o estado murcho do Lote 26)
+  e o resto não cresce. Explosão, aspirar e o colêmbolo comendo só tiram células, como hoje.
+- **Água:** nos canais de função (gargalo, funil, calha, transbordo, desvio, queda, lago, ácido) e
+  debaixo d'água a frente anda colada na parede, só cordão de 1 célula, sem leque, tufo nem
+  esporodóquio. O cordão é pintado na parede sólida encostada (só a cor): a passagem da água não muda.
+- **Luz (LEIA do Lote 26):** só a ponta ([255, 140, 215], 0,55, raio 15, pulso de perigo) e o
+  esporodóquio ([255, 150, 60], 0,7, raio 18) emitem (`VEGETACAO.FUS_PONTA`, `FUS_ESPORO`). Cordão, leque,
+  tufo e murcho ficam apagados. Medido com ?painel=1, semente 1, caminho inteiro crescido e a mesma
+  vista (833, 775): 63 → 103 fontes na tela (40 do Fusarium), GPU luz 0,84 → 1,00 ms, simulação
+  5,5 → 6,1 ms. O que custava (o mapa do ar refeito a cada passo e a parede repintada) saiu.
+- `ESPORODOQUIO` entra em `PLANA` (cor fixa `#d86a1a`): a cor do desenho fica.
+- Gerador: a garantia nova "o Fusarium não chega à lateral pela galeria" (o sorteio de novo, como as
+  outras). Conferido: as sementes 1 a 5 fecham no mesmo sorteio de antes; chegada em 1.348 a 2.839
+  passos do crescimento, caminhos de 1.039 a 2.377 células.
+- O teste "tiro de ar na barragem" continua parando antes, em "bacia com 1930" (era 1933 antes destes
+  commits; a barragem é do chat). Sem essa linha, a lateral apodrece em 60–90 s com o Fusarium posto
+  como já chegado (conferido numa cópia do teste).
+- Testes (tests/fusario.test.js): chega em 8 min ± 10% (sementes 1 e 3); ferida antes da chegada
+  só apodrece depois dela; Trichoderma no caminho murcha o trecho adiante e o resto não cresce. Os
+  testes da A2 que usam a podridão põem o Fusarium como já chegado (`sim.fusario.chegar`).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

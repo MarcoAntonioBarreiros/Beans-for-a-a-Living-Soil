@@ -142,7 +142,7 @@ for (const [e, c] of [[E.MUSGO, '#3f7a22'], [E.LIQUEN, '#d86a1a'], [E.MICELIO, '
   [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a'], [E.TRICHODERMA, '#2a9672'], [E.TRICHO_EIXO, '#4a8a6c'],
   // Lote 27: as bactérias do arsenal como colônia de placa (cor do desenho); o Fusarium murcho (Lote 26).
   [E.SOLUBILIZADORA, '#a8582a'], [E.PSEUDOMONAS, '#1c7a30'], [E.BACILLUS, '#9a7e46'], [E.DESNITRIFICANTE, '#28346e'], [E.RIZOBIO, '#a87a70'],
-  [E.MURCHO, '#5e4e5a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  [E.MURCHO, '#5e4e5a'], [E.ESPORODOQUIO, '#d86a1a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 // A espécie é da vegetação do Lote 24 (cor carimbada).
 export const carimbada = e => PLANA[e] !== undefined;
 // O valor da camada vcor para a espécie e e a cor rgb.

@@ -78,6 +78,8 @@ test('fase da água — tampão fechado e sem enchente: nada no desvio em 3.600 
 
 test('fase da água — tiro de ar na barragem: ≥3.000 na bacia em 900 tiques; ≥4 J2 fixos em 1.500; a lateral apodrece em 60–90 s', () => {
   const { w, sim } = mundo(), lat = sim.raizes.ramos[F1.lateral.id];
+  // Lote 26: o Fusarium posto como já chegado (a chegada pela galeria tem o teste dela).
+  sim.fusario.chegar(w);
   regiaoDaEnchente(sim, F1);
   tiroNaBarragem(w, F1);
   let ferida = -1, morte = -1;
@@ -96,6 +98,7 @@ test('fase da água — tiro de ar na barragem: ≥3.000 na bacia em 900 tiques;
 
 test('fase da água — Trichoderma no Fusarium antes da enchente: a lateral sobrevive', () => {
   const { w, sim } = mundo(), lat = sim.raizes.ramos[F1.lateral.id];
+  sim.fusario.chegar(w);
   regiaoDaEnchente(sim, F1);
   const e = F1.lateral.eixo, n = e.length >> 1, px = e[2 * n - 2], py = e[2 * n - 1], W = F1.width;
   const perto = F1.lingua.celulas.map(i => [i % W, (i / W) | 0]).filter(([x, y]) => Math.hypot(x - px, y - py) < 40);

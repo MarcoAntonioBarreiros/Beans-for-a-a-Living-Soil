@@ -291,6 +291,7 @@ async function start() {
     // As formas que a dose pôs durante a partida entram na dobra e na luz.
     if(dobra)dobra.sincronizar(w.cargas);
     if(luzVeg)luzVeg.sincronizar(w.cargas);
+    if(luzVeg)luzVeg.sincronizarFusario(sim.fusario);
     if(dobra){dobra.passo(w,sim.colembolo&&contatoColembolo.pontos.length?contatoColembolo:null);view.dobradas=dobra.pintar(view,w);}
     if(luzVeg)luzVeg.pintar(view,w,view.dobradas,performance.now()/1000);
     if(sim.colembolo)pintarColembolo(view,sim.colembolo,w,w.tick);

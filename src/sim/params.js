@@ -376,6 +376,9 @@ export const LUZ = Object.freeze({
     TRICHODERMA: 0.03,
     // Lote 27: só a Pseudomonas emite, a colônia inteira de leve (cor [190, 255, 120], raio 11).
     PSEUDOMONAS: 0.25,
+    // Lote 26 (LEIA): no Fusarium da fase da água só a ponta (frente; [255, 140, 215], raio 15, pulso de
+    // perigo) e o esporodóquio ([255, 150, 60], raio 18, respiração) emitem; cordão, leque e tufo não.
+    FUS_PONTA: 0.55, FUS_ESPORO: 0.7,
     POCA_SOLO: 0.93, POCA_PEDRA: 0.85, POCA_RAIO: 1.8, POCA_PICO: 0.8, POCA_EXPOENTE: 2.5, POCA_TETO: 0.9,
     POCA_BRANCO: 0.25, POCA_POR_QUADRO: 8, POCA_ACENDE: 0.4, NIVEIS: [0, 50, 100, 150, 200] }),
   // Hora do dia (C1; como na prévia da planta que anoitece). Altura do sol: -1 à meia-noite, 0 no
@@ -517,6 +520,12 @@ export const FASE_AGUA = Object.freeze({
   // tiques depois da infecção (72 s; com a infecção ~2 s depois da 1ª ferida, a lateral morre ~74 s depois
   // dela). Na fase normal, CARGAS.PODRE_* (ritmo fixo).
   PODRE_PASSO: 6, PODRE_T: 2160,
+  // Lote 26 (fusario.js): o Fusarium sai da câmara-mãe e chega à lateral pela galeria em FUSARIO_CHEGADA
+  // minutos de jogo (sem ninguém impedir). A partida o atualiza a cada FUSARIO_PASSO tiques. O gerador:
+  // até 3 origens no chão da câmara, a FUSARIO_ORIGEM_PERTO uma da outra; FUSARIO_LIVRE passos sem puxão
+  // (o fungo enche a câmara); depois a frente é puxada pela galeria com peso FUSARIO_PUXA, num corredor de
+  // FUSARIO_FOLGA células a mais que o caminho mais curto. Na chegada, a língua inteira em FUSARIO_LINGUA_T tiques.
+  FUSARIO_CHEGADA: 8, FUSARIO_PASSO: 10, FUSARIO_ORIGEM_PERTO: 20, FUSARIO_LIVRE: 150, FUSARIO_PUXA: 1.2, FUSARIO_FOLGA: 60, FUSARIO_LINGUA_T: 300,
   // Ninho: J2 secos; protozoários em cisto no chão da bacia; ácaros na toca.
   J2_N: 8, CISTOS: 6, ACAROS_N: 3,
   // Colônias-mãe (células, mínimo).

@@ -118,6 +118,29 @@ export class LuzVegetacao {
     const ja = new Set(this.fontes.map(f => f.planta).filter(Boolean));
     for (const p of vivas) if (!ja.has(p)) this.fontes.push(...this.fontesDe(p));
   }
+  // Lote 26: o Fusarium da fase da água (sim.fusario). Só a ponta e o esporodóquio acendem (o resto das
+  // células dele fica apagado: acende 7); uma fonte por peça acesa.
+  sincronizarFusario(fu) {
+    if (!fu || fu.versao === this.versaoFus) return;
+    this.versaoFus = fu.versao;
+    for (const i of this.fusAcesas ?? []) this.acende[i] = 0;
+    this.fusAcesas = [];
+    for (const [i] of fu.meu) { this.acende[i] = 7; this.fusAcesas.push(i); }
+    // A fonte que não mudou (o esporodóquio parado) fica com o carimbo dela; só a da ponta que andou refaz.
+    const velhas = new Map(this.fontes.filter(f => f.fus).map(f => [f.chave, f]));
+    this.fontes = this.fontes.filter(f => !f.fus);
+    const W = this.W;
+    for (const L of fu.luz) {
+      let sx = 0, sy = 0;
+      for (const i of L.cel) { sx += i % W; sy += Math.floor(i / W); this.acende[i] = L.tipo === 'ponta' ? 5 : 6; }
+      const n = L.cel.length; if (!n) continue;
+      const chave = L.tipo + ':' + L.cel.join(','), v = velhas.get(chave);
+      if (v) { this.fontes.push(v); continue; }
+      const ponta = L.tipo === 'ponta';
+      this.fontes.push({ cx: sx / n + .5, cy: sy / n + .5, cor: (ponta ? [255, 140, 215] : [255, 150, 60]).map(v => v / 255), f: ponta ? V.FUS_PONTA : V.FUS_ESPORO,
+        r: ponta ? 15 : 18, perigo: ponta, sol: fu.d.sol, cel: L.cel, carimbo: null, fus: true, chave });
+    }
+  }
   // A poça de uma fonte (decisão do Marco de 11/12/2026, no lugar da casca de 5 células da prévia): em
   // cada raio a luz atravessa o que encontra e perde por célula (ar, água e vegetação nada; solo
   // POCA_SOLO; pedra e quartzo POCA_PEDRA); luz na célula = curva(d/R) × transmissão até ela (com
@@ -216,6 +239,8 @@ export class LuzVegetacao {
       let f = FORCA[e] ?? 0;
       const a = this.acende[i];
       if (a && (e === E.ASPERGILLUS || e === E.ESPORANGIO || e === E.PILOBOLUS || e === E.TRICHODERMA)) f = FORCA_PECA[a];
+      // Lote 26: o Fusarium da fase da água (7 apagado, 5 ponta, 6 esporodóquio).
+      else if (a >= 5 && (e === E.FUSARIUM || e === E.ESPORODOQUIO || e === E.MURCHO)) f = a === 5 ? V.FUS_PONTA : a === 6 ? V.FUS_ESPORO : 0;
       this.celulas++;
       if (!f || !this.nivel) { extra[o] = 0; return; }
       const I = f * this.nivel * this.pulso(w.sol[i], e === E.FUSARIUM, t);

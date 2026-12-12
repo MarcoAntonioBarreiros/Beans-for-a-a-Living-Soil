@@ -5,6 +5,7 @@ import { validar } from './validacao.js';
 import { semearRecife, ESPECIE, corEspecie, NOME_ESPECIE, carimbada, vcorDe } from './recife.js';
 import { rasterizar, G } from './plantas.js';
 import { gera, colocar, EXTRA27 } from './bacterias.js';
+import { fusarioDaFase } from './fusario.js';
 import { J2 } from './nematoide.js';
 import { planoDoColo, LATERAL } from './raiz-forma.js';
 import { Raizes } from './raizviva.js';
@@ -732,7 +733,9 @@ function tentar(s, semente, op, registro, tentativa) {
   const mae = (no, e, alto) => colonia(g, chao(g, i => dentroNo(no)(i, W), alto).map(([i]) => i), e, solMae);
   const moitas = moitasMae(g, nos.T, solMae, A.MAE_MIN, recife.plantas ? recife.plantas.length : 0), nTri = moitas.cacho;
   if (recife.plantas) recife.plantas.push(...moitas.plantas);
-  const nSol = maesBacteria(g, nos.S, ESPECIE.SOLUBILIZADORA, 'solubilizadora', solMae, A.MAE_MIN), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
+  const nSol = maesBacteria(g, nos.S, ESPECIE.SOLUBILIZADORA, 'solubilizadora', solMae, A.MAE_MIN);
+  // Lote 26: o Fusarium não é mais crosta nem língua posta; a língua (as células rente à lateral) é o
+  // ponto de chegada do crescimento pela galeria (depois da água; fusario.js).
   const lingua = linguaDoFusarium(g, nos.Fu, solMae);
   // A2: o fundo do lago desce até a barragem (a carga de profundidade escorrega até ela).
   const cova = fundoQueDesce(g);
@@ -796,8 +799,17 @@ function tentar(s, semente, op, registro, tentativa) {
   for (const p of j2) ninhoPonta = Math.max(ninhoPonta, perto(distancias(g.mat, W, H, p.x, p.y, 400), ponta.x, ponta.y));
   let desvioNinho = 1e9;
   for (let i = 0; i < N; i++) if (g.funcao[i] === FUN.DESVIO) { const x = i % W, y = (i - x) / W; desvioNinho = Math.min(desvioNinho, Math.hypot(x - nin.x, y - nin.y) - nin.rx); }
+  // Lote 26: o Fusarium cresce da câmara-mãe pela galeria até a língua (fusario.js); só os dados do
+  // crescimento (a partida põe as células com o relógio).
+  const canal = f => f === FUN.GARGALO || f === FUN.FUNIL || f === FUN.CALHA || f === FUN.TRANSBORDO || f === FUN.DESVIO || f === FUN.QUEDA || f === FUN.LAGO || f === FUN.ACIDO;
+  const eixoLat = [];
+  for (let k = 0; k < ponta.eixo.length; k += 2) eixoLat.push(ponta.eixo[k + 1] * W + ponta.eixo[k]);
+  const fusario = fusarioDaFase(g, nos.Fu, lingua.celulas, eixoLat, canal, solMae);
+  if (fusario) fusario.lateral = ponta.id;
+  const nFus = fusario ? fusario.noCamara : 0;
   // Garantias.
   const falta = [];
+  if (!fusario) falta.push('o Fusarium não chega à lateral pela galeria');
   if (lago.cel.length < 6000) falta.push(`lago com ${lago.cel.length} células`);
   if (acido.cel.length < A.ACIDO_MIN) falta.push(`ácido com ${acido.cel.length}`);
   if (nTri < A.MAE_MIN) falta.push(`Trichoderma com ${nTri}`);
@@ -846,7 +858,7 @@ function tentar(s, semente, op, registro, tentativa) {
     recife, validacao: v, registro, dia, plano, raizesProntas: raizes, lateral: ponta, pecas, alvos, margem: g.margem,
     lago: { ...g.lago, nivel: lago.nivel, n: lago.cel.length }, acido: { ...g.acido, nivel: acido.nivel, n: acido.cel.length },
     barragem: { ...bar, largura, n: nBar }, tampao: { ...g.tampao, n: nTam }, funil: g.funil, sobTampao: g.sobTampao, bacia: bac, ninho: nin,
-    nos, j2, cistos, acaros, bacterias, lingua, boca: g.boca,
+    nos, j2, cistos, acaros, bacterias, lingua, fusario, boca: g.boca,
     medidas: { barragemPonta, ninhoPonta, desvioNinho: Math.round(desvioNinho), lago: lago.cel.length, acido: acido.cel.length, trichoderma: nTri, solubilizadora: nSol, fusarium: nFus },
   };
 }
@@ -865,16 +877,7 @@ function linguaDoFusarium(g, no, sol) {
     const [nx, ny] = lado(k);
     for (const d of [lt.raio + 1, lt.raio + 2, -(lt.raio + 1), -(lt.raio + 2)]) poe(Math.round(e[2 * k] + nx * d), Math.round(e[2 * k + 1] + ny * d));
   }
-  // O veio, do começo da língua até o teto da câmara-mãe, pelo solo (2 células de largura).
-  const [nx0, ny0] = lado(k0), xa = Math.round(e[2 * k0] + nx0 * (lt.raio + 2)), ya = Math.round(e[2 * k0 + 1] + ny0 * (lt.raio + 2));
-  const xb = no.x, yb = no.y - no.ry + 4, Lh = Math.max(Math.abs(xb - xa), Math.abs(yb - ya));
-  for (let s = 0; s <= Lh; s++) {
-    const off = ((ruido(g.seed, s, 0, 16, 985) - 128) * 6) >> 7;
-    const x = xa + Math.round((xb - xa) * s / Lh) + off, y = ya + Math.round((yb - ya) * s / Lh);
-    poe(x, y); poe(x + 1, y);
-  }
   const lista = [...cel];
-  colonia(g, lista, ESPECIE.FUSARIUM, sol);
   const ex = e[2 * n - 2], ey = e[2 * n - 1];
   let d = 1e9;
   for (const i of lista) { const x = i % W, y = (i - x) / W; d = Math.min(d, Math.hypot(x - ex, y - ey)); }

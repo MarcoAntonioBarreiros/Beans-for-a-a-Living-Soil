@@ -711,7 +711,8 @@ export class Raizes {
     if (w.mat[i] !== M.RAIZ || !this.dono[i]) return false;
     const r = this.ramos[this.dono[i] - 1];
     if (r.estado !== VIVA || r.podre) return false;
-    r.podre = { fila: [i], visto: new Set([i]), n: 0, t0: w.tick };
+    // feitas: as células já apodrecidas, em ordem (o Fusarium da fase da água cobre a raiz junto).
+    r.podre = { fila: [i], visto: new Set([i]), n: 0, t0: w.tick, feitas: [] };
     // Com this.podreT (fase da água), a podridão tem prazo: o alvo é o que ela alcança (pela tira, em
     // vizinhança 4) até a fração de morte, e o ritmo é o alvo dividido pelo prazo.
     if (this.podreT) {
@@ -734,7 +735,7 @@ export class Raizes {
       if (!this.minha(w, r, i)) continue;
       w.cr[i] = (w.cr[i] + 2 * cr) / 3 | 0; w.cg[i] = (w.cg[i] + 2 * cg) / 3 | 0; w.cb[i] = (w.cb[i] + 2 * cb) / 3 | 0;
       w.touch(i % W, w.top + Math.floor(i / W));
-      p.n++;
+      p.n++; p.feitas?.push(i);
       for (let k = 0; k < 8; k += 2) {
         const j = i + N4[k] + N4[k + 1] * W;
         if (j >= 0 && j < w.mat.length && !p.visto.has(j) && this.minha(w, r, j)) { p.visto.add(j); p.fila.push(j); }
