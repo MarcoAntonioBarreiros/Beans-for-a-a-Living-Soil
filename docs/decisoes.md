@@ -3484,6 +3484,66 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
 - Testes (tests/cacador.test.js): onde nascem; as mesmas ações dão o mesmo resultado; grudam,
   pesam, afundam com 4 e sugam; com 3 boia mais fundo e com 4 afunda; grudado fora d'água seca em ~5 s.
 
+## 12/12/2026 — Os três tiros do colêmbolo, cada um com a sua cara (pedido do Marco de 12/12/2026; substitui as escalas de lançador 1 e 2)
+
+O espetáculo é só desenho; a matéria de cada tiro é a de sempre (decisão do Marco: "é visual... efeito
+espetacular sem massa"; as sementes que colonizam continuam as mesmas). As partículas de desenho
+(`src/sim/desenho.js`) andam pelo mundo de verdade a cada tique (batem na parede, no teto e no chão,
+grudam, escorrem, pingam, quicam), mas nunca o escrevem: não entram no livro-caixa, não reagem, não
+molham, não colonizam e não gastam vaga nem número de série das partículas de verdade. Elas enxergam a
+água, mas não a empurram: a gota de desenho que cai numa poça se mistura (some), sem fazer onda.
+
+- **Efeito quente** (`EFEITO_QUENTE`): o de antes do tiro de ar (brasas, carvões com rastro curvo,
+  clarão), guardado com nome próprio, com cor e tamanho por parâmetro (`desenho.quente(w, x, y, cor,
+  tamanho)`). As brasas ficam na cor dada, nunca brancas; não acendem nada. O clarão dele tem duração,
+  raio e cor próprios (luz.js: `uFlashCor`). Usado na explosão de esporos; reservado para o gás
+  inflamado e a barragem rompendo (depois).
+- **Tiro de ar, fogo de artifício** (`TIRO_AR`; Marco, com a imagem do Noita: "parece um fogo de
+  artifício"): a receita é a dos fogos do Miguelito (`Miguelito-e-o-feij-o`,
+  `src/render/physics-particles.js`, `fireworks`). No impacto, 64 faíscas e 8 brasinhas saem em
+  estrela, 1,5 × mais abertas na horizontal, freiam forte e pairam caindo em arco; rastro contínuo
+  pelas últimas 16 posições, da cor da ponta ao vermelho e ao marrom, nunca preto (Marco). Os pedaços
+  de verdade da cratera voam incandescentes (ponta laranja esfriando, rastro de até 14 células) só no
+  desenho; quantos são e como caem não muda. A poeira branca da explosão saiu (`P.EXPLO_DUST` = 0,
+  pedido do Marco); o clarão da explosão ficou como era (Marco: "deixa como está"). Energia, raio,
+  dano e a carga de profundidade não mudam. Tentativa reprovada: as faíscas só para os dois lados
+  ("franja de cachorro").
+- **Água** (`ESPIRRO`): a dose de verdade sai como hoje, em jato. Junto, só desenho: um leque largo
+  na boca; onde o tiro bate, 250 gotas se abrem como tinta jogada (rente à superfície para os dois
+  lados, parte contra ela e parte para fora); ricocheteiam uma vez e escorrem. Vivem 1 a 3 s.
+- **Ácido** (`ESPIRRO`, `ACIDO_*` e `CAMPO_*`; Marco: "cara de líquido, não poeirinha; coeso"; "bate
+  e volta na direção contrária de onde bateu"): onde a cápsula bate, 180 gotas de desenho voltam da
+  superfície na direção refletida do tiro, num cone de ±0,4 rad, juntas no começo (lâmina) e se
+  afastando (dedos, gotas). O desenho não pinta gota por gota: cada gota soma no campo uma mancha
+  esticada pela velocidade e só se pinta onde o campo passa do corte (metaballs, a técnica de líquido
+  de partículas dos jogos e da computação gráfica): perto, as gotas se fundem com borda lisa; longe,
+  afinam e se partem; as gotas vão em 6 dedos (a lâmina se rompe em dedos) e poucas rápidas na frente
+  com o grosso lento atrás, para o jato esticar em vez de inchar. O ácido anda em meia velocidade (o
+  Marco aprovou o vídeo em meia velocidade). Junto com a massa saem 110 respingos soltos num leque
+  largo, e a massa vai soltando respingos para trás no voo; cada respingo é uma gotinha com rastro
+  curto, do lilás ao violeta escuro, nunca preto (Marco: "tem que ter partícula junto com a massa").
+  Sombra pela forma da massa (borda de cima clara, de baixo violeta escuro). A gota
+  é viscosa como a de verdade (gruda, pinga do teto, escorre na parede) e no calcário solta bolhas de
+  desenho sem gastar calcário. Reprovados antes: gotinhas soltas ("poeirinha"), fitas com rastro
+  ("faixas", "quadrado") e bolotas soltas ("espuma").
+- **Bactéria e fungo** (`ESPOROS`): a dose de verdade (8 células) gruda onde bateu e vira a forma,
+  como hoje. Onde ela bate: o efeito quente na cor da espécie (tamanho 0,25) e 500 grãos que voam até
+  ~30 células e pintam chão, parede e teto; a tinta fica ~9 s e apaga no último ~3 s. Aqui e ali a
+  tinta vira um brotinho de 3 a 5 células (só desenho).
+- **Gás**: sem mudança.
+- Saíram as bolhas de desenho da versão 2 em cada efervescência de verdade (centenas por tiro, todo o
+  canal ficava branco) e a baforada de desenho do gás.
+- Testes (`tests/desenho.test.js`): ligado ou desligado, o mundo fica idêntico e o livro fecha (com os
+  três tiros e uma explosão); num canal de 16, o espirro de água toca as duas paredes e o teto; o ácido
+  que bate na parede volta para o lado de onde veio; a gota de ácido de desenho no calcário efervesce e não gasta calcário; a explosão de esporos
+  pinta chão, paredes e teto até ~30 células e some. Nenhum teste existente mudou de número.
+- Painel (fase da água, semente 1, tampão; 3 tiros de cada tipo e 1 explosão do lançador, cada um numa
+  cena nova, 240 tiques; pico de partículas de verdade / pico de desenho / tempo da simulação):
+  ácido 366 / 0 / 4,8 s antes, 366 / 554 / 5,0 s depois; água 123 / 0 / 2,9 s antes, 123 / 530 / 3,2 s
+  depois; Trichoderma 8 / 0 / 2,6 s antes, 8 / 2.545 / 2,9 s depois; ar (3 tiros) 4.956 / 0 / 2,8 s
+  antes, 1.056 / 44 / 3,2 s depois; explosão do lançador 1.878 / 0 / 2,7 s antes, 578 / 13 / 2,9 s
+  depois. O teto do desenho é 16.000.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -27,6 +27,7 @@ import { Protozoarios, CISTO, AMEBA } from './protozoarios.js';
 import { Acaros } from './acaro.js';
 import { Fezes } from './fezes.js';
 import { Clima } from './clima.js';
+import { Desenho } from './desenho.js';
 import { CLIMA, RAIZ_P1, FASE_AGUA } from './params.js';
 
 // Fase da água: o colêmbolo começa no chão da Entrada, ao lado do abrigo (a oeste do meio dela).
@@ -64,6 +65,8 @@ export class Simulation {
     this.fluids = world.fluid ? new Fluids(world) : null;
     // Partículas livres (M3), também só com os fluidos: respingo, explosão, chuva em gotas, lançador.
     this.particles = world.fluid ? (world.parts = new Particles(world)) : null;
+    // Escala de lançador v2: partículas só de desenho, à parte (desenho.js; nunca escrevem o mundo).
+    if (this.particles) world.desenho = new Desenho();
     // Reações (M4), pela tabela de reacoes.js.
     this.reactions = this.particles ? new Reactions(world, this.particles) : null;
     if (this.reactions) this.reactions.air = this.fluids?.air ?? null;
@@ -274,6 +277,7 @@ export class Simulation {
     this.clima?.chover(w);
     this.fluids?.run(w);
     this.particles?.run(w);
+    w.desenho?.run(w);
     this.reactions?.run(w);
     this.anoxia?.run(w);
     this.water.run(w);

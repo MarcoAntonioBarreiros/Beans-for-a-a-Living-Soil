@@ -77,6 +77,7 @@ export class Panel {
       'Descartados  '+this.clock.dropped+'   ·   páginas frias '+w.cold.size,
       'Memória da grade  '+fmt(mb)+' MiB   ·   saldo de água '+balance(w),
       ...(w.parts?['Partículas  '+w.parts.n+' (pico '+w.parts.peak+' / teto '+w.parts.max+')']:[]),
+      ...(w.desenho?['Desenho  '+w.desenho.n+' (pico '+w.desenho.peak+' / teto '+w.desenho.max+')']:[]),
       'Semente  '+w.seed+'   ·   tique '+w.tick+(this.bench?'   ·   '+Math.floor(this.total.time/1000)+' s':''),
     ].join('\n');
   }

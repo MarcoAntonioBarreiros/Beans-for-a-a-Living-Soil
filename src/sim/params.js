@@ -111,11 +111,12 @@ export const P = Object.freeze({
   // Explosão física (ar comprimido): raio, energia no centro, quanto o que está no caminho bloqueia
   // (vezes a dureza), quanto a energia que sobra vira velocidade (/256 por unidade) e o empurrão
   // para cima. A dureza de cada material está em HARD.
-  // A explosão (ar comprimido, bolsão de gás) é fria: solta EXPLO_DUST grãos de poeira (sem massa,
+  // A explosão (ar comprimido, bolsão de gás) é fria: solta EXPLO_DUST grãos de poeira (sem massa;
+  // 1.600 até 12/12/2026; zero desde então, a pedido do Marco, para ver os pedaços do TIRO_AR,
   // na cor do que estourou, sem brilho), com velocidade de EXPLO_DUST_V a 2 × EXPLO_DUST_V. A poeira
   // vive DUST_LIFE + até DUST_LIFE_VAR tiques, cai devagar (DUST_G) e freia no ar (DUST_DRAG).
   EXPLO_RADIUS: 30, EXPLO_ENERGY: 320, EXPLO_BLOCK: 1, EXPLO_KICK: 26, EXPLO_UP: 300,
-  EXPLO_DUST: 1600, EXPLO_DUST_V: 1000, DUST_LIFE: 25, DUST_LIFE_VAR: 35, DUST_G: 30, DUST_DRAG: 26,
+  EXPLO_DUST: 0, EXPLO_DUST_V: 1000, DUST_LIFE: 25, DUST_LIFE_VAR: 35, DUST_G: 30, DUST_DRAG: 26,
   // Lançador: velocidade por célula arrastada (/256 por tique). Cápsula d'água: gotas, velocidade
   // e abertura do leque, e quanto da velocidade do tiro (refletida) ele guarda (/256). Faísca química: quantas, vida em tiques, velocidade, restituição.
   // PROJ_G: gravidade do projétil (o tiro quase reto; o resto das partículas usa PART_G).
@@ -284,6 +285,115 @@ export const PERMEABILITY = Uint8Array.of(9, 8, 4, 9, 9, 0, 0, 0, 8, 9, 0, 9, 0,
 // Ferramenta Cavar (G1b): chance 1/CAVA de tirar a célula a cada passada do pincel; 0 = não cava.
 // O compactado é muito duro de cavar; quartzo e concreção, mais ainda; o coprólito é firme.
 export const CAVA = Uint8Array.of(1, 1, 1, 1, 1, 1, 8, 0, 1, 2, 10, 1, 1, 1, 1, 12, 1, 1, 0);
+
+// Os três tiros do colêmbolo, cada um com a sua cara (Marco, 12/12/2026). Tudo aqui é só desenho
+// (src/sim/desenho.js): partículas que andam pelo mundo de verdade (batem, grudam, escorrem, pingam,
+// quicam) e nunca o escrevem. Não entram no livro-caixa, não reagem, não colonizam e não ocupam vaga
+// das partículas de verdade. A matéria de cada tiro é a de sempre. Vidas em tiques (30 por segundo);
+// velocidades em 1/256 de célula por tique.
+//
+// Efeito quente (era o tiro de ar da versão 2; guardado com nome próprio, com cor e tamanho por
+// parâmetro). Usado na explosão de esporos; reservado para o gás inflamado e a barragem rompendo.
+// - BRASAS brasas, a BRASA_V a 2 × BRASA_V, vida BRASA_VIDA + até BRASA_VIDA_VAR, rastro reto de até
+//   RASTRO_BRASA células, na cor dada (um pouco mais clara) esfriando para o escuro; nunca brancas;
+//   brilham BRASA_BRILHO da rampa de incandescência (até BRASA_TETO dela).
+// - CARVOES carvões em leque para cima, a CARVAO_V a 2 × CARVAO_V, vida CARVAO_VIDA + até
+//   CARVAO_VIDA_VAR, quicam com CARVAO_QUICA/256; rastro fino que segue o arco das últimas
+//   RASTRO_CARVAO posições (até RASTRO_CELULAS células).
+// - Clarão: CLARAO_MS ms, raio final CLARAO_R1, bola CLARAO_BOLA, luz CLARAO_LUZ; COR (0 a 255) é a
+//   de referência (laranja); quem chama passa a sua.
+// - Não acendem nada (quem acende continua sendo a faísca química).
+export const EFEITO_QUENTE = Object.freeze({
+  BRASAS: 900, BRASA_TETO: 0.72, BRASA_V: 1300, BRASA_VIDA: 40, BRASA_VIDA_VAR: 70, RASTRO_BRASA: 6,
+  BRASA_BRILHO: 0.15,
+  CARVOES: 60, CARVAO_V: 1100, CARVAO_VIDA: 30, CARVAO_VIDA_VAR: 40, CARVAO_QUICA: 140, RASTRO_CARVAO: 5, RASTRO_CELULAS: 40,
+  CLARAO_MS: 650, CLARAO_R1: 64, CLARAO_BOLA: 1.1, CLARAO_LUZ: 4.5,
+  COR: [255, 140, 40],
+});
+// Tiro de ar (Marco, 12/12/2026, com a imagem do Noita: "parece um fogo de artifício"). A receita é
+// a dos fogos do Miguelito (Miguelito-e-o-feij-o, src/render/physics-particles.js, fireworks): no
+// impacto, FAISCAS faíscas saem em todas as direções, abertas para os lados (LARGURA × na horizontal;
+// Marco: abrir o arco; as que dão na rocha apagam), e o arrasto forte (ARRASTO/256 por tique) as
+// freia até quase parar, enquanto a gravidade leve G as curva para baixo: saem rápidas e "pairam"
+// caindo devagar. Cada uma alcança ALCANCE_MIN a ALCANCE_MAX células e vive
+// VIDA a VIDA + VIDA_VAR tiques. O rastro é a linha pelas últimas CAUDA posições (uma por tique):
+// a cor vai da cabeça para VERMELHO e termina em MARROM, nunca preto (Marco); ao apagar, a cauda
+// encurta. A cabeça é luz
+// (BRILHO, 0 a 255); 1 em BRILHANTE tem a cabeça branco-quente e brilha o dobro. Mais BRASAS faíscas
+// curtas perto do centro (CLARAO: clarão quente extra; 0 = só o da explosão). Os pedaços de verdade da
+// cratera (Marco: a ponta do arco é pedra incandescente) voam incandescentes: ponta em PEDRA_COR,
+// esfriando até a cor do material em PEDRA_QUENTE tiques, brilho PEDRA_BRILHO (baixo: são ~170 pedaços)
+// e rastro pelo caminho de até PEDRA_RASTRO células; quantos são, para onde voam e onde caem não
+// muda (só o desenho). CORES: a paleta (laranja, como a imagem). Só desenho: não acendem nada. A poeira branca da explosão saiu (P.EXPLO_DUST = 0).
+// Energia, raio, dano, os pedaços de verdade e a carga de profundidade não mudam.
+export const TIRO_AR = Object.freeze({
+  FAISCAS: 64, BRASAS: 8, ALCANCE_MIN: 30, ALCANCE_MAX: 55, ARRASTO: 14, G: 12, LARGURA: 1.5,
+  VERMELHO: [210, 60, 20], MARROM: [105, 48, 24],
+  VIDA: 42, VIDA_VAR: 24, CAUDA: 16, CABECA: 0.39, BRILHO: 120, BRILHANTE: 4,
+  CORES: [[255, 176, 80], [255, 224, 160], [255, 138, 48], [255, 200, 110]], CLARAO: 0,
+  PEDRA_COR: [255, 160, 60], PEDRA_QUENTE: 50, PEDRA_BRILHO: 30, PEDRA_RASTRO: 14,
+});
+// Água e ácido: o espirro de balde. A dose de verdade sai como hoje (a água em jato, o ácido em
+// cápsula) e vai para onde foi mirada. Junto, só desenho:
+// - a água sai da boca também num leque largo de GOTAS_BOCA gotas (ABRE_BOCA radianos de abertura);
+// - onde o tiro bate (o 1º impacto do jato d'água; o estouro da cápsula de ácido), GOTAS_BALDE gotas
+//   se abrem como tinta jogada: ao longo da superfície até ±BALDE_LADO (mais BALDE_LEVA/256 do que o
+//   tiro trazia de lado), para fora dela até BALDE_FORA (as de pouco "fora" voltam contra ela até
+//   BALDE_ENCOSTA e grudam perto do impacto: a mancha), e para cima até BALDE_SOBE.
+// - Cada gota faz o que o seu líquido faz (desenho.js copia particles.js): a de água ricocheteia uma
+//   vez, gruda de lado e escorre; a de ácido é viscosa, gruda no teto (ACID_HOLD) e pinga, escorre
+//   na parede a ACID_CREEP. Vivem GOTA_VIDA + até GOTA_VIDA_VAR tiques (1 a 3 s). Grudando onde já há
+//   gota de desenho, procura até ESPALHA células livres ao lado. A de ácido no calcário solta FERVE
+//   bolhas de desenho (sem gastar calcário); a efervescência de verdade fica como era.
+// - A gota de ácido de desenho brilha ACIDO_BRILHO em voo e ACIDO_BRILHO_GRUDADA grudada (a de
+//   verdade, LUZ.GOTA_ACIDO: são centenas e juntas estourariam no branco).
+// - Bolhas: sobem a BOLHA_V, vida BOLHA_VIDA + até BOLHA_VIDA_VAR, estouram no que batem.
+// FX_MAX: teto da lista de desenho (cheia, a nova não nasce).
+// Ácido (Marco, 12/12/2026; desenho por campo somado, depois de estudar como se faz líquido em VFX):
+// no impacto, ACIDO_N gotas voltam da superfície na direção refletida do tiro (a parte contra a
+// superfície inverte com peso ACIDO_FORA, a de lado continua), num cone de ±ACIDO_ABRE/2 rad, em ACIDO_DEDOS dedos (folga ±ACIDO_DEDO_FOLGA/2), de
+// ACIDO_ESTICA a 1 × ACIDO_V, a fração elevada a ACIDO_CURVA (poucas rápidas, o grosso lento): saem juntas (lâmina) e se afastam (dedos, gotas). O desenho não pinta
+// gota por gota: cada gota soma no campo uma mancha de raio CAMPO_R, esticada na direção do voo
+// (1 + |v| × CAMPO_ALONGA, até CAMPO_ALONGA_MAX), e só se pinta a célula onde o campo passa de
+// CAMPO_CORTE (metaballs): gotas perto se fundem com borda lisa, afastando afinam e se partem.
+// Sombra pela forma da massa: borda de cima ACIDO_CLARO, miolo ACIDO_COR, borda de baixo ACIDO_FIM
+// (nunca preto); brilho baixo (ACIDO_LUZ). Grudadas continuam no campo (poça, fio que escorre); duram
+// ACIDO_VIDA + até ACIDO_VIDA_VAR tiques.
+export const ESPIRRO = Object.freeze({
+  ACIDO_N: 120, ACIDO_V: 750, ACIDO_ABRE: 0.8, ACIDO_FORA: 1, ACIDO_ESTICA: 0.25, ACIDO_CURVA: 1.5,
+  ACIDO_DEDOS: 6, ACIDO_DEDO_FOLGA: 0.05,
+  // O ácido anda em meia velocidade (Marco gostou do vídeo em meia velocidade, 12/12): ACIDO_V e
+  // CAMPO_ALONGA ajustados e, em voo, ACIDO_G em vez de P.PART_G (um quarto). Junto com a massa saem
+  // ACIDO_RESPINGOS gotinhas soltas (fora do campo, 1 célula), num cone ACIDO_RESPINGO_ABRE mais
+  // largo, a ACIDO_RESPINGO_V × ACIDO_V: os respingos caem junto; o gotejamento grudado continua.
+  ACIDO_G: 32, ACIDO_RESPINGOS: 110, ACIDO_RESPINGO_ABRE: 2.6, ACIDO_RESPINGO_V: [0.3, 1.5],
+  // Rastro de respingos: nos primeiros ACIDO_SOLTA_TIQUES do voo, cada gota da massa solta um respingo
+  // com chance ACIDO_SOLTA_P por tique (fica para trás: ACIDO_SOLTA_V da velocidade, ± ACIDO_SOLTA_JIT
+  // de lado), que vive ACIDO_SOLTA_VIDA + até ACIDO_SOLTA_VIDA tiques. Respingo voando: cabeça
+  // ACIDO_CLARO e rastro de até ACIDO_RASTRO células, do ACIDO_COR ao ACIDO_FIM (nunca preto).
+  ACIDO_SOLTA_TIQUES: 24, ACIDO_SOLTA_P: 0.07, ACIDO_SOLTA_V: 0.55, ACIDO_SOLTA_JIT: 160, ACIDO_SOLTA_VIDA: 50,
+  ACIDO_RASTRO: 4,
+  ACIDO_VIDA: 200, ACIDO_VIDA_VAR: 100,
+  CAMPO_R: 1.6, CAMPO_CORTE: 0.5, CAMPO_ALONGA: 1 / 150, CAMPO_ALONGA_MAX: 4,
+  ACIDO_COR: [125, 45, 200], ACIDO_CLARO: [205, 150, 255], ACIDO_FIM: [80, 30, 140], ACIDO_LUZ: 10,
+  FX_MAX: 16000,
+  GOTAS_BOCA: 150, ABRE_BOCA: 1.1,
+  GOTAS_BALDE: 250, BALDE_LADO: 2200, BALDE_LEVA: 180, BALDE_FORA: 1000, BALDE_ENCOSTA: 400, BALDE_SOBE: 300,
+  GOTA_VIDA: 30, GOTA_VIDA_VAR: 60, ESPALHA: 6, FERVE: 2,
+  BOLHA_V: 140, BOLHA_VIDA: 25, BOLHA_VIDA_VAR: 30,
+  ACIDO_BRILHO: 40, ACIDO_BRILHO_GRUDADA: 14,
+});
+// Bactéria e fungo: a explosão de esporos. A dose de verdade (8 células) gruda onde bateu e vira a
+// forma, como hoje. Onde ela bate, só desenho: o efeito quente na cor da espécie (TAMANHO) e POEIRA
+// grãos que voam até ~30 células (a V, em todas as direções, um pouco para cima, SOBE; caem com G e
+// freiam com ARRASTO) e pintam chão, parede e teto; a tinta fica TINTA_VIDA tiques e apaga nos
+// últimos TINTA_SOME (~10 s ao todo). Grudando onde já há tinta, procura até ESPALHA células livres.
+// Uma em BROTO vira um brotinho de 3 a 5 células (só desenho).
+export const ESPOROS = Object.freeze({
+  TAMANHO: 0.25, POEIRA: 500, V: 2600, SOBE: 300, G: 26, ARRASTO: 14,
+  TINTA_VIDA: 270, TINTA_SOME: 90, ESPALHA: 10, BROTO: 14,
+});
+
 
 // Luz da cena pintada (M5). Só desenho: nada aqui é lido pela simulação, e mudar estes valores não
 // muda o hash. Ficam aqui para serem ajustados junto com os outros parâmetros (pedido do Marco).
