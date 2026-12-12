@@ -197,7 +197,7 @@ export class Reactions {
   impact(w, parts, k, hx, hy, blockX, blockY, speed) {
     const j = at(w, hx, hy);
     if (j < 0 || parts.mat[k] !== M.AGUA) return 0;
-    const h = hash(w.seed, w.tick, parts.id[k], 92);
+    const h = hash(w.seed, w.tick, parts.sem[k], 92);
     for (const e of REACOES) {
       if (!e.impacto || !e.b(w, j)) continue;
       if (e.impacto === 'gota-de-cima' && !(blockY && parts.vy[k] > 0 && speed >= P.SEAL_V)) continue;

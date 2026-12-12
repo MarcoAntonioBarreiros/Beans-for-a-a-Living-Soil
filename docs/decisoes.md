@@ -3574,3 +3574,38 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
   São 4 pés no broto, 5 ou 6 no jovem, 6 ou 7 no adulto e 7 a 9 no velho. O broto tem pelo menos 19 de altura,
   porque abaixo disso o leque vira um tufo sem forma.
 - O desenho anterior está guardado no histórico do git (o commit anterior a este).
+
+## 2026-12-12 — Semente própria das partículas (agua-a2.1)
+
+- Por quê: a bacia da cheia mudava de 0 a 4.387 só deslocando o contador global de partículas antes do tiro. Os
+  sorteios das partículas usavam `this.id`, que é o número de série global (`this.serial++` em `spawn`). Qualquer
+  partícula nascida em qualquer lugar do mapa (esporo, gota, poeira) mudava todos os sorteios seguintes.
+- Agora cada partícula tem `sem[k]`, tirada de onde e quando ela nasce: a semente do mundo, o tique, a célula de
+  origem e a ordem dela naquela célula, naquele tique. Os 10 sorteios de `particles.js` e o de `reacoes.js`
+  (o canal 92) usam `sem[k]`. O `id` continua único, porque é chave das doses da cápsula (`doses`) e dos tiros
+  das cargas (`cargas.js`, `tiros`).
+- Conferência: o tiro de baixo na barragem (semente 1) dá exatamente a mesma bacia com o contador deslocado em 0,
+  1, 2, 3, 7, 20 e 100 (1.200 atirando no tique 0, 4.304 com 30 de espera). Com a vegetação antiga e com a nova,
+  tapando a galeria de tiro do mesmo jeito, os 21 tiros diferem de 0 a 7 células na bacia: é o que sobra da ordem das
+  partículas na lista, que esta mudança não toca.
+- O tique 0 não é especial. Atirando no tique 0 com 10 sementes de sorteio diferentes, a bacia passou de 3.800 nas
+  10. A semente 1 é que tem, a partir do tique 2, uma sequência de sorteios da água ruim. Os sorteios da água vão
+  pelo tique, então repetir o tiro no tique 0 repetia a mesma sequência. Mesmo assim, o teste do tiro na barragem
+  agora deixa o mundo rodar 30 tiques antes do tiro, como no jogo.
+- Ficam com contador global, fora desta mudança: fezes (`fezes.js`), ácaros (`acaro.js`), nematoides
+  (`nematoide.js`), protozoários (`protozoarios.js`) e sangue (`sangue.js`).
+- Achado para o Marco decidir (a geometria não mudou): na vegetação antiga, uma moita na boca da galeria de tiro
+  (x 1032–1050, linhas 276–295) tapava a galeria por acaso. Sem ela, no tiro de cima, a enxurrada passa a corcova
+  e 900 a 1.400 células de água ficam presas na galeria. A bacia fica abaixo de 3.000 em 10 de 12 rodadas; com a
+  moita trocada por pedra, passa nas 12.
+- Testes (suíte inteira: 239 de 241). Nenhum teste fixava número do sorteio antigo; nenhum foi afrouxado. Mudou
+  só `tests/agua.test.js`, "tiro de ar na barragem": 30 tiques de espera antes do tiro. Passam agora os que
+  falhavam: esse, "A2 — boiando quando a barragem abre" e "Trichoderma no caminho para a frente" (fusário).
+  Continuam falhando, sem mexer no teste:
+  - "A2 — tiro de ar para baixo da superfície do lago (3 pontos)": dx 0, bacia com 2.987. É a água presa na
+    galeria de tiro (o achado acima).
+  - "bancada E1 — ... nenhum bicho entra no sólido", no experimento das fezes: um ácaro sobre grãos de
+    matéria orgânica e areia boiando na chuva, em (31–33, 45–47), nos tiques 76, 80 e 98. Quando a água embaixo
+    se mexe, o grão deixa de contar como "caindo" e vira sólido dentro do casco. Os grãos já estavam lá; a chuva
+    caiu diferente com o sorteio novo. É fragilidade do contato do ácaro com grão boiando (`acaro.js` e
+    `colembolo.js`, `caindo`), não das partículas.

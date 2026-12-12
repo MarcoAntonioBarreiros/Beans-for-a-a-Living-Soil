@@ -34,7 +34,11 @@ export class Particles {
   constructor(w, max = P.PART_MAX) {
     this.max = max; this.n = 0; this.serial = 0; this.peak = 0;
     const I = () => new Int32Array(max), B = () => new Uint8Array(max);
-    this.x = I(); this.y = I(); this.vx = I(); this.vy = I(); this.id = I();
+    this.x = I(); this.y = I(); this.vx = I(); this.vy = I(); this.id = I(); this.sem = I();
+    // Semente de sorteio de cada partícula: vem de onde e quando ela nasceu (semente do mundo, tique,
+    // célula de origem e a ordem dela naquela célula), não do contador global. Assim o que nasce longe
+    // não muda os sorteios daqui. `id` segue único (chave das doses e dos tiros).
+    this.semTick = -1; this.semConta = new Map();
     this.mat = B(); this.wat = B(); this.cr = B(); this.cg = B(); this.cb = B();
     this.org = B(); this.int = B(); this.eps = B(); this.sol = B(); this.solk = B();
     this.kind = B(); this.carga = B(); this.bounce = B(); this.glow = B();
@@ -68,18 +72,26 @@ export class Particles {
     const k = this.n++;
     if (this.n > this.peak) this.peak = this.n;
     this.x[k] = x; this.y[k] = y; this.vx[k] = vx; this.vy[k] = vy; this.id[k] = this.serial++;
+    this.sem[k] = this.semente(x, y);
     this.mat[k] = this.wat[k] = this.cr[k] = this.cg[k] = this.cb[k] = 0;
     this.org[k] = this.int[k] = this.eps[k] = this.sol[k] = this.solk[k] = 0;
     this.kind[k] = kind; this.carga[k] = this.bounce[k] = this.glow[k] = 0;
     this.stick[k] = 0; this.age[k] = 0; this.life[k] = 0;
     return k;
   }
+  // Semente da partícula que nasce agora em (x, y) (em 1/256 de célula).
+  semente(x, y) {
+    const w = this.w, t = w ? w.tick : 0, cel = Math.imul(y >> 8, 65536) + (x >> 8);
+    if (t !== this.semTick) { this.semTick = t; this.semConta.clear(); }
+    const n = this.semConta.get(cel) || 0; this.semConta.set(cel, n + 1);
+    return hash(hash(w ? w.seed : 0, t, cel, 77), t, n, 78) | 0;
+  }
   remove(k) {
     // Uma cápsula do colóforo que some sem estourar (saiu do mundo) leva a água para fora do livro.
     if (this.doses.size && this.doses.has(this.id[k])) { this.w.ledger.removida += this.doses.get(this.id[k]).agua; this.doses.delete(this.id[k]); }
     const last = --this.n;
     if (k === last) return;
-    for (const a of [this.x, this.y, this.vx, this.vy, this.id, this.mat, this.wat, this.cr, this.cg, this.cb,
+    for (const a of [this.x, this.y, this.vx, this.vy, this.id, this.sem, this.mat, this.wat, this.cr, this.cg, this.cb,
       this.org, this.int, this.eps, this.sol, this.solk, this.kind, this.carga, this.bounce, this.glow,
       this.stick, this.age, this.life]) a[k] = a[last];
   }
@@ -194,7 +206,7 @@ export class Particles {
   // A cápsula de ar k entra na água em (x, y): sai da lista de partículas e vira carga.
   mergulhar(w, k, x, y) {
     const s = Math.min(P.PROF_VMAX, ((abs(this.vx[k]) + abs(this.vy[k])) * P.PROF_V0) >> 8);
-    this.profundas.push({ x, y, s, a: 0, d: sign(this.vx[k]), parado: 0, idade: 0, id: this.id[k], fundo: false, bolhas: [] });
+    this.profundas.push({ x, y, s, a: 0, d: sign(this.vx[k]), parado: 0, idade: 0, id: this.id[k], sem: this.sem[k], fundo: false, bolhas: [] });
     this.remove(k);
   }
   afundar(w) {
@@ -207,7 +219,7 @@ export class Particles {
       c.idade++;
       // Bolhas (só desenho): sobem até sair da água.
       for (let b = c.bolhas.length - 1; b >= 0; b--) { const q = c.bolhas[b]; q.t++; if (q.t & 1) q.y--; if (!agua(q.x, q.y) || q.t > 90) c.bolhas.splice(b, 1); }
-      if (c.idade % P.PROF_BOLHA === 0 && c.bolhas.length < 12) c.bolhas.push({ x: c.x + ((hash(w.seed, c.id, c.idade, 120) % 3) - 1), y: c.y - 1, t: 0 });
+      if (c.idade % P.PROF_BOLHA === 0 && c.bolhas.length < 12) c.bolhas.push({ x: c.x + ((hash(w.seed, c.sem, c.idade, 120) % 3) - 1), y: c.y - 1, t: 0 });
       let estoura = c.idade >= P.PROF_PAVIO;
       if (!estoura && !agua(c.x, c.y)) {
         // Fora da água (a cratera da entrada, um bolsão de ar): cai até a água ou até bater.
@@ -269,7 +281,7 @@ export class Particles {
         const open = (a, b) => w.inside(a, b) && (w.mat[w.index(a, b)] === M.AR || w.mat[w.index(a, b)] === M.GAS);
         // O apoio sumiu: volta a cair. No teto, pinga de vez em quando.
         if (open(cx, by)) { this.stick[k] = 0; this.vx[k] = this.vy[k] = 0; }
-        else if (hung === 2 && hash(w.seed, w.tick, this.id[k], 86) % P.SPARK_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.SPARK_DRIP_V; }
+        else if (hung === 2 && hash(w.seed, w.tick, this.sem[k], 86) % P.SPARK_DRIP === 0) { this.stick[k] = 0; this.vx[k] = 0; this.vy[k] = P.SPARK_DRIP_V; }
         else return true;
       }
     }
@@ -328,7 +340,7 @@ export class Particles {
     }
     // Gota de ácido caindo: solta atrás de si um rastro de poeira roxa que brilha e apaga (cauda de
     // cometa; não é matéria).
-    if (kind === KIND.MATERIA && this.solk[k] === 1 && this.sol[k] && vy > P.ACID_TAIL_V && hash(w.seed, w.tick, this.id[k], 90) % P.ACID_TAIL === 0) this.tail(w, k);
+    if (kind === KIND.MATERIA && this.solk[k] === 1 && this.sol[k] && vy > P.ACID_TAIL_V && hash(w.seed, w.tick, this.sem[k], 90) % P.ACID_TAIL === 0) this.tail(w, k);
     // Quase parada e apoiada: pousa (o grão segue pela física da grade: cai e escorrega).
     if (kind === KIND.MATERIA && abs(vx) + abs(vy) < P.PART_LAND_V && !gas && !this.free(w, cx, cy + 1)) {
       if (this.land(w, k)) return false;
@@ -349,7 +361,7 @@ export class Particles {
     }
   }
   tail(w, k) {
-    const h = hash(w.seed, w.tick, this.id[k], 91);
+    const h = hash(w.seed, w.tick, this.sem[k], 91);
     const p = this.spawn(this.x[k], this.y[k], ((h & 255) - 128) >> 1, this.vy[k] >> 2, KIND.POEIRA);
     if (p < 0) return;
     this.life[p] = P.ACID_TAIL_LIFE + (h >>> 8) % P.ACID_TAIL_LIFE;
@@ -359,7 +371,7 @@ export class Particles {
   corroi(w, k, x, y) {
     if (this.solk[k] !== SOL.ACIDO || this.sol[k] < P.ACID_COST_CA || !this.reactions || !w.inside(x, y)) return false;
     const i = w.index(x, y);
-    if (w.mat[i] !== M.CALCARIO || hash(w.seed, w.tick, this.id[k], 87) % P.REA_ACID_CA !== 0) return false;
+    if (w.mat[i] !== M.CALCARIO || hash(w.seed, w.tick, this.sem[k], 87) % P.REA_ACID_CA !== 0) return false;
     this.reactions.fizzGota(w, i, this, k);
     return true;
   }
@@ -377,7 +389,7 @@ export class Particles {
     if (this.age[k] < P.ACID_HOLD) return true;
     // O bolo cai com velocidades um pouco diferentes: a gota sai gorda e se alonga ao cair.
     if (this.age[k] >= P.ACID_HOLD_MAX || hash(w.seed, w.tick, cy * w.width + cx, 88) % P.ACID_DRIP === 0) {
-      const h = hash(w.seed, w.tick, this.id[k], 89);
+      const h = hash(w.seed, w.tick, this.sem[k], 89);
       this.stick[k] = 0; this.vx[k] = (h % 81) - 40; this.vy[k] = P.SPARK_DRIP_V + ((h >>> 8) % P.ACID_DRIP_SPREAD);
     }
     return true;
@@ -460,11 +472,11 @@ export class Particles {
     if ((hit === M.AGUA || hit === M.MUCILAGEM) && m !== M.AGUA && m !== M.MUCILAGEM && m !== M.GAS && w.inside(hx, hy))
       return this.plunge(w, k, hx, hy, vx, vy, speed);
     // Faísca que bate em matéria orgânica (palha, serrapilheira): pode acendê-la (se estiver seca).
-    if (kind === KIND.FAISCA && this.reactions && hit === M.ORGANICA && hash(w.seed, w.tick, this.id[k], 105) % P.FOGO_ORG === 0)
+    if (kind === KIND.FAISCA && this.reactions && hit === M.ORGANICA && hash(w.seed, w.tick, this.sem[k], 105) % P.FOGO_ORG === 0)
       this.reactions.schedule(w, w.index(hx, hy), 2);
     if (kind === KIND.FAISCA && blockY) {
       // Brasa no teto: gruda (quase sempre). No chão, devagar: fica.
-      const h = hash(w.seed, w.tick, this.id[k], 87);
+      const h = hash(w.seed, w.tick, this.sem[k], 87);
       if ((vy < 0 && (h & 3) < P.SPARK_STICK) || (vy > 0 && vy < P.SPARK_REST_V)) {
         this.stick[k] = vy < 0 ? 2 : 3; this.vx[k] = this.vy[k] = 0; return true;
       }
@@ -484,7 +496,7 @@ export class Particles {
     const reacted = this.reactions ? this.reactions.impact(w, this, k, hx, hy, blockX, blockY, speed) : 0;
     if (reacted) return reacted === 1;
     if (!m) { this.colonize(w, k, hx, hy); this.remove(k); return false; }
-    const h = hash(w.seed, w.tick, this.id[k], 80);
+    const h = hash(w.seed, w.tick, this.sem[k], 80);
     // Impacto forte em grão solto (areia que não está presa): arranca o grão.
     if (speed >= P.PART_KICK_V && w.inside(hx, hy) && hit === M.AREIA && !w.anchor[w.index(hx, hy)] && h % P.PART_KICK === 0)
       this.lift(w, hx, hy, (vx >> 2) + ((h >>> 8) % 256) - 128, -abs(vy >> 1) - 200);
@@ -637,7 +649,7 @@ export class Particles {
   fan(w, k, cx, cy, nx, ny, count, speed, spread, make) {
     const x = cx * ONE + HALF, y = cy * ONE + HALF;
     for (let n = 0; n < count; n++) {
-      const h = hash(w.seed, this.id[k], n, 82);
+      const h = hash(w.seed, this.sem[k], n, 82);
       const t = (h % 513) - 256, a = 256 - (abs(t) >> 1);
       const s = speed + ((h >>> 10) % spread);
       // Tangente: (−ny, nx).
@@ -660,7 +672,7 @@ export class Particles {
     const nx = blockX ? -sign(this.vx[k]) : 0, ny = blockY ? -sign(this.vy[k]) : (blockX ? 0 : -1);
     const x = cx * ONE + HALF, y = cy * ONE + HALF, sp = P.CAPSULE_SPREAD, acidCeiling = this.carga[k] === CARGA.ACIDO && ny > 0;
     for (let n = 0; n < gotas; n++) {
-      const h = hash(w.seed, this.id[k], n, 83);
+      const h = hash(w.seed, this.sem[k], n, 83);
       const push = P.CAPSULE_SPEED * ((h & 255) + 64) >> 8;
       let vx = rx + nx * push + ((h >>> 8) % sp) - (sp >> 1), vy = ry + ny * push + ((h >>> 18) % sp) - (sp >> 1);
       // Ácido no teto: tudo espirra rente a ele, espalhado por até ACID_SPLAT células para cada

@@ -81,6 +81,9 @@ test('fase da água — tiro de ar na barragem: ≥3.000 na bacia em 900 tiques;
   // Lote 26: o Fusarium posto como já chegado (a chegada pela galeria tem o teste dela).
   sim.fusario.chegar(w);
   regiaoDaEnchente(sim, F1);
+  // O mundo roda 30 tiques antes do tiro, como no jogo (o jogador não atira no tique em que a região
+  // liga; decisoes.md, "Semente própria das partículas").
+  for (let t = 0; t < 30; t++) sim.step();
   tiroNaBarragem(w, F1);
   let ferida = -1, morte = -1;
   for (let t = 1; t <= 4500 && morte < 0; t++) {
