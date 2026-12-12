@@ -238,6 +238,98 @@ G.moita_trichoderma = (s) => {
   return P;
 };
 
+// ---------- Lote 29: as árvores (o estrato alto do jardim) ----------
+// Porte: broto (13–17, para a moita), jovem (24–28), adulta (32–37), velha (40–45) células de altura.
+// Inclinação de 5 a 15 graus para um lado sorteado, nunca reta nem simétrica; o tronco afina.
+const PORTE = { broto: [13, 17], jovem: [24, 28], adulta: [32, 37], velha: [40, 45] };
+const alvoDe = (r, porte) => { const [a, b] = PORTE[porte] || PORTE.adulta; return a + Math.floor(r() * (b - a + 1)); };
+const grossa_ = (P, h, w, tex, c1, c2, c3, extra = {}) => Object.assign(P.hastes[h], { w, tex, cor2: c2, cor3: c3 }, extra);
+
+// Sinêmio v2 (coremium de Penicillium), na linha do Phycomyces: um feixe fino de largura constante
+// (2 ou 3 fios paralelos de 1 célula: claro, médio, escuro), curvo e inclinado, que no topo se abre em
+// leque: fios de 1 célula que vão abrindo para fora (nunca se cruzam: o ângulo cresce de um lado ao
+// outro e cada um curva para o seu lado), cada um com uma cabecinha azul de conídios. A velha tem os
+// fios de fora bifurcados.
+G.sinemio = (s, porte = 'adulta') => {
+  const r = rng(s), alvo = alvoDe(r, porte), lado = r() < .5 ? -1 : 1, lean = lado * (5 + r() * 9);
+  const P = { tipo: 'sinemio', porte, hastes: [], carimbos: [] };
+  const T = CORES.sin_tr, larg = { broto: 1, jovem: 2, adulta: 2, velha: 3 }[porte];
+  const nf = { broto: 3, jovem: 4, adulta: 5, velha: 6 }[porte] + (r() < .5 ? 0 : 1);
+  const ht = alvo * (.5 + r() * .05), n = Math.max(1, Math.round(ht / SEG));
+  const h = haste(P, 0, 0, lean * .3, ht, lean * .7 / n, T[1], -1, 0, { amp: 2 + r() * 2, freq: .35 + r() * .2, fase: r() * 6 });
+  if (larg > 1) grossa_(P, h, [larg, larg], 'fios', T[1], T[2], T[0]);
+  const nos = P.hastes[h].nos, ult = nos.length - 1, topo = alvo - ht - 2;
+  const abre = { broto: 46, jovem: 60, adulta: 70, velha: 80 }[porte] + r() * 8;
+  // os fios saem escalonados dos últimos nós do feixe (os de fora mais embaixo), como fonte: começam quase
+  // juntos e vão curvando para fora; os do meio são os mais altos
+  for (let k = 0; k < nf; k++) {
+    const u = k / (nf - 1) - .5 + (r() - .5) * .04;
+    const pt = Math.max(1, ult - Math.round(Math.abs(u) * 2 * Math.min(3, ult - 1)));
+    // assimetria: o leque pende para o lado da inclinação, e os fios desse lado são mais longos
+    const a = lean * 1.1 + (u + lado * .18) * abre * .45;
+    const l = (topo + (ult - pt) * SEG) * (1 - Math.abs(u) * .35) * (1 + lado * u * .45) * (.82 + r() * .18);
+    const m = Math.max(1, Math.round(l / SEG));
+    const hf = haste(P, nos[pt].x, nos[pt].y, a, Math.max(3, l), u * abre * 1.1 / m, T[2], h, pt);
+    const pc = 'sin-cab-' + (porte !== 'broto' && Math.abs(u) < .15 ? 'c' : r() < .5 ? 'a' : 'b');
+    ponta(P, hf, pc, { espelho: u < 0 });
+  }
+  return P;
+};
+
+// Stemonitis: tufo de pés pretos finos saindo de um hipotalo comum; em cada pé, a esporoteca
+// ferrugem (o "charuto" de pluma) ocupa os dois terços de cima e dobra com ele. A velha acena (as
+// pontas tombam para o lado).
+G.stemonitis = (s, porte = 'adulta') => {
+  const r = rng(s), alvo = alvoDe(r, porte), lado = r() < .5 ? -1 : 1, lean = lado * (5 + r() * 8);
+  const P = { tipo: 'stemonitis', porte, hastes: [], carimbos: [] }, C = CORES.stm, PE = CORES.stm_pe;
+  const n = { broto: 2 + Math.floor(r() * 2), jovem: 3 + Math.floor(r() * 2), adulta: 4 + Math.floor(r() * 3), velha: 5 + Math.floor(r() * 3) }[porte];
+  const acena = porte === 'velha' || (porte === 'adulta' && r() < .35), larg = porte === 'broto' ? [2, 2] : [3, 2];
+  // hipotalo: rasteira brilhante na base (não dobra)
+  P.hastes.push({ nos: [{ x: 0, y: 0 }], cor: null, pai: -1, pi: 0 });
+  P.carimbos.push({ h: 0, i: -1, peca: n > 4 ? 'stm-hipotalo-b' : 'stm-hipotalo-a', espelho: lado < 0 });
+  const abre = 3 + r() * 3;
+  for (let j = 0; j < n; j++) {
+    const off = j - (n - 1) / 2 + (r() - .5) * .5, x0 = Math.round(off * 3.4);
+    const Hj = alvo - Math.abs(off) * (1.5 + r() * 2) - r() * 3, a = lean + off * abre + (r() - .5) * 4;
+    const pe = Hj * (.26 + r() * .1), hp = haste(P, x0, 0, a, pe, 0, PE[1]);
+    const tp = P.hastes[hp].nos.at(-1), le = Math.max(4, Hj - pe - 3), nn = Math.max(1, Math.round(le / SEG));
+    const tomba = acena ? lado * (4 + r() * 4) / nn : (r() - .5) * 1.5;
+    const he = haste(P, tp.x, tp.y, a + (acena ? lado * 2 : 0), le, tomba, C[1], hp, P.hastes[hp].nos.length - 1);
+    grossa_(P, he, larg, 'pluma', C[1], C[2], C[0], { luz: { peca: 'stm-esporoteca' } });
+    ponta(P, he, 'stm-ponta-' + (porte === 'broto' || r() < .5 ? 'a' : 'b'), { espelho: lado < 0 });
+  }
+  return P;
+};
+
+// Phycomyces (proposta): esporangióforos altos e finos, dourados, que crescem curvados para a luz (o
+// tufo inteiro inclina para o mesmo lado, mais na ponta), cada um com o esporângio: jovem amarelo,
+// maduro cinza-azulado de brilho metálico, velho aberto.
+G.phycomyces = (s, porte = 'adulta') => {
+  const r = rng(s), alvo = alvoDe(r, porte), lado = r() < .5 ? -1 : 1;
+  const P = { tipo: 'phycomyces', porte, hastes: [], carimbos: [] }, PE = CORES.phy_pe;
+  const n = { broto: 1 + Math.floor(r() * 2), jovem: 2 + Math.floor(r() * 2), adulta: 3 + Math.floor(r() * 2), velha: 4 + Math.floor(r() * 2) }[porte];
+  const ordem = Array.from({ length: n }, (_, j) => j).sort(() => r() - .5);
+  for (let j = 0; j < n; j++) {
+    const k = ordem[j], maior = k === 0, x0 = Math.round((j - (n - 1) / 2) * (2 + r() * 1.5));
+    const pc = 'phy-esp-' + (porte === 'velha' ? (r() < .45 ? 'c' : 'b') : porte === 'adulta' ? (r() < .55 ? 'b' : 'a') : (r() < .8 ? 'a' : 'b'));
+    const Hj = (maior ? alvo : alvo * (.55 + r() * .35)) - PECAS[pc].enc[1] - 1, nn = Math.max(1, Math.round(Hj / SEG));
+    const a0 = lado * (2 + r() * 3) + (j - (n - 1) / 2) * 2, k1 = lado * (9 + r() * 6) / nn; // ponta chega a ~11–20°
+    const h = haste(P, x0, 0, a0, Hj, k1, PE[1], -1, 0, { amp: 1.5, freq: .6, fase: r() * 6 });
+    grossa_(P, h, maior && porte !== 'broto' && porte !== 'jovem' ? [2, 1] : [1, 1], 'pe', PE[1], PE[2], PE[0], { escuroAte: .12 });
+    ponta(P, h, pc, { espelho: lado < 0 });
+  }
+  return P;
+};
+
+// copa: todos os pixels que emitem numa árvore somam UMA fonte (o 'grupo' que a luz usa de chave)
+const copa = (P, peca) => {
+  const g = { peca };
+  for (const c of P.carimbos) if (!c.peca.startsWith('stm-hipotalo')) c.grupo = g;
+  for (const h of P.hastes) if (h.luz) h.luz = g;
+  return P;
+};
+for (const [t, peca] of [['sinemio', 'arv-sinemio'], ['stemonitis', 'arv-stemonitis']]) { const f = G[t]; G[t] = (s, porte) => copa(f(s, porte), peca); }
+
 // ---------- rasterização ----------
 export const gira = (dx, dy, q) => q === 0 ? [dx, dy] : q === 1 ? [-dy, dx] : q === 2 ? [-dx, -dy] : [dy, -dx];
 
@@ -255,6 +347,7 @@ export function rasterizar(P, put, ox = 0, oy = 0, giro = 0, nosVivos = null, so
   P.hastes.forEach((h, k) => {
     const ns = hastes[k];
     if (!h.cor) return; // rasteira: sem haste
+    if (h.w) { grossa(ns, h, put, k); return; } // Lote 29: haste grossa (feixe, esporoteca, pé)
     for (let i = 1; i < ns.length; i++) linha(ns[i - 1], ns[i], h.cor, put, k, i);
     if (ns.length === 1) put(Math.round(ns[0][0]), Math.round(ns[0][1]), h.cor, null, k, 0);
   });
@@ -283,6 +376,34 @@ export function rasterizar(P, put, ox = 0, oy = 0, giro = 0, nosVivos = null, so
     });
   });
 }
+const hs = (a, b) => { let v = Math.imul(a * 73856093 ^ b * 19349663, 2654435761) >>> 0; v ^= v >>> 15; return (v % 1000) / 1000; };
+function grossa(ns, h, put, hk) {
+  const [w0, w1] = h.w, n = ns.length, feitos = new Set();
+  let s = 0;
+  const tot = ns.reduce((t, p, i) => i ? t + Math.hypot(p[0] - ns[i - 1][0], p[1] - ns[i - 1][1]) : 0, 0) || 1;
+  for (let i = 1; i < n; i++) {
+    const [ax, ay] = ns[i - 1], [bx, by] = ns[i], L = Math.hypot(bx - ax, by - ay) || .001;
+    const px = -(by - ay) / L, py = (bx - ax) / L, passos = Math.max(1, Math.ceil(L * 2));
+    for (let k = 0; k <= passos; k++) {
+      const t = k / passos, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, sg = s + L * t, f = sg / tot;
+      const W = h.w.length === 3 ? (f < .35 ? h.w[0] + (h.w[1] - h.w[0]) * f / .35 : h.w[1] + (h.w[2] - h.w[1]) * (f - .35) / .65) : w0 + (w1 - w0) * f;
+      let w = Math.max(1, Math.round(W)), desl = 0;
+      if (h.calombo && w >= 3) { const q = hs(97, Math.floor(sg / 2)); if (q < .3) { w++; desl = -.5; } else if (q > .7) { w++; desl = .5; } }
+      const meio = (w - 1) / 2;
+      for (let j = 0; j < w; j++) {
+        const o = j - meio + desl, X = Math.round(x + px * o), Y = Math.round(y + py * o), key = X + ',' + Y;
+        if (feitos.has(key)) continue; feitos.add(key);
+        let cor = h.cor;
+        if (h.tex === 'fibra' && w >= 2) { const q = hs(j * 7 + (w & 1), Math.floor(sg / 6)); cor = q < .28 ? h.cor2 : q > .9 ? h.cor3 : h.cor; }
+        else if (h.tex === 'pluma') { const q = hs(j + 31, Math.round(sg)); cor = q < .16 + .22 * f ? h.cor2 : q > .93 ? h.cor3 : h.cor; }
+        else if (h.tex === 'pe' && f < (h.escuroAte || 0)) cor = h.cor3;
+        else if (h.tex === 'fios') cor = j === 0 ? h.cor2 : j === w - 1 ? h.cor3 : h.cor; // fios paralelos
+        put(X, Y, cor, null, hk, i, h.luz); // a chave da dobra: haste hk, segmento i; h.luz: a copa que emite
+      }
+    }
+    s += L;
+  }
+}
 function linha(a, b, cor, put, h, s) {
   let x0 = Math.round(a[0]), y0 = Math.round(a[1]); const x1 = Math.round(b[0]), y1 = Math.round(b[1]);
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
@@ -305,6 +426,10 @@ export function assentar(P, ox, oy, giro, solido) {
     }
     for (const p of h.nos) p.y += dk[k];
   });
+  // Lote 29: a cópia separa o grupo da copa em objetos iguais; volta a ser um só (uma fonte de luz).
+  const gr = {}, um = o => o && o.peca ? (gr[o.peca] || (gr[o.peca] = o)) : o;
+  for (const c of Q.carimbos) if (c.grupo) c.grupo = um(c.grupo);
+  for (const h of Q.hastes) if (h.luz) h.luz = um(h.luz);
   return Q;
 }
 

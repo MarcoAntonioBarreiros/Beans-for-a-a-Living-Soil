@@ -38,7 +38,9 @@ export const ESPECIE = Object.freeze({ MUSGO: 1, TRICHODERMA: 2, LIQUEN: 3, MICE
   // Lote 24: as duas plantas que não existiam (plântula; alga, só dentro d'água).
   PLANTULA: 35, ALGA: 36,
   // Dose que vira forma (11/12/2026): o Fusarium que o Trichoderma comeu (cordão murcho do Lote 26).
-  MURCHO: 37 });
+  MURCHO: 37,
+  // Lote 29 (aprovado em 11/12/2026; entra no jogo com o Lote 30): as árvores do jardim, desenho novo (cor carimbada).
+  ARV_SINEMIO: 38, ARV_STEMONITIS: 39, PHYCOMYCES: 40 });
 export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermelho', 'micélio branco',
   'mixomiceto amarelo (rede)', 'colônia vermelha (Serratia)', 'levedura rosada', 'actinomiceto (pó)', 'Fusarium (tapete roxo)',
   'agulhas de gesso', 'concreção de ferro', 'concreção de manganês', 'montinho de coprólito', 'esporodóquio de Fusarium',
@@ -46,7 +48,7 @@ export const NOME_ESPECIE = ['', 'musgo', 'Trichoderma (verde)', 'líquen vermel
   'Cladonia (líquen ramificado)', 'ponta vermelha da Cladonia', 'Aspergillus', 'conidióforo do Aspergillus', 'Pilobolus',
   'chapéu do Pilobolus', 'esporângios de mixomiceto', 'pé dos esporângios', 'cápsula do musgo', 'eixo do Trichoderma', 'parede da levedura',
   'solubilizadora de fosfato', 'Pseudomonas fluorescente', 'Bacillus', 'desnitrificante', 'rizóbio (faixa do sulco)',
-  'plântula', 'alga em fios', 'Fusarium murcho'];
+  'plântula', 'alga em fios', 'Fusarium murcho', 'sinêmio (árvore do Lote 29)', 'Stemonitis (árvore do Lote 29)', 'Phycomyces'];
 // Família de cor de cada espécie, no limite por tela (0 = não conta: as peças da cor da própria terra).
 // Os esporângios e a rede são mixomicetos amarelos: uma família só.
 // As do arsenal (J2) têm família própria, mas ficam fora do limite (são munição; RECIFE.FAMILIAS vale
@@ -142,7 +144,9 @@ for (const [e, c] of [[E.MUSGO, '#3f7a22'], [E.LIQUEN, '#d86a1a'], [E.MICELIO, '
   [E.CAPSULA, '#9c4c1a'], [E.PLANTULA, '#4caf50'], [E.ALGA, '#36b26a'], [E.TRICHODERMA, '#2a9672'], [E.TRICHO_EIXO, '#4a8a6c'],
   // Lote 27: as bactérias do arsenal como colônia de placa (cor do desenho); o Fusarium murcho (Lote 26).
   [E.SOLUBILIZADORA, '#a8582a'], [E.PSEUDOMONAS, '#1c7a30'], [E.BACILLUS, '#9a7e46'], [E.DESNITRIFICANTE, '#28346e'], [E.RIZOBIO, '#a87a70'],
-  [E.MURCHO, '#5e4e5a'], [E.ESPORODOQUIO, '#d86a1a']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  [E.MURCHO, '#5e4e5a'], [E.ESPORODOQUIO, '#d86a1a'],
+  // Lote 29: as árvores (a parte principal: o feixe do sinêmio, a esporoteca do Stemonitis, o pé do Phycomyces).
+  [E.ARV_SINEMIO, '#7e6034'], [E.ARV_STEMONITIS, '#88441e'], [E.PHYCOMYCES, '#c8b070']]) PLANA[e] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 // A espécie é da vegetação do Lote 24 (cor carimbada).
 export const carimbada = e => PLANA[e] !== undefined;
 // O valor da camada vcor para a espécie e e a cor rgb.
@@ -1198,7 +1202,7 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
   const RGB = new Map(), rgbDe = h => { let c = RGB.get(h); if (!c) RGB.set(h, c = hexRgb(h)); return c; };
   // Espécie (regra de jogo) de cada pixel: pela peça e pela cor; na haste, pela planta.
   const HASTE = { liquen: E.CLADONIA, conidios: E.ASPERGILLUS_PE, esporangios: E.ESPORANGIO_PE, chapeu: E.PILOBOLUS, plantula: E.PLANTULA, alga: E.ALGA,
-    trichoderma: E.TRICHO_EIXO, moita_trichoderma: E.TRICHO_EIXO };
+    trichoderma: E.TRICHO_EIXO, moita_trichoderma: E.TRICHO_EIXO, sinemio: E.ARV_SINEMIO, stemonitis: E.ARV_STEMONITIS, phycomyces: E.PHYCOMYCES };
   const RASTEIRA = { musgo: E.MUSGO, fusarium: E.FUSARIUM, serratia: E.SERRATIA, xanthoria: E.LIQUEN, micelio: E.MICELIO };
   const especieDe = (g, cor, c) => {
     if (!c) return g === 'musgo' ? (cor === '#9c4c1a' ? E.CAPSULA : E.MUSGO) : HASTE[g];
@@ -1210,6 +1214,9 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
     if (p.startsWith('musgo-capsula')) return E.CAPSULA;
     if (p.startsWith('musgo-tufo')) return E.MUSGO;
     if (p.startsWith('plantula')) return E.PLANTULA;
+    if (p.startsWith('sin-')) return E.ARV_SINEMIO;
+    if (p.startsWith('stm-')) return E.ARV_STEMONITIS;
+    if (p.startsWith('phy-')) return E.PHYCOMYCES;
     if (p.startsWith('liquen')) return cor === '#ee4c3c' || cor === '#c62020' ? E.CLADONIA_PONTA : E.CLADONIA;
     return RASTEIRA[p.split('-')[1]];
   };
@@ -1225,6 +1232,8 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
     trichoderma: { g: 'trichoderma', e: E.TRICHODERMA }, moita_trichoderma: { g: 'moita_trichoderma', e: E.TRICHODERMA, chao: true },
     sinemio: { velho: true }, stemonitis: { velho: true }, actino: { velho: true }, levedura: { velho: true },
     rede: { velho: true, rasteira: true }, po: { velho: true, rasteira: true },
+    // Lote 29: as árvores, com porte (broto, jovem, adulta, velha) dado com a semente (só no ecossistema).
+    arv_sinemio: { g: 'sinemio', e: E.ARV_SINEMIO }, arv_stemonitis: { g: 'stemonitis', e: E.ARV_STEMONITIS }, arv_phycomyces: { g: 'phycomyces', e: E.PHYCOMYCES },
   };
   for (const t in VEG) if (!nTipo[t]) { nTipo[t] = new Uint16Array(GA * GB); global[t] = 0; }
   const giroDe = amb => amb.chao ? 0 : amb.teto ? 2 : amb.nx > 0 ? 1 : 3;
@@ -1235,8 +1244,10 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
   // Põe a planta t com a base em (bx, by) (a célula de ar junto ao apoio); devolve a colônia ou null.
   const vegeta = (ct, t, bx, by, giro, pts, k, a, dada = null) => {
     const V = VEG[t];
-    for (let tent = 0; tent < (dada === null ? R.VEG_TENTA : 1); tent++) {
-      const semente = dada ?? hash(seed, bx, by, 520 + tent), P0 = G[V.g](semente);
+    // dada: a semente escolhida (número) ou { s, porte } (as árvores do Lote 29).
+    const sd = dada === null ? null : typeof dada === 'object' ? dada : { s: dada };
+    for (let tent = 0; tent < (sd === null ? R.VEG_TENTA : 1); tent++) {
+      const semente = sd ? sd.s : hash(seed, bx, by, 520 + tent), P0 = sd?.porte ? G[V.g](semente, sd.porte) : G[V.g](semente);
       // A largura dos pés no sentido de pts (o giro 2 e o 3 invertem o lado).
       const [f0, f1] = V.chao ? [R.VEG_PLANO - R.MOITA_PLANO, R.MOITA_PLANO - R.VEG_PLANO] : pes(P0), inv = giro === 2 || giro === 3;
       if (!plano(pts, k, a, V.rasteira ? R.VEG_DESNIVEL : R.VEG_DESNIVEL_HASTE, inv ? -f1 : f0, inv ? -f0 : f1)) { recusas.desnivel++; continue; }
@@ -1366,7 +1377,11 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
     // Sementes de um tipo, da mais alta para a mais baixa (o porte vem só da semente).
     const sementes = (t, n, canal) => {
       const L = [];
-      for (let q = 0; q < n; q++) { const s = hash(seed, ct.x + q * 7919, ct.y, canal); L.push({ s, h: caixa(G[VEG[t].g](s)).h }); }
+      const arv = EV.ARVORES.includes(t);
+      for (let q = 0; q < n; q++) {
+        const s = hash(seed, ct.x + q * 7919, ct.y, canal), porte = arv ? EV.PORTES[q % EV.PORTES.length] : undefined;
+        L.push({ s, porte, h: caixa(porte ? G[VEG[t].g](s, porte) : G[VEG[t].g](s)).h });
+      }
       return L.sort((p, q) => q.h - p.h || p.s - q.s);
     };
     const N = Math.max(4, Math.round(pts.length / EV.PASSO));
@@ -1384,7 +1399,7 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
     const ordem = Array.from(pts.keys()).sort((p, q) => Math.abs(p - kc) - Math.abs(q - kc) || p - q);
     let mat = -1, km = -1;
     for (let q = 0; q < Math.min(S.length, 8) && mat < 0; q++)
-      for (const k of ordem) { const col = poe(ct, dona, pts, k, a, S[q].s); if (col) { mat = q; km = k; marca(col, dona, 'matriarca', S[q].h, k); break; } }
+      for (const k of ordem) { const col = poe(ct, dona, pts, k, a, S[q]); if (col) { mat = q; km = k; marca(col, dona, 'matriarca', S[q].h, k); break; } }
     if (mat < 0) { ecoCant.push(eco); return; }
     kc = km; eco.meio = km;
     // Médias (mais baixas que a matriarca) e brotos (as mais baixas), lados alternados, o passo crescendo.
@@ -1399,7 +1414,7 @@ export function semearRecife(g, v, antigos = null, opcoes = {}) {
         let k = Math.round(kc + lado * (dist[lado] + 3 + dist[lado] * EV.PASSO_CRESCE));
         for (let q = 0; q < EV.ANDA; q++, k += lado) {
           if (k < 0 || k >= pts.length) break;
-          const col = poe(ct, t, pts, k, a, sm.s);
+          const col = poe(ct, t, pts, k, a, sm);
           if (col) { dist[lado] = Math.abs(k - kc) + Math.max(1, Math.round((col.caixa[a + 2] - col.caixa[a]) / 2)); marca(col, t, papel, sm.h, k); return true; }
         }
       }

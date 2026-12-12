@@ -25,7 +25,13 @@ FORCA[E.FUSARIUM] = V.FUSARIUM; FORCA[E.MICELIO] = V.MICELIO; FORCA[E.SERRATIA] 
 // Lote 27: a Pseudomonas, a colônia inteira de leve.
 FORCA[E.PSEUDOMONAS] = V.PSEUDOMONAS;
 // Nas plantas com haste, só os pixels de peça que acendem; pela peça e pela cor.
-const PECA = [['fungo-conidios', 1, V.CONIDIOS], ['fungo-esporangio', 2, V.ESPORANGIOS], ['fungo-chapeu', 3, V.CHAPEU], ['tricho-cacho', 4, V.TRICHODERMA]];
+const PECA = [['fungo-conidios', 1, V.CONIDIOS], ['fungo-esporangio', 2, V.ESPORANGIOS], ['fungo-chapeu', 3, V.CHAPEU], ['tricho-cacho', 4, V.TRICHODERMA],
+  // Lote 29: as árvores (a copa é um grupo: arv-sinemio, arv-stemonitis; os esporângios do Phycomyces, cada um).
+  ['arv-sinemio', 8, V.ARV_SINEMIO], ['arv-stemonitis', 9, V.ARV_STEMONITIS], ['phy-esp-a', 10, V.PHY_JOVEM], ['phy-esp-b', 11, V.PHY_MADURO], ['phy-esp-c', 12, V.PHY_VELHO]];
+const FORCA_ARV = []; for (const [, a, f] of PECA) if (a >= 8) FORCA_ARV[a] = f;
+const ARVORE = new Set([E.ARV_SINEMIO, E.ARV_STEMONITIS, E.PHYCOMYCES]);
+// A chave de luz de um pixel: o grupo da copa (Lote 29), o carimbo, ou a haste que emite (a esporoteca).
+const chaveLuz = (c, luz) => c ? (c.grupo || c) : luz || null;
 const NAO = { 1: new Set(['#c8bc92']), 3: new Set(['#34343e']), 4: new Set(['#2c6a50']) };
 const FORCA_PECA = [0, V.CONIDIOS, V.ESPORANGIOS, V.CHAPEU, V.TRICHODERMA];
 // A poça de luz, como na prévia aprovada (scripts/luz.js): por peça acesa, cor da luz, força, raio em
@@ -34,7 +40,9 @@ const POCA = [['fungo-conidios', [120, 190, 255], V.CONIDIOS, 34], ['fungo-espor
   ['fungo-esporangio-b', [175, 155, 255], V.ESPORANGIOS, 26], ['fungo-esporangio-c', [255, 170, 80], V.ESPORANGIOS, 26],
   ['fungo-chapeu', [200, 238, 245], V.CHAPEU, 30], ['rasteira-fusarium', [200, 105, 255], V.FUSARIUM, 22, true],
   ['rasteira-micelio', [225, 235, 255], V.MICELIO, 14], ['rasteira-serratia', [255, 105, 105], V.SERRATIA, 13],
-  ['tricho-cacho', [110, 235, 165], V.TRICHODERMA, 12]];
+  ['tricho-cacho', [110, 235, 165], V.TRICHODERMA, 12],
+  ['arv-sinemio', [100, 215, 240], V.ARV_SINEMIO, 50], ['arv-stemonitis', [255, 150, 80], V.ARV_STEMONITIS, 40],
+  ['phy-esp-a', [255, 215, 100], V.PHY_JOVEM, 30], ['phy-esp-b', [170, 200, 235], V.PHY_MADURO, 26], ['phy-esp-c', [225, 225, 235], V.PHY_VELHO, 18]];
 // Curva da poça (u = distância / raio): PICO × (1 − u²)^EXPOENTE; sem miolo quente, decaimento longo.
 const curva = u => u >= 1 ? 0 : V.POCA_PICO * Math.pow(1 - u * u, V.POCA_EXPOENTE);
 // Quanto da luz passa por célula (o solo é translúcido: a luz entra devagar na textura).
@@ -50,7 +58,8 @@ export class LuzVegetacao {
     this.acende = new Uint8Array(W * H);
     for (const p of plantas ?? []) {
       if (p.rasteira) continue;
-      rasterizar(p.P, (x, y, cor, c) => {
+      rasterizar(p.P, (x, y, cor, c0, _h, _s, luz) => {
+        const c = chaveLuz(c0, luz);
         if (!c || x < 0 || y < 0 || x >= W || y >= H) return;
         const t = PECA.find(([pre]) => c.peca.startsWith(pre));
         if (t && !NAO[t[1]]?.has(cor)) this.acende[y * W + x] = t[1];
@@ -61,7 +70,8 @@ export class LuzVegetacao {
     this.poca = true; this.fontes = [];
     for (const p of plantas ?? []) {
       const porPeca = new Map();
-      rasterizar(p.P, (x, y, cor, c) => {
+      rasterizar(p.P, (x, y, cor, c0, _h, _s, luz) => {
+        const c = chaveLuz(c0, luz);
         if (!c || x < 0 || y < 0 || x >= W || y >= H) return;
         const t = POCA.find(([pre]) => c.peca.startsWith(pre));
         if (!t || (t[0] === 'fungo-conidios' && NAO[1].has(cor)) || (t[0] === 'fungo-chapeu' && NAO[3].has(cor)) || (t[0] === 'tricho-cacho' && NAO[4].has(cor))) return;
@@ -92,7 +102,8 @@ export class LuzVegetacao {
     }
     if (!p.P) return out;
     const porPeca = new Map();
-    rasterizar(p.P, (x, y, cor, c) => {
+    rasterizar(p.P, (x, y, cor, c0, _h, _s, luz) => {
+      const c = chaveLuz(c0, luz);
       if (!c || x < 0 || y < 0 || x >= W || y >= H) return;
       const t = POCA.find(([pre]) => c.peca.startsWith(pre));
       if (!t || (t[0] === 'tricho-cacho' && NAO[4].has(cor))) return;
@@ -260,7 +271,8 @@ export class LuzVegetacao {
       data[o] = DRAW.VEG;
       let f = FORCA[e] ?? 0;
       const a = this.acende[i];
-      if (a && (e === E.ASPERGILLUS || e === E.ESPORANGIO || e === E.PILOBOLUS || e === E.TRICHODERMA)) f = FORCA_PECA[a];
+      if (a >= 8 && ARVORE.has(e)) f = FORCA_ARV[a]; // Lote 29: a copa e os esporângios das árvores
+      else if (a && a < 5 && (e === E.ASPERGILLUS || e === E.ESPORANGIO || e === E.PILOBOLUS || e === E.TRICHODERMA)) f = FORCA_PECA[a];
       // Lote 26: o Fusarium da fase da água (7 apagado, 5 ponta, 6 esporodóquio).
       else if (a >= 5 && (e === E.FUSARIUM || e === E.ESPORODOQUIO || e === E.MURCHO)) f = a === 5 ? V.FUS_PONTA : a === 6 ? V.FUS_ESPORO : 0;
       this.celulas++;

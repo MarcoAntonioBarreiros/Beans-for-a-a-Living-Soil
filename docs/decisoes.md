@@ -3541,3 +3541,25 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
   | Vizinho mais perto com outra dona | 88%, 88%, 86% |
   | Matriarca no meio e porte caindo | todas as moitas |
   | Todas as 6 donas aparecem | sim |
+
+## 2026-12-12 — As árvores do Lote 29 entram com o ecossistema (agua-a2.1)
+
+- O Marco sentiu falta delas ("a árvore azul, com as bolinhas azul na ponta, e o outro que parece um cabinho meio
+  curvo") e disse: "Nunca pedi para fazer merda de entrega separada. Era tudo a mesma coisa." As árvores entram
+  junto com o ecossistema.
+- Sinêmio v2, Stemonitis e Phycomyces, com o desenho do Lote 29. As peças estão em `pecas.js`; o gerador, a haste
+  grossa e a copa como uma fonte só, em `plantas.js`. Comparadas com o oficial do Lote 29: 708 de 708 iguais. As
+  5985 plantas do Lote 24/25 comparadas saem iguais, pixel por pixel.
+- Espécies novas: ARV_SINEMIO 38, ARV_STEMONITIS 39 e PHYCOMYCES 40, com a cor carimbada. O sinêmio e o Stemonitis
+  antigos (15 a 18) ficam como estavam, para as bancadas.
+- No ecossistema elas são donas como as outras. O porte vem com a semente (velha, adulta, jovem, broto): a mais
+  alta que cabe é a matriarca. Luz do lote: sinêmio 1,6 (raio 50), Stemonitis 1,1 (40), Phycomyces 0,7 / 0,5 /
+  0,3, sempre vezes o porte. Rigidez na dobra: 0,40, 0,30 e 0,20.
+- Dobra: o nó que entra na rocha volta na direção do repouso, e não mais pela normal. É a correção do Lote 29
+  ("no jogo, vale levar as duas regras para todas as plantas"). A outra regra, a planta só entrar inteira em ar
+  livre, o jogo já tinha.
+- Defeito corrigido na fase da água: a limpeza do arsenal do J2 tirava toda espécie de SOLUBILIZADORA (30) em
+  diante. Com isso também sumiam a plântula (35) e as árvores. Agora sai só o arsenal (30 a 34), e a plântula
+  volta à fase da água, também com `?veg=antigo`.
+- O mapa continua idêntico nas sementes 1 a 3. As colônias-mãe ficam todas acima do mínimo; a menor é o
+  Trichoderma na semente 3, com 276 (o mínimo é 240).

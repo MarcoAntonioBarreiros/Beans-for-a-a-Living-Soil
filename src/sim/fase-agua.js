@@ -728,7 +728,9 @@ function tentar(s, semente, op, registro, tentativa) {
       g.mat[i] = M.AR; g.sol[i] = g.solk[i] = 0; g.anchor[i] = 0; g.wat[i] = 0; g.rgb[i * 3] = g.rgb[i * 3 + 1] = g.rgb[i * 3 + 2] = 0; tirados++;
     }
   };
-  const ruins = recife.colonias.filter(c => fora(c, ESPECIE.TRICHODERMA, 3) || fora(c, ESPECIE.TRICHO_EIXO, 3) || fora(c, ESPECIE.FUSARIUM, 10) || fora(c, ESPECIE.ESPORODOQUIO, 10) || c.especie >= ESPECIE.SOLUBILIZADORA);
+  const ruins = recife.colonias.filter(c => fora(c, ESPECIE.TRICHODERMA, 3) || fora(c, ESPECIE.TRICHO_EIXO, 3) || fora(c, ESPECIE.FUSARIUM, 10) || fora(c, ESPECIE.ESPORODOQUIO, 10) || (c.especie >= ESPECIE.SOLUBILIZADORA && c.especie <= ESPECIE.RIZOBIO));
+  // (Lote 30: só as espécies do arsenal do J2 saem. Antes saía tudo de SOLUBILIZADORA em diante, e com isso a
+  // plântula do Lote 24 (35) e as árvores do Lote 29 (38 a 40) também sumiam da fase da água.)
   for (const c of ruins) tirar(c);
   const ids = new Set(ruins.map(c => c.id));
   recife.colonias = recife.colonias.filter(c => !ids.has(c.id));

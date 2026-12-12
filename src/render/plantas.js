@@ -16,6 +16,7 @@ const RIG = {
   liquen: { k: .30, rest: .012 }, conidios: { k: .22, rest: .015 }, esporangios: { k: .25, rest: .02 },
   musgo: { k: .32, rest: .025 }, plantula: { k: .20, rest: .015 }, chapeu: { k: .24, rest: .02 }, alga: { k: .05, rest: .004 },
   trichoderma: { k: .26, rest: .02 }, moita_trichoderma: { k: .26, rest: .02 }, // Lote 25
+  arv_sinemio: { k: .40, rest: .015 }, arv_stemonitis: { k: .30, rest: .015 }, arv_phycomyces: { k: .20, rest: .012 }, // Lote 29
 };
 const AMORTECE = 0.12, PERTO = 70, ITERA = 6;
 const TAU = Math.PI * 2;
@@ -136,8 +137,13 @@ export class Dobra {
             c.x = mix(c.x, b.x + Math.cos(ang) * ch.segs[i], wgt); c.y = mix(c.y, b.y + Math.sin(ang) * ch.segs[i], wgt);
           }
         }
-        // Não entra no chão (a forma de repouso já encosta nele): volta pela normal.
-        for (const n of r.all) if (!n.pin && !solido(n.rx, n.ry)) for (let k = 0; k < 6 && solido(n.x, n.y); k++) { n.x -= r.nx; n.y -= r.ny; }
+        // Não entra no chão: volta na direção do repouso (Lote 29; antes voltava sempre pela normal, e o nó
+        // empurrado para dentro do teto subia rocha acima e a planta esticava).
+        for (const n of r.all) if (!n.pin && !solido(n.rx, n.ry)) for (let k = 0; k < 6 && solido(n.x, n.y); k++) {
+          const dx = n.rx - n.x, dy = n.ry - n.y, d = Math.hypot(dx, dy);
+          if (d < .5) { n.x = n.rx; n.y = n.ry; break; }
+          n.x += dx / d; n.y += dy / d;
+        }
       }
       if (!hit && m < .08) {
         if (++r.quiet > 25) { r.awake = false; for (const n of r.all) { n.x = n.px = n.rx; n.y = n.py = n.ry; } }

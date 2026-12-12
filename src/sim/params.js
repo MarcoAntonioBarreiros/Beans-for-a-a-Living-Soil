@@ -374,6 +374,9 @@ export const LUZ = Object.freeze({
     // ~60 a 80 cachos somados, mais fraca no escuro que uma lanterna de conídios isolada) pediu 0,03:
     // pico da poça 105 (moita-mãe da semente 1) e 118 (moita da fase normal) contra 135 da lanterna; com 0,20, 227.
     TRICHODERMA: 0.03,
+    // Lote 29 (proposta aceita com o lote): a copa do sinêmio e a do Stemonitis (uma fonte por árvore) e os
+    // esporângios do Phycomyces (jovem, maduro, velho).
+    ARV_SINEMIO: 1.6, ARV_STEMONITIS: 1.1, PHY_JOVEM: 0.7, PHY_MADURO: 0.5, PHY_VELHO: 0.3,
     // Lote 27: só a Pseudomonas emite, a colônia inteira de leve (cor [190, 255, 120], raio 11).
     PSEUDOMONAS: 0.25,
     // Lote 26 (LEIA): no Fusarium da fase da água só a ponta (frente; [255, 140, 215], raio 15, pulso de
@@ -917,7 +920,10 @@ export const MINHOCA = Object.freeze({
 // PORTE_LUZ: a força da luz da planta pelo papel (broto, média, matriarca). DONAS e TAPETES: na fase da água sem o
 // Trichoderma e sem o Fusarium (os dois só existem no bloco deles: o resto sai depois do recife).
 export const ECO_VEG = Object.freeze({
-  DONAS: ['liquen', 'conidios', 'esporangios', 'chapeu', 'musgo', 'plantula'],
+  DONAS: ['liquen', 'conidios', 'esporangios', 'chapeu', 'musgo', 'plantula', 'arv_sinemio', 'arv_stemonitis', 'arv_phycomyces'],
+  // As árvores do Lote 29 (porte com a semente, nesta ordem de sorteio: a mais alta é a matriarca).
+  ARVORES: ['arv_sinemio', 'arv_stemonitis', 'arv_phycomyces'],
+  PORTES: ['velha', 'adulta', 'adulta', 'jovem', 'jovem', 'jovem', 'broto', 'broto', 'broto', 'broto'],
   TAPETES: ['rasteira_musgo', 'rasteira_xanthoria', 'rasteira_micelio', 'rasteira_serratia'],
   DECOMP: ['conidios', 'esporangios', 'chapeu'],
   FRACAO: { dona: 0.6, comp: 0.3 }, ACENTO: 50, PERTO: 0.12, EQUILIBRIO: 1.6, CAUSA_PESO: 2.5, VIZINHO: 260,
