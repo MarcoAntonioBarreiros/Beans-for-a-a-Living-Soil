@@ -1,4 +1,4 @@
-import { M, P, CAP, HARD, SOL, ESPIRRO as ES, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF } from './params.js';
+import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
 import { recolorir, corEspecie, NOME_ESPECIE, ESPECIE as E } from './recife.js';
@@ -1439,21 +1439,25 @@ export class Colembolo {
         // Jato de microcolônias: uma dose da carga, que assenta e vira colônia.
         [vx, vy] = limitar(vx, vy, K.VIDA_V);
         this.jato = { vx, vy, celulas: Math.min(c.celulas, K.DOSE_CEL), tiques: K.JATO, n: 0, colonia: w.cargas.nova(w, c.especie, c.sol, 'jato') };
-        this.baforada(w, vx, vy);
         this.atirou();
         return;
       }
-      // Água e ácido saem como a cápsula do lançador (escala de lançador, 11/12/2026): uma dose do
-      // colóforo, que estoura em leque de gotas (particles.js, splat); o ácido leva a força que o
-      // colóforo tem (diluído sai diluído).
-      const acido = c.carga === C_ACIDO;
-      if (!(acido || c.carga === C_AGUA) || !c.agua) return;
+      if (c.carga === C_ACIDO && c.agua) {
+        // O ácido sai como a cápsula de ácido do lançador (CARGA.ACIDO), com uma dose do colóforo e a
+        // força que ele tem (diluído sai diluído).
+        const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
+        [vx, vy] = limitar(vx, vy, K.AR_V);
+        const [x, y] = this.boca(w, vx, vy);
+        if (w.parts.lancarDose(w, x, y, vx, vy, CARGA.ACIDO, agua, c.forca) < 0) return;
+        c.agua -= agua; w.ledger.coloforo -= agua;
+        if (!c.agua) { c.carga = VAZIO; c.forca = 0; }
+        this.atirou();
+        return;
+      }
+      if (c.carga !== C_AGUA || !c.agua) return;
+      [vx, vy] = limitar(vx, vy, K.JATO_V);
       const agua = Math.min(c.agua, K.DOSE * P.W_AGUA);
-      [vx, vy] = limitar(vx, vy, acido ? K.AR_V : K.JATO_V);
-      const [x, y] = this.boca(w, vx, vy);
-      if (w.parts.lancarDose(w, x, y, vx, vy, acido ? CARGA.ACIDO : CARGA.AGUA, agua, acido ? c.forca : 0) < 0) return;
-      c.agua -= agua; w.ledger.coloforo -= agua;
-      if (!c.agua) { c.carga = VAZIO; c.forca = 0; }
+      this.jato = { vx, vy, agua, tiques: K.JATO, n: 0 };
       this.atirou();
     } else if (orgao === PLASTRAO) {
       const p = this.plastrao;
@@ -1491,23 +1495,21 @@ export class Colembolo {
       pt.glow[k] = 255; pt.cr[k] = 255; pt.cg[k] = 214 + ((h >>> 8) & 31); pt.cb[k] = 120 + ((h >>> 14) & 63);
     }
   }
-  // O jato (só o de microcolônias; água e ácido saem em cápsula) sai em K.JATO tiques.
+  // O jato sai em K.JATO tiques: gotas de água do colóforo (a matéria vem dele; nada é criado).
   jatoPasso(w) {
-    if (this.jato) this.jatoVida(w, this.jato);
-  }
-  // A baforada do tiro de microcolônias: ES.POEIRA grãos de poeira (sem massa) na cor da espécie,
-  // num leque na direção do tiro (escala de lançador, 11/12/2026).
-  baforada(w, vx, vy) {
-    const c = this.coloforo, cor = corEspecie(c.especie, c.sol), [x, y] = this.boca(w, vx, vy);
-    const len = Math.max(1, isqrt(vx * vx + vy * vy)), pt = w.parts;
-    for (let q = 0; q < ES.POEIRA; q++) {
-      const h = hash(w.seed, w.tick, q, 509), s = (ES.POEIRA_V >> 1) + (h % ES.POEIRA_V);
-      const jx = ((h >>> 9) % 513) - 256, jy = ((h >>> 18) % 513) - 256;
-      const k = pt.spawn(x * ONE + HALF, y * ONE + HALF, Math.trunc(vx * s / len) + jx, Math.trunc(vy * s / len) + jy, KIND.POEIRA);
-      if (k < 0) return;
-      pt.carga[k] = 1; pt.life[k] = ES.POEIRA_VIDA + ((h >>> 24) % ES.POEIRA_VIDA);
-      pt.cr[k] = cor[0]; pt.cg[k] = cor[1]; pt.cb[k] = cor[2];
+    const j = this.jato;
+    if (!j) return;
+    if (j.colonia) { this.jatoVida(w, j); return; }
+    const c = this.coloforo, porTique = Math.ceil(j.agua / (P.W_AGUA * j.tiques));
+    const [x, y] = this.boca(w, j.vx, j.vy);
+    for (let q = 0; q < porTique && j.agua > 0 && c.agua > 0; q++) {
+      const h = hash(w.seed, w.tick, j.n++, 504), s = K.JATO_ESPALHA;
+      const a = Math.min(P.W_AGUA, j.agua, c.agua);
+      if (!this.gota(w, x, y, j.vx + (h % (2 * s + 1)) - s, j.vy + ((h >>> 11) % (2 * s + 1)) - s, a, h)) { j.agua = 0; break; }
+      j.agua -= a; c.agua -= a; w.ledger.coloforo -= a;
     }
+    if (--j.tiques <= 0 || j.agua <= 0) this.jato = null;
+    if (!c.agua) c.carga = VAZIO;
   }
   // O jato de microcolônias: as células da dose saem em K.JATO tiques, cada uma uma partícula de
   // colônia que leva a colônia nova junto (cargas.js).

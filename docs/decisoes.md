@@ -3400,28 +3400,6 @@ Terceiro dos 4 commits (dose, colônias-mãe, recife da fase normal, Fusarium).
 - `ARSENAL_CROSTA_R` e `ARSENAL_ESP` ficam em params.js sem uso; a limpeza fica para quando o Marco
   pedir. `RIZOBIO_FAIXA` continua valendo como a largura da procura do lugar junto ao colo.
 
-## 11/12/2026 — Escala de lançador: tudo o que o colêmbolo solta espirra como o lançador dos testes
-
-Marco, 11/12/2026: "quero tudo espirrando e reagindo". Cada disparo do colêmbolo tem a escala do
-lançador (LANCAR: 360 gotas, abertura `CAPSULE_SPREAD` 700). Os números novos estão num bloco só,
-`ESPIRRO` em `src/sim/params.js`; `COLEMBOLO` e `CARGAS` leem dele.
-
-- **Água e ácido do colóforo:** saem como a cápsula do lançador (`lancarDose`) e estouram em leque
-  (`splat`) de pelo menos `ESPIRRO.GOTAS` (360) gotas, a dose dividida entre elas. É o mesmo caminho
-  das gotas do lançador (coroa, teto, parede, pingo, mancha, reação). O jato antigo de 6 tiques da
-  água sai. A matéria continua vindo do colóforo: `DOSE` 120 → 360 células, `ASPIRA` 6 → 24 por
-  tique (uma dose em 15 tiques, 0,5 s).
-- **Efervescência:** cada célula de calcário atacada solta `BOLHAS` (3) bolhas de poeira sem massa na
-  cor do gás, subindo; a espuma da surfactina, `ESPUMA_BOLHAS` 3 → 9. Só desenho: a conta da reação
-  por célula não muda.
-- **Gás do plastrão:** `GAS_DOSE` 6 → 18 células por dose (nuvem 3 vezes maior), `ASPIRA_GAS` 2 → 6
-  (o mesmo tempo por dose). Com isso o mesmo bolsão rende um terço das doses de antes.
-- **Carga biológica:** `DOSE_CEL` 8 → 24 células, `ASPIRA_VIDA` 1 → 3; cada tiro solta junto uma
-  baforada de `POEIRA` (100) grãos de poeira sem massa na cor da espécie. O teto de conidióforos do
-  Trichoderma passa a usar `CEL_CONIDIOFORO` (8, o valor antigo), para não cair de 20 para 6.
-- **Medida (painel, semente 1, tampão de calcário, 3 tiros de ácido seguidos + 1 tiro de ar):** pico
-  de partículas 3.367 antes, 6.925 depois; teto `PART_MAX` 20.000.
-
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

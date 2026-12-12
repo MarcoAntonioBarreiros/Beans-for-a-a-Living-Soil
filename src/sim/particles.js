@@ -1,4 +1,4 @@
-import { M, P, HARD, SOL, RECIFE, CARGAS, ESPIRRO } from './params.js';
+import { M, P, HARD, SOL, RECIFE, CARGAS } from './params.js';
 import { hash } from './rng.js';
 import { release } from './materials.js';
 import { ESPECIE } from './recife.js';
@@ -689,17 +689,15 @@ export class Particles {
     const water = w.palette?.[M.AGUA];
     const dose = this.doses.get(this.id[k]);
     if (dose) {
-      // A cápsula do colóforo: só a água que ela leva, com a força do soluto dela, em pelo menos
-      // ESPIRRO.GOTAS gotas (escala de lançador): a dose se divide entre elas.
+      // A cápsula do colóforo: só a água que ela leva, gota a gota, com a força do soluto dela.
       this.doses.delete(this.id[k]);
-      let resta = dose.agua, faltam = Math.min(dose.agua, Math.max(ESPIRRO.GOTAS, Math.ceil(dose.agua / P.W_AGUA)));
-      const gotas = faltam;
+      let resta = dose.agua;
       this.splat(w, k, cx, cy, blockX, blockY, (p, h) => {
-        const a = Math.min(P.W_AGUA, Math.ceil(resta / Math.max(1, faltam--))); resta -= a;
+        const a = Math.min(P.W_AGUA, resta); resta -= a;
         this.mat[p] = M.AGUA; this.wat[p] = a;
         if (water?.length) { const c = 3 * ((h >>> 20) % (water.length / 3)); this.cr[p] = water[c]; this.cg[p] = water[c + 1]; this.cb[p] = water[c + 2]; }
         if (carga === CARGA.ACIDO && dose.forca) { this.solk[p] = SOL.ACIDO; this.sol[p] = dose.forca; this.cr[p] = 204; this.cg[p] = 178; this.cb[p] = 236; }
-      }, gotas);
+      }, Math.ceil(dose.agua / P.W_AGUA));
       // O que não coube (teto de partículas) volta como água perdida do livro.
       if (resta > 0) w.ledger.removida += resta;
       this.remove(k);
