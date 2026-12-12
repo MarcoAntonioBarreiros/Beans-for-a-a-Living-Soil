@@ -3563,3 +3563,14 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
   volta à fase da água, também com `?veg=antigo`.
 - O mapa continua idêntico nas sementes 1 a 3. As colônias-mãe ficam todas acima do mínimo; a menor é o
   Trichoderma na semente 3, com 276 (o mínimo é 240).
+
+## 2026-12-12 — Stemonitis sempre em leque (agua-a2.1)
+
+- O Marco, com a foto do leque: "Olha como lá de cima ela fica tipo num leque. Eu acho que tem que ser aquilo
+  sempre. As da beirada mais curtinhas, do meio mais um pouco maiores." Antes os pés saíam quase paralelos e com
+  alturas sorteadas.
+- Agora os pés saem juntos do hipotalo e abrem em raio, de 38° a 46° na beirada. A altura cai com o quadrado da
+  distância ao meio (a da beirada tem 60% da do meio), e cada pé curva para o seu lado, sem cruzar os outros.
+  São 4 pés no broto, 5 ou 6 no jovem, 6 ou 7 no adulto e 7 a 9 no velho. O broto tem pelo menos 19 de altura,
+  porque abaixo disso o leque vira um tufo sem forma.
+- O desenho anterior está guardado no histórico do git (o commit anterior a este).

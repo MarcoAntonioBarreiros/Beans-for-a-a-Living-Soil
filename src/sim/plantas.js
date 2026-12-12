@@ -280,21 +280,25 @@ G.sinemio = (s, porte = 'adulta') => {
 // ferrugem (o "charuto" de pluma) ocupa os dois terços de cima e dobra com ele. A velha acena (as
 // pontas tombam para o lado).
 G.stemonitis = (s, porte = 'adulta') => {
-  const r = rng(s), alvo = alvoDe(r, porte), lado = r() < .5 ? -1 : 1, lean = lado * (5 + r() * 8);
+  const r = rng(s), alvo0 = alvoDe(r, porte), lado = r() < .5 ? -1 : 1, lean = lado * (5 + r() * 8);
+  // o broto do leque com no mínimo 19 de altura: menor que isso o leque vira um tufo sem forma
+  const alvo = Math.max(alvo0, 19);
   const P = { tipo: 'stemonitis', porte, hastes: [], carimbos: [] }, C = CORES.stm, PE = CORES.stm_pe;
-  const n = { broto: 2 + Math.floor(r() * 2), jovem: 3 + Math.floor(r() * 2), adulta: 4 + Math.floor(r() * 3), velha: 5 + Math.floor(r() * 3) }[porte];
+  const n = { broto: 4, jovem: 5 + Math.floor(r() * 2), adulta: 6 + Math.floor(r() * 2), velha: 7 + Math.floor(r() * 3) }[porte];
   const acena = porte === 'velha' || (porte === 'adulta' && r() < .35), larg = porte === 'broto' ? [2, 2] : [3, 2];
   // hipotalo: rasteira brilhante na base (não dobra)
   P.hastes.push({ nos: [{ x: 0, y: 0 }], cor: null, pai: -1, pi: 0 });
   P.carimbos.push({ h: 0, i: -1, peca: n > 4 ? 'stm-hipotalo-b' : 'stm-hipotalo-a', espelho: lado < 0 });
-  const abre = 3 + r() * 3;
+  // Leque (pedido do Marco, 12/12/2026, com a foto): os pés saem juntos do hipotalo e abrem em raio; o do
+  // meio é o mais alto e os da beirada são mais curtos e mais deitados, sempre, em todo porte.
+  const abre = 38 + r() * 8, ld = (r() - .5) * 6;
   for (let j = 0; j < n; j++) {
-    const off = j - (n - 1) / 2 + (r() - .5) * .5, x0 = Math.round(off * 3.4);
-    const Hj = alvo - Math.abs(off) * (1.5 + r() * 2) - r() * 3, a = lean + off * abre + (r() - .5) * 4;
-    const pe = Hj * (.26 + r() * .1), hp = haste(P, x0, 0, a, pe, 0, PE[1]);
+    const u = n > 1 ? j / (n - 1) * 2 - 1 : 0, x0 = Math.round(u * (n - 1) * .35);
+    const Hj = alvo * (1 - .4 * u * u) - r() * 1.5, a = ld + u * abre + (r() - .5) * 3;
+    const pe = Hj * (.24 + r() * .06), hp = haste(P, x0, 0, a, pe, 0, PE[1]);
     const tp = P.hastes[hp].nos.at(-1), le = Math.max(4, Hj - pe - 3), nn = Math.max(1, Math.round(le / SEG));
-    const tomba = acena ? lado * (4 + r() * 4) / nn : (r() - .5) * 1.5;
-    const he = haste(P, tp.x, tp.y, a + (acena ? lado * 2 : 0), le, tomba, C[1], hp, P.hastes[hp].nos.length - 1);
+    const tomba = (u * 6 + (acena ? lado * 3 : 0)) / nn; // cada um curva para o seu lado (não se cruzam)
+    const he = haste(P, tp.x, tp.y, a, le, tomba, C[1], hp, P.hastes[hp].nos.length - 1);
     grossa_(P, he, larg, 'pluma', C[1], C[2], C[0], { luz: { peca: 'stm-esporoteca' } });
     ponta(P, he, 'stm-ponta-' + (porte === 'broto' || r() < .5 ? 'a' : 'b'), { espelho: lado < 0 });
   }
