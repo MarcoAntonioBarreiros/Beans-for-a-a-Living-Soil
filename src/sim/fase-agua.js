@@ -4,6 +4,7 @@ import { Gerador, REDE, PAREDE, FAIXA, ruido } from './fase.js';
 import { validar } from './validacao.js';
 import { semearRecife, ESPECIE, corEspecie, NOME_ESPECIE, carimbada, vcorDe } from './recife.js';
 import { rasterizar, G } from './plantas.js';
+import { gera, colocar, EXTRA27 } from './bacterias.js';
 import { J2 } from './nematoide.js';
 import { planoDoColo, LATERAL } from './raiz-forma.js';
 import { Raizes } from './raizviva.js';
@@ -546,6 +547,40 @@ function moitasMae(g, no, sol, alvo, n0) {
   return { cacho, plantas };
 }
 
+// Lote 27 (aprovado pelo Marco em 11/12/2026): a colônia-mãe de uma bactéria é a colônia de placa 'mae'
+// (240 células ou mais), no chão da câmara, do meio para fora, até somar `alvo` células (no máximo
+// A.MAES colônias, a A.MAE_PERTO uma da outra). Cada coluna assenta no chão (colocar, até 8 células); o
+// pixel que cairia fora da câmara ou fora do ar (a vegetação do recife já está lá) fica de fora; a colônia
+// com menos da metade dos pixels, também. A base fica sobre o substrato (não em cima de planta).
+function maesBacteria(g, no, e, nome, sol, alvo) {
+  const { W, H } = g, dentro = dentroNo(no), feitas = [];
+  const livre = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g.mat[y * W + x] === M.AR && dentro(y * W + x, W);
+  const solido = (x, y) => x < 0 || y < 0 || x >= W || y >= H || (g.mat[y * W + x] !== M.AR && g.mat[y * W + x] !== M.AGUA && g.mat[y * W + x] !== M.VIDA);
+  const bases = chao(g, i => dentro(i, W), 1).map(([i]) => i).filter(i => solido(i % W, (i - i % W) / W + 1)).sort((a, b) => Math.abs(a % W - no.x) - Math.abs(b % W - no.x) || a - b);
+  const halo = (EXTRA27.halo.match(/\w\w/g) ?? []).map(h => parseInt(h, 16));
+  let n = 0;
+  for (let k = 0; k < bases.length && n < alvo && feitas.length < A.MAES; k++) {
+    const bx = bases[k] % W, by = (bases[k] - bx) / W;
+    if (feitas.some(([x, y]) => Math.abs(x - bx) < A.MAE_PERTO && Math.abs(y - by) < 30)) continue;
+    const col = gera(nome, hash(g.seed, bx, by, 991), 'mae'), px = new Map(), tons = [];
+    colocar(col, bx - (col.w >> 1), by, 0, solido, (x, y, cor) => { if (livre(x, y)) px.set(y * W + x, cor); },
+      { halo: e === ESPECIE.SOLUBILIZADORA ? (x, y, f) => tons.push([x, y, f]) : null });
+    if (px.size * 2 < col.px.length) continue;
+    for (const [i, cor] of px) {
+      g.mat[i] = M.VIDA; g.anchor[i] = 1; g.sol[i] = sol; g.solk[i] = e; g.tex[i] = 0; g.wat[i] = (CAP[M.VIDA] * 150) >> 8;
+      g.rgb[i * 3] = parseInt(cor.slice(1, 3), 16); g.rgb[i * 3 + 1] = parseInt(cor.slice(3, 5), 16); g.rgb[i * 3 + 2] = parseInt(cor.slice(5, 7), 16);
+    }
+    // O halo claro no mineral em volta (a cor do solo; a simulação não muda).
+    for (const [x, y, f] of tons) {
+      if (x < 0 || y < 0 || x >= W || y >= H || !solido(x, y)) continue;
+      const i = y * W + x;
+      for (let c = 0; c < 3; c++) g.rgb[i * 3 + c] = Math.round(g.rgb[i * 3 + c] + (halo[c] - g.rgb[i * 3 + c]) * f);
+    }
+    n += px.size; feitas.push([bx, by]);
+  }
+  return n;
+}
+
 export function gerarFaseAgua(semente, op = {}) {
   const registro = [];
   let tentativa = 0, fase = null;
@@ -697,7 +732,7 @@ function tentar(s, semente, op, registro, tentativa) {
   const mae = (no, e, alto) => colonia(g, chao(g, i => dentroNo(no)(i, W), alto).map(([i]) => i), e, solMae);
   const moitas = moitasMae(g, nos.T, solMae, A.MAE_MIN, recife.plantas ? recife.plantas.length : 0), nTri = moitas.cacho;
   if (recife.plantas) recife.plantas.push(...moitas.plantas);
-  const nSol = mae(nos.S, ESPECIE.SOLUBILIZADORA, 4), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
+  const nSol = maesBacteria(g, nos.S, ESPECIE.SOLUBILIZADORA, 'solubilizadora', solMae, A.MAE_MIN), nFus = mae(nos.Fu, ESPECIE.FUSARIUM, 3);
   const lingua = linguaDoFusarium(g, nos.Fu, solMae);
   // A2: o fundo do lago desce até a barragem (a carga de profundidade escorrega até ela).
   const cova = fundoQueDesce(g);

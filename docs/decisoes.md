@@ -3366,6 +3366,22 @@ A dose de colônia do colóforo deixa de ser 8 células soltas.
   brotar, a forma é maior que a dose (é o pedido), então o teste só cobra conservação até brotar.
 - Testes: `tests/dose.test.js`.
 
+## 11/12/2026 — Colônia-mãe da solubilizadora com a placa do Lote 27 (aprovada pelo Marco em 11/12/2026)
+
+Segundo dos 4 commits (dose, colônias-mãe, recife da fase normal, Fusarium).
+
+- A crosta da solubilizadora na câmara dela sai. No lugar entram placas `gera('solubilizadora', …, 'mae')`
+  do Lote 27 (240 a 300 células cada), no chão da câmara, do meio para fora (`maesBacteria`).
+- Até `FASE_AGUA.MAES` (3) placas, a `FASE_AGUA.MAE_PERTO` (40) células uma da outra, até somar
+  `MAE_MIN` (240) células.
+- Cada coluna assenta no chão (`colocar`). O pixel que cairia fora da câmara ou fora do ar fica de fora:
+  a vegetação do recife já ocupa parte do chão (na semente 5 o chão é quase todo planta). A placa entra
+  se ficar com metade dos pixels ou mais, e a base tem de estar sobre substrato.
+- O halo da solubilizadora clareia o mineral em volta (só a cor).
+- Conferido: as sementes 1 a 5 fecham as garantias no mesmo sorteio de antes (0, 2, 0, 0, 0), com
+  384, 270, 267, 242 e 360 células.
+- O Fusarium da câmara-mãe muda no commit do Fusarium (Lote 26).
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

@@ -520,7 +520,7 @@ export const FASE_AGUA = Object.freeze({
   // Ninho: J2 secos; protozoários em cisto no chão da bacia; ácaros na toca.
   J2_N: 8, CISTOS: 6, ACAROS_N: 3,
   // Colônias-mãe (células, mínimo).
-  MAE_MIN: 240,
+  MAE_MIN: 240, MAES: 3, MAE_PERTO: 40,
   // Lote 25: a colônia-mãe do Trichoderma são moitas que seguem o chão da câmara. Primeira passada: até
   // MOITAS moitas com metade dos pés ou mais, a 40 células uma da outra; se o cacho não fecha MAE_MIN,
   // a segunda põe mais (até MOITAS_APERTO), a partir de MOITA_PES pés e a MOITA_PERTO uma da outra.
