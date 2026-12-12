@@ -1,4 +1,4 @@
-import { M, P, CAP, FASE as F, FASE_AGUA as A, RAIZ_P1, SOL } from './params.js';
+import { M, P, CAP, FASE as F, FASE_AGUA as A, RAIZ_P1, SOL, LAGO_VIVO } from './params.js';
 import { hash } from './rng.js';
 import { Gerador, REDE, PAREDE, FAIXA, ruido } from './fase.js';
 import { validar } from './validacao.js';
@@ -127,6 +127,7 @@ function esqueleto(g) {
   // O braço oeste do lago (entra na coluna 1) e, embaixo dele, o funil cujo chão é o tampão de calcário.
   const fx = C + 440 + j(11, 8), fyb = L + 6 + j(12, 3);
   g.bolha(fx + 30, ly + 8, 62, 30, REDE.CAMARA, FUN.LAGO, 921, 50);
+  g.braco = { x: fx + 30, y: ly + 8, rx: 62, ry: 30 };
   // O funil: elipse em pé, ondulada, do fundo do braço até o tampão (o tampão é o chão dela).
   const fcy = (ly + 24 + fyb + 8) >> 1;
   g.bolha(fx + 4, fcy, 17, ((fyb + 8 - ly - 24) >> 1) + 2, REDE.CAMARA, FUN.FUNIL, 922, 55);
@@ -850,6 +851,10 @@ function tentar(s, semente, op, registro, tentativa) {
   });
   const vcor = new Uint32Array(W * H);
   for (let i = 0; i < W * H; i++) if (g.mat[i] === M.VIDA && carimbada(g.solk[i])) vcor[i] = vcorDe(g.solk[i], g.rgb[i * 3], g.rgb[i * 3 + 1], g.rgb[i * 3 + 2]);
+  // Lago vivo: os nematoides caçadores (o grupo no braço oeste, alguns no corpo do lago).
+  const cacadores = cacadoresDaFase(g, lago.nivel);
+  if (cacadores.grupo) alvos.cacadores = { x: cacadores.grupo.x, y: lago.nivel - 10 };
+  registro.push(pre(`Caçadores: ${cacadores.noBraco} no braço oeste, ${cacadores.lista.length - cacadores.noBraco} no corpo do lago (o gargalo e o funil sem nenhum).`));
   return {
     agua: true, semente, sementeUsada: g.seed, width: W, height: H, manejo: 'direto', vcor,
     mat: g.mat, wat: g.wat, rgb: g.rgb, anchor: g.anchor, rede: g.rede, textura: g.tex, sol: g.sol, solk: g.solk, eps, funcao: g.funcao, palette: g.paleta(),
@@ -858,9 +863,56 @@ function tentar(s, semente, op, registro, tentativa) {
     recife, validacao: v, registro, dia, plano, raizesProntas: raizes, lateral: ponta, pecas, alvos, margem: g.margem,
     lago: { ...g.lago, nivel: lago.nivel, n: lago.cel.length }, acido: { ...g.acido, nivel: acido.nivel, n: acido.cel.length },
     barragem: { ...bar, largura, n: nBar }, tampao: { ...g.tampao, n: nTam }, funil: g.funil, sobTampao: g.sobTampao, bacia: bac, ninho: nin,
-    nos, j2, cistos, acaros, bacterias, lingua, fusario, boca: g.boca,
+    nos, j2, cistos, acaros, bacterias, lingua, fusario, boca: g.boca, cacadores: cacadores.lista, braco: g.braco,
     medidas: { barragemPonta, ninhoPonta, desvioNinho: Math.round(desvioNinho), lago: lago.cel.length, acido: acido.cel.length, trichoderma: nTri, solubilizadora: nSol, fusarium: nFus },
   };
+}
+
+// Lago vivo: onde nascem os nematoides caçadores. Só na água do lago (o braço e o corpo; nunca no
+// gargalo nem no funil, que ficam sem caçadores), a pelo menos FUNDO células da superfície e com
+// FOLGA de água em volta. O grupo (GRUPO[0] a GRUPO[1], pela semente) fica no braço oeste, a primeira
+// água a que o colêmbolo chega; o corpo do lago ganha CORPO[0] a CORPO[1]. Sorteio pelo hash da
+// semente (não usa o gerador: os sorteios da fase ficam os mesmos).
+function cacadoresDaFase(g, nivel) {
+  const KC = LAGO_VIVO.CACADOR, { W, H } = g, L = g.lago, B = g.braco;
+  const noLago = (x, y) => ((x - L.x) / L.rx) ** 2 + ((y - L.y) / L.ry) ** 2 <= 1;
+  const noBraco = (x, y) => !noLago(x, y) && ((x - B.x) / B.rx) ** 2 + ((y - B.y) / B.ry) ** 2 <= 1.1;
+  const boa = (x, y) => {
+    if (y - nivel < KC.FUNDO) return false;
+    for (let dy = -KC.FOLGA; dy <= KC.FOLGA; dy++) for (let dx = -KC.FOLGA; dx <= KC.FOLGA; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X < 0 || Y < 0 || X >= W || Y >= H) return false;
+      const i = Y * W + X;
+      if (g.mat[i] !== M.AGUA || g.sol[i] || g.funcao[i] !== FUN.LAGO) return false;
+    }
+    return true;
+  };
+  const braco = [], corpo = [];
+  for (let y = nivel; y < H; y++) for (let x = 0; x < W; x++) {
+    if (g.mat[y * W + x] !== M.AGUA || g.funcao[y * W + x] !== FUN.LAGO || !boa(x, y)) continue;
+    if (noLago(x, y)) corpo.push([x, y]); else if (noBraco(x, y)) braco.push([x, y]);
+  }
+  const lista = [];
+  const sortear = (cand, n, longe, ch) => {
+    for (let k = 0, tent = 0; k < n && tent < 400 && cand.length; tent++) {
+      const p = cand[hash(g.seed, tent, 0x28, ch) % cand.length];
+      if (lista.some(q => Math.abs(q.x - p[0]) + Math.abs(q.y - p[1]) < longe)) continue;
+      lista.push({ x: p[0], y: p[1] }); k++;
+    }
+  };
+  let grupo = null;
+  if (braco.length) {
+    let sx = 0, sy = 0;
+    for (const [x, y] of braco) { sx += x; sy += y; }
+    sx /= braco.length; sy /= braco.length;
+    let md = Infinity;
+    for (const [x, y] of braco) { const d = (x - sx) ** 2 + (y - sy) ** 2; if (d < md) { md = d; grupo = { x, y }; } }
+    const n = KC.GRUPO[0] + hash(g.seed, 0, 0x28, 1) % (KC.GRUPO[1] - KC.GRUPO[0] + 1);
+    sortear(braco.filter(([x, y]) => (x - grupo.x) ** 2 + (y - grupo.y) ** 2 <= KC.GRUPO_R ** 2), n, 4, 2);
+  }
+  const nb = lista.length;
+  sortear(corpo, KC.CORPO[0] + hash(g.seed, 0, 0x28, 3) % (KC.CORPO[1] - KC.CORPO[0] + 1), 20, 4);
+  return { lista, grupo, noBraco: nb };
 }
 
 // A língua do Fusarium: um veio de colônia que sobe da câmara-mãe pela parede (no solo) até a bacia e

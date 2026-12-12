@@ -17,6 +17,7 @@ import { Minhocas } from './minhoca.js';
 import { Raizes, clonarRaizes } from './raizviva.js';
 import { acaoP1 } from './bancada-p1.js';
 import { Nematoides, BACTERIVORO, pontoDoCorpo } from './nematoide.js';
+import { Cacadores } from './cacador.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
@@ -95,6 +96,9 @@ export class Simulation {
     // Lote 26: o Fusarium da fase da água cresce da câmara-mãe pela galeria até a lateral (fusario.js).
     this.fusario = agua?.fusario ? new FusarioGaleria(agua.fusario, world) : null;
     if (this.fusario) this.fusario.raizes = this.raizes;
+    // Lago vivo: os nematoides caçadores do lago (cacador.js).
+    this.cacadores = agua?.cacadores ? new Cacadores(world, { lista: agua.cacadores, funcao: agua.funcao }) : null;
+    if (this.cacadores) this.cacadores.colembolo = this.colembolo;
     // E1: a alça microbiana (exsudato, bactérias, N) e os protozoários (na fase, perto das raízes).
     this.alca = this.particles ? new Alca(world) : null;
     this.protozoarios = agua ? cistosDaAgua(world, agua) : world.g4 ? new Protozoarios(world, { fase: true, raizes: this.raizes }) : null;
@@ -171,6 +175,7 @@ export class Simulation {
   }
   // E1: quem guarda N e a quem a alça avisa. Parte B: quem solta fezes e quem o ácaro caça.
   ligarAlca() {
+    if (this.cacadores) this.cacadores.colembolo = this.colembolo;
     // C1: a raiz viva bebe.
     if (this.clima) this.clima.raizes = this.clima.semRaiz ? null : this.raizes;
     // P1: a raiz que cresce espera onde há um bicho (nunca prende ninguém dentro dela); a minhoca quebra
@@ -288,6 +293,8 @@ export class Simulation {
     this.alca?.run(w);
     this.cargas?.run(w);
     this.fusario?.run(w);
+    this.cacadores?.run(w);
+    if (this.colembolo) this.colembolo.peso = this.cacadores ? this.cacadores.grudados() : 0;
     this.colembolo?.run(w);
     this.acaros?.run(w);
     w.account();

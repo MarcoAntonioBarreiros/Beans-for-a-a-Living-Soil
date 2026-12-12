@@ -49,6 +49,16 @@ export function painelAgua(fase, view, bar, sim, custo = null) {
     li.title = `bloco ${b.l + 1}.${b.c + 1}: coluna ${b.c + 1}, linha ${b.l + 1}`;
     lista.append(li);
   }
+  // Lago vivo: os nematoides caçadores (fora da grade dos 12 blocos: moram no braço oeste do lago).
+  if (fase.alvos.cacadores) {
+    const li = document.createElement('li'), botao = document.createElement('button');
+    botao.type = 'button'; botao.textContent = 'ir';
+    botao.onclick = () => levar(fase.alvos.cacadores.x, fase.alvos.cacadores.y);
+    const nome = document.createElement('b'); nome.textContent = 'Caçadores';
+    li.append(botao, ' ', nome, ' — nematoides do lago: grudam no colêmbolo na água e pesam');
+    li.title = 'braço oeste do lago';
+    lista.append(li);
+  }
   const irPara = e => {
     const r = tela.getBoundingClientRect();
     olhar((e.clientX - r.left) / r.width * fase.width, (e.clientY - r.top) / r.height * fase.height);

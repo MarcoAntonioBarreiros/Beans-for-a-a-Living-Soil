@@ -11,6 +11,7 @@ import { drawUnits,drawSwarm } from './render/bacteria.js';
 import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
+import { pintarCacadores } from './render/cacador.js';
 import { pintarRaizes,carregarRaiz } from './render/raiz.js';
 import { pintarColembolo,carregarColembolo,contatoColembolo } from './render/colembolo.js';
 import { Dobra } from './render/plantas.js';
@@ -285,6 +286,8 @@ async function start() {
     view.snapshot(sim.root);
     if(sim.raizes)pintarRaizes(view,sim);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
+    // Lago vivo: os nematoides caçadores (Lote 28); o intestino vira poça de luz que anda.
+    if(sim.cacadores){const fc=pintarCacadores(view,w,sim.cacadores.lista,w.tick,performance.now()/1000);if(luzVeg)luzVeg.moveis=fc;}
     if(sim.alca)pintarAlca(view,sim,w.tick);
     if(sim.acaros)pintarAcaros(view,sim.acaros,w,w.tick);
     // As plantas tocadas no quadro anterior dobram (desenho); o colêmbolo vai por cima.

@@ -3447,6 +3447,43 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
   só apodrece depois dela; Trichoderma no caminho murcha o trecho adiante e o resto não cresce. Os
   testes da A2 que usam a podridão põem o Fusarium como já chegado (`sim.fusario.chegar`).
 
+## 11/12/2026 — Lago vivo, Parte 1: o nematoide caçador do Lote 28 (aprovado pelo Marco em 11/12/2026)
+
+- Bicho novo da fase da água (não é o J2 da raiz): `src/sim/cacador.js` (simulação) e
+  `src/render/cacador.js` (desenho), com os números em `LAGO_VIVO.CACADOR` (params.js). A arte é a
+  forma "jogo" do Lote 28 (31 × 5, corrente de 10 elos), copiada para `src/render/cacador-dados.js`:
+  contorno de 1 px refeito na tela com os dois tons alternando a cada célula (o dente e a ponta
+  hialina sem contorno), recheio translúcido sobre o fundo, versão seca no secando. A versão "perto"
+  (61 × 9) não entra.
+- Os 5 estados do LEIA: nadando (onda de 1 ciclo a cada 1,2 s), arrancada (quase reto, 34 células/s,
+  até 0,5 s), grudado (o corpo pende do dente e ondula), secando (textura seca, enrola em C e cai) e
+  estourando (os 3 pedaços de 0–35%, 35–70%, 70–100% se afastam girando; quem estoura é a Parte 2).
+- Nadando e na arrancada o corpo vai pelo caminho da cabeça (o rastro guardado na simulação), não
+  reto atrás dela: assim ele fica na água por onde a cabeça passou (reto, o corpo de 31 células saía
+  da água perto da superfície). Grudado, o corpo pende; com o fundo ou a parede no caminho (o
+  colêmbolo afundado no braço raso), o desenho deita o corpo para o lado com menos sólido.
+- Nasce só na água do lago: o grupo (6 a 10, pela semente) no braço oeste, a primeira água a que o
+  colêmbolo chega, e 2 a 4 no corpo do lago; a ≥ 6 células da superfície, com 3 de água em volta.
+  O gargalo e o funil nunca têm caçador (nem nascem lá nem nadam para lá): o funil é o corpo de água
+  sem caçadores. O sorteio usa o hash da semente, não o gerador: as sementes 1 a 5 fecham no mesmo
+  sorteio de antes (1 a 5: 10, 12, 13, 12, 11 caçadores). "Caçadores" entra no painel "ir" (fora da
+  grade dos 12 blocos).
+- Caça: sente o colêmbolo na água pela vibração do ácaro (`ACARO.VIBRA`; nadando conta como passo,
+  boiando parado só a 20 células), vai até ele a 13 células/s e, a 14 células do ponto livre, dá a
+  arrancada. Sem chegar mais perto por 1,5 s (parede no caminho), desiste e descansa 3 s.
+- Gruda pelo dente num ponto do casco abaixo d'água: 8 pontos na elipse 12 × 6 em volta do centro
+  (barriga e lados; os de cima só ficam submersos quando ele já boia fundo), a ≥ 5 células (quadras)
+  um do outro. Até 8 grudados (o Marco viu até 8 no teste; quanto mais, maior o dano).
+- Cada grudado pesa: a linha d'água no casco sobe 4 células (boia mais fundo), o empuxo submerso cai
+  56/256 e o nado 40/256; com 4 ou mais ele afunda. Cada um suga 2 de integridade por tique (com 8,
+  uns 21 s até morrer; com 1, uns 2,8 min). Medido: com 3 ele ainda boia, com 4 vai ao fundo.
+- Não sai da água sozinho. Grudado sem água a até 2 células: em 5 s seca e cai (o secando), e some.
+- Luz só no intestino: os pixels dele vão acesos e cada bicho é uma poça de luz `[255,160,90]`,
+  força 0,45, raio 9, respirando devagar (fontes que andam, em `render/luzveg.js`); a luz não tinge
+  o desenho. A medida com ?painel=1 (lago com algas e 10 caçadores na tela) fica para o fim da Parte 4.
+- Testes (tests/cacador.test.js): onde nascem; as mesmas ações dão o mesmo resultado; grudam,
+  pesam, afundam com 4 e sugam; com 3 boia mais fundo e com 4 afunda; grudado fora d'água seca em ~5 s.
+
 ## Em aberto
 
 - Nome do jogo e do repositório (o atual tem um "a" repetido).

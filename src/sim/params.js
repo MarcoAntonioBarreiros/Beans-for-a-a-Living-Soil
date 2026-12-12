@@ -1412,3 +1412,34 @@ export const CLIMA = Object.freeze({
     PE: [96, 32], DIAS: 8, A_SECO: 176, LATERAL: 24, EROSAO: 2, EROSAO_MIN: 3, EROSAO_PROF: 2, ACAO: 20, BOLSO: 16,
   }),
 });
+
+// Lago vivo (fase da água; aprovado pelo Marco em 11/12/2026): o nematoide caçador do Lote 28
+// (cacador.js), a defesa do colêmbolo, o sangue, as algas e o que muda quando a água escoa. Velocidades
+// em 1/256 de célula por tique (30 tiques por segundo); tempos em tiques.
+// CACADOR: o grupo do braço oeste tem GRUPO[0] a GRUPO[1] caçadores a até GRUPO_R células do meio;
+// o corpo do lago, CORPO[0] a CORPO[1] (pela semente); todos a pelo menos FUNDO células da superfície
+// e FOLGA de qualquer coisa que não seja água. Em repouso nada em laço (raio LACO[0] a LACO[1]) a
+// NADA_V, sem passar de LONGE células de casa. Sente o colêmbolo na água pela vibração do ácaro
+// (ACARO.VIBRA; nadando conta como passo); boiando parado, só a até SENTE_PARADO. Vai até ele a
+// CACA_V (gira até GIRO_CACA por tique, em 1/1024 de volta) e, a ARRANCA células do ponto livre do
+// casco, dá a arrancada a ARRANCADA_V, por até ARRANCADA_T tiques; errou (ou PRESO tiques sem chegar
+// mais perto: parede no caminho): DESCANSA tiques sem caçar.
+// Gruda pelo dente num dos MAX pontos do casco (barriga e lados, na elipse de PONTO_RX × PONTO_RY em
+// volta do centro, de PONTO_A0 graus a 180 − PONTO_A0, ao menos PONTO_DIST células — em quadras — um do
+// outro): até MAX grudados (o Marco viu até 8 no teste; quanto mais, maior o dano). Cada
+// grudado: a linha d'água sobe PESO_BOIA células d'água no casco, o empuxo perde PESO_EMPUXO/256 e o
+// nado PESO_NADO/256; suga SUGA de integridade por tique. Com AFUNDA ou mais, afunda (desce AFUNDA_V).
+// Grudado sem água a até 2 células: em SECA tiques seca e cai (SECANDO tiques caindo, gravidade G, e some).
+// O corpo (no desenho) vai pelo caminho da cabeça: RASTRO pontos, um a cada RASTRO_PASSO (quadras,
+// 1/256); ao nascer, NASCE tiques de laço já feitos. Luz só no intestino: LUZ_COR, LUZ_FORCA, LUZ_RAIO, respirando a RESPIRA_V.
+export const LAGO_VIVO = Object.freeze({
+  CACADOR: Object.freeze({
+    GRUPO: [6, 10], GRUPO_R: 22, CORPO: [2, 4], FUNDO: 6, FOLGA: 3,
+    LACO: [8, 18], NADA_V: 77, LONGE: 40, SENTE_PARADO: 20,
+    CACA_V: 110, GIRO_CACA: 24, ARRANCA: 14, ARRANCADA_V: 290, ARRANCADA_T: 15, DESCANSA: 90, PRESO: 45,
+    PONTO_RX: 12, PONTO_RY: 6, PONTO_A0: -30, PONTO_DIST: 5, MAX: 8,
+    PESO_BOIA: 4, PESO_EMPUXO: 56, PESO_NADO: 40, SUGA: 2, AFUNDA: 4, AFUNDA_V: 120,
+    SECA: 150, SECANDO: 48, G: 24, RASTRO: 28, RASTRO_PASSO: 384, NASCE: 90,
+    LUZ_COR: [255, 160, 90], LUZ_FORCA: 0.45, LUZ_RAIO: 9, RESPIRA_V: 1.6,
+  }),
+});

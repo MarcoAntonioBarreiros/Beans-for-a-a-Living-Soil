@@ -1,4 +1,4 @@
-import { M, LUZ } from '../sim/params.js';
+import { M, LUZ, LAGO_VIVO } from '../sim/params.js';
 import { ESPECIE as E, carimbada } from '../sim/recife.js';
 import { DRAW } from '../sim/snapshot.js';
 import { rasterizar } from '../sim/plantas.js';
@@ -204,6 +204,27 @@ export class LuzVegetacao {
         }
       }
     }
+    // Lago vivo: as poças que andam (o intestino dos caçadores): [{cx, cy, f, id}], com a cor e o raio
+    // do Lote 28; o carimbo é refeito quando a fonte muda de célula.
+    const KC = LAGO_VIVO.CACADOR, RM = KC.LUZ_RAIO * V.POCA_RAIO, cm = KC.LUZ_COR.map(v => (v / 255) * (1 - B) + B);
+    this.carimbosMoveis ??= new Map();
+    const vivos = new Map();
+    for (const m of this.moveis ?? []) {
+      if (m.cx + RM < ox || m.cx - RM > ox + VW || m.cy + RM < oy || m.cy - RM > oy + VH) continue;
+      const chave = Math.floor(m.cx) + ',' + Math.floor(m.cy), velho = this.carimbosMoveis.get(m.id);
+      const k = velho && velho.chave === chave && velho.versao === w.poreVersion ? velho : { chave, versao: w.poreVersion, c: this.carimbo(w, { cx: Math.floor(m.cx) + .5, cy: Math.floor(m.cy) + .5 }, RM) };
+      vivos.set(m.id, k);
+      const { hx, hy, Lh, peso } = k.c, I = m.f * this.nivel;
+      for (let y = 0; y < Lh; y++) {
+        const by = hy + y - hy0; if (by < 0 || by >= HH) continue;
+        for (let x = 0; x < Lh; x++) {
+          const bx = hx + x - hx0, pw = peso[y * Lh + x]; if (!pw || bx < 0 || bx >= HW) continue;
+          const o = (by * HW + bx) * 3;
+          buf[o] += cm[0] * I * pw; buf[o + 1] += cm[1] * I * pw; buf[o + 2] += cm[2] * I * pw;
+        }
+      }
+    }
+    this.carimbosMoveis = vivos;
     // Borrão de 1 amostra (1-2-1 nas duas direções) e o teto suave.
     const tmp = this.tmp, K = V.POCA_TETO;
     for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) for (let c = 0; c < 3; c++) {

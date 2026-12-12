@@ -1,4 +1,4 @@
-import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF } from './params.js';
+import { M, P, CAP, HARD, SOL, COLEMBOLO as K, CARGAS as CG, SUPERFICIE, FEZES as KF, LAGO_VIVO } from './params.js';
 import { hash } from './rng.js';
 import { KIND, CARGA } from './particles.js';
 import { recolorir, corEspecie, NOME_ESPECIE, ESPECIE as E } from './recife.js';
@@ -44,6 +44,7 @@ export const nomeCarga = (col, o) => {
 };
 export const VOLTA = 1024;
 const ONE = 256, HALF = 128;
+const KC = LAGO_VIVO.CACADOR;
 const R = K.RAIO;
 // Casco: disco de raio R (pares dx, dy).
 const DISCO = [];
@@ -126,6 +127,8 @@ export class Colembolo {
     // E1 (Parte B): vibração do tique (VIBRA_*), preso pelo ácaro (tiques), ferido (tiques, para o
     // desenho), intestino (1/1024 de pelota) e as fezes (fezes.js; ligadas pela simulação).
     this.vibra = 0; this.preso = 0; this.ferido = 0; this.intestino = 0; this.ultimaFezes = 0; this.fezes = null;
+    // Lago vivo: quantos caçadores estão grudados nele (cacador.js escreve a cada tique; o peso).
+    this.peso = 0;
     // B2: energia (o que está no intestino) e o bolo alimentar (do mais antigo ao mais novo:
     // [r, g, b, quanto], somando a energia); tiques até a próxima mordida; se a boca come agora
     // (o rótulo "Comer" do botão); células comidas; os pontinhos de colônia grudados no corpo
@@ -390,6 +393,11 @@ export class Colembolo {
   mordida(w, dano) {
     if (this.modo === MORTO) return;
     this.integ -= dano; this.causa = 'ácaro'; this.ferido = K.PISCA;
+  }
+  // Lago vivo: o caçador grudado suga a vida devagar (sem piscar: é pouco por tique).
+  sugar(w, dano) {
+    if (this.modo === MORTO) return;
+    this.integ -= dano; this.causa = 'caçador';
   }
 
   // ---------- Tique ----------
@@ -866,7 +874,12 @@ export class Colembolo {
     if (this.submerso) {
       // Debaixo d'água o plastrão segura o ar em volta do corpo e ele sobe.
       this.nado = 0;
-      this.vy = Math.max(-K.SOBE_AGUA, this.vy - K.EMPUXO);
+      // Lago vivo: cada caçador grudado tira empuxo; com AFUNDA ou mais, ele afunda.
+      if (this.peso >= KC.AFUNDA) this.vy = Math.min(KC.AFUNDA_V, this.vy + K.EMPUXO);
+      else {
+        const k = Math.max(0, 256 - this.peso * KC.PESO_EMPUXO);
+        this.vy = Math.max(-((K.SOBE_AGUA * k) >> 8), this.vy - ((K.EMPUXO * k) >> 8));
+      }
       this.vx = (this.vx * 200) >> 8;
       this.correnteza(w, true);
       this.varrer(w, false);
@@ -875,14 +888,18 @@ export class Colembolo {
     this.vx = this.vy = 0;
     // Semi-mergulhado: a linha d'água passa pelo meio do corpo.
     const n = this.aguaNoCasco(w, cx, cy);
-    if (n > K.BOIA[1] && !this.ocupa(w, cx, cy - 1)) { this.ir(cx, cy - 1, false); return; }
+    // Lago vivo: o peso dos caçadores grudados afunda a linha d'água (PESO_BOIA células cada); com
+    // AFUNDA ou mais, ele desce.
+    const boia0 = K.BOIA[0] + this.peso * KC.PESO_BOIA, boia1 = K.BOIA[1] + this.peso * KC.PESO_BOIA;
+    if (this.peso >= KC.AFUNDA && n && !this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
+    if (n > boia1 && !this.ocupa(w, cx, cy - 1)) { this.ir(cx, cy - 1, false); return; }
     if (!n && !this.aguaAbaixo(w, cx, cy)) {
       this.nado = 0;
       if (this.ocupa(w, cx, cy + 1)) this.modo = CHAO; else this.cair(0, 0);
       return;
     }
     // O nível baixou (ou ele está alto demais): desce junto. Com o chão embaixo e pouca água, anda.
-    if (n < K.BOIA[0]) {
+    if (n < boia0) {
       if (!this.ocupa(w, cx, cy + 1)) { this.ir(cx, cy + 1, false); return; }
       // Encostou no fundo, mas a água ainda escorre por ele: a lâmina que desce o declive o leva
       // junto, uma célula na diagonal por tique, só ladeira abaixo e só onde ainda há água.
@@ -908,7 +925,7 @@ export class Colembolo {
     // Nado: esquerda/direita, mais lento que andar e com um pouco de inércia.
     const { mx } = this.entrada;
     if (mx) this.face = mx;
-    const alvo = mx * ((K.NADA * this.lento(w)) >> 7);
+    const alvo = mx * ((((K.NADA * this.lento(w)) >> 7) * Math.max(0, 256 - this.peso * KC.PESO_NADO)) >> 8);
     if (this.nado < alvo) this.nado = Math.min(alvo, this.nado + (mx ? K.NADA_ACEL : K.NADA_FREIO));
     else if (this.nado > alvo) this.nado = Math.max(alvo, this.nado - (mx ? K.NADA_ACEL : K.NADA_FREIO));
     if (!this.nado) { this.passo = 0; return; }
