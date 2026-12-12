@@ -1449,4 +1449,42 @@ export const LAGO_VIVO = Object.freeze({
   // O tiro de ar mata (estoura) os caçadores livres a até o raio da explosão; os grudados ficam. A carga
   // de profundidade estoura também quando encosta num bicho (a até ESPOLETA células do corpo dele).
   DEFESA: Object.freeze({ LIMPA: 12, PELE: 180, PELE_ATRAI: 60, MUDA_ESPERA: 600, ESPOLETA: 2 }),
+  // SANGUE (src/sim/sangue.js; só desenho, não é o ácido). Estouro: GOTAS_CACADOR ou GOTAS_ACARO
+  // gotas, num leque de ±LEQUE rad para longe da explosão (±LEQUE_SOLTO em volta de "para cima" sem
+  // explosão), a GOTA_V (1/256 de célula por tique), com GOTA_Q de líquido cada; gravidade G, teto
+  // V_MAX. Batida: borrão de BORRAO células (a força cai BORRAO_CAI por célula) e PINGOS pingos. No
+  // chão: célula cheia com CHEIO; acima de FILME espalha para o lado; a poça junta até POCA cheias de
+  // fundo; marca o chão até FUNDO células para dentro (força MARCA_CHAO, caindo). Rampa e parede: fio
+  // de FIO por vez (na parede, a cada ESCORRE tiques), marca MARCA_FIO. Teto: uma gota de GOTA_TETO a
+  // cada ~PINGA tiques. Some: líquido em VIDA (30 s), marca em MARCA (3 min), nuvem em NUVEM (10 s; a
+  // nuvem leva NUVEM_Q vezes a quantidade da gota, freia NUVEM_ARRASTO/256 por tique, vai com
+  // NUVEM_LEVA/256 da corrente e se abre até NUVEM_R células). Cor: caçador vermelho vivo com brilho
+  // fraco (BRILHO), ácaro âmbar. O líquido é um vermelho puro e escuro (COR_*): com luz forte o canal
+  // vermelho não estoura e não vira rosa. A mancha tem cor própria, cereja mais clara (MANCHA_*), com
+  // alfa até MARCA_ALFA; molhada (até MOLHADA tiques, 10 s) ela ainda é o vermelho vivo e seca para o
+  // cereja; SECA_COR escurece o líquido no fim da vida.
+  // Sem halo: o líquido não mancha a pedra enquanto anda; a marca fica onde ele secou e nas BATIDA
+  // primeiras células da batida. Na parede e no teto o líquido deixa MOLHADO de rastro (o filete que
+  // fica); a gota no ar é desenhada com o rastro do último tique.
+  // A marca é pontilhada (como no Noita): FALHA das células não pega; das que pegam, CHEIO_P vão com a
+  // força cheia (vermelho) e o resto com PONTO_MIN dela (rosado), em dois tons e não em degradê.
+  // Escorrido (o filete do print, que desce pela face do sólido, a parede vista de frente): ESC_P das
+  // gotas que batem no chão ou na parede e ESC_POCA das células da poça começam um, de ESC_LEN células
+  // (mais comprido com mais sangue), crescendo uma célula a cada ESC_PASSO tiques, com força ESC_COR
+  // (a ponta mais clara); o da batida sai inclinado pela direção da gota (ESC_DESVIO) e cai. Ficam a
+  // ESC_VAO colunas uns dos outros (juntos viravam borrão) e, molhados, são desenhados com o vermelho
+  // vivo do líquido por cima da pedra; secando (MOLHADA), viram a mancha cereja.
+  // Forma do filete: até ESC_LARG células de largura no alto (mais sangue, mais largo), afinando até 1
+  // na ponta; a cada célula, ESC_SERPENTE de chance de passar uma coluna para o lado (ESC_VIRA de
+  // trocar de lado); cruzando outro filete, seguem juntos e ele engrossa.
+  SANGUE: Object.freeze({
+    GOTAS_CACADOR: 60, GOTAS_ACARO: 120, LEQUE: 1.0, LEQUE_SOLTO: 1.5, GOTA_V: [90, 330], GOTA_Q: [6, 12],
+    G: 22, V_MAX: 1024, BORRAO: [2, 6], BORRAO_CAI: 28, PINGOS: [1, 3],
+    CHEIO: 24, FILME: 12, POCA: 3, FUNDO: 10, MARCA_CHAO: 200, MARCA_FIO: 190, FIO: 3, ESCORRE: 5, MOLHADO: 2, BATIDA: 2,
+    ESC_P: 0.4, ESC_POCA: 0.3, ESC_VAO: 4, ESC_LEN: [4, 18], ESC_LARG: 3, ESC_SERPENTE: 0.35, ESC_VIRA: 0.25, ESC_DESVIO: 128, ESC_PASSO: 3, ESC_COR: 230, FALHA: 0.45, PONTO_MIN: 0.35, CHEIO_P: 0.55,
+    ESCORRE_DENTRO: 6,
+    PINGA: 18, GOTA_TETO: 2, VIDA: 900, MARCA: 5400, NUVEM: 300, NUVEM_Q: 6, NUVEM_ARRASTO: 220,
+    NUVEM_LEVA: 200, NUVEM_R: 6,
+    COR_CACADOR: [150, 4, 6], COR_ACARO: [170, 96, 14], MANCHA_CACADOR: [150, 44, 52], MANCHA_ACARO: [168, 112, 52], BRILHO: 0.08, SECA_COR: 0.6, MARCA_ALFA: 0.9, MOLHADA: 300,
+  }),
 });

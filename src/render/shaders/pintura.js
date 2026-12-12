@@ -1,4 +1,4 @@
-import { CAP, P, M, LUZ, SOL } from '../../sim/params.js';
+import { CAP, P, M, LUZ, SOL, LAGO_VIVO } from '../../sim/params.js';
 import { ESPECIE } from '../../sim/recife.js';
 import { DRAW } from '../../sim/snapshot.js';
 const f = v => Number(v).toFixed(4);
@@ -165,13 +165,16 @@ void main(){
         float heat=ex.a;
         // Pioverdina (J2): verde-amarelado vivo, luminoso.
         // E1: nitrato verde-limão (lavado, sem brilho), amônio amarelo-limão, exsudato âmbar fraco.
-        vec3 sc=sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):sk==${SOL.PIOVERDINA}?vec3(.42,.92,.40)
+        // Sangue (Lago vivo, Parte 3; render/sangue.js): nuvem vermelha (caçador, brilho fraco) ou âmbar
+        // (ácaro), só desenho (códigos 20 e 21).
+        vec3 sc=sk==20?vec3(.62,.05,.06):sk==21?vec3(.78,.48,.12):sk==1?mix(vec3(.26,.13,.40),vec3(.70,.55,.92),heat):sk==2?vec3(.52,.20,.07):sk==${SOL.PIOVERDINA}?vec3(.42,.92,.40)
           :sk==${SOL.NITRATO}?vec3(.62,.92,.30):sk==${SOL.AMONIO}?vec3(.86,.94,.36):sk==${SOL.EXSUDATO}?vec3(.92,.70,.32):vec3(1.,.80,.46);
-        float a=sk>=${SOL.AMONIO}?clamp(ex.b*255./(sk==${SOL.EXSUDATO}?220.:50.),0.,1.)*(sk==${SOL.EXSUDATO}?.35:.6):clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
+        float a=sk>=20?clamp(ex.b*255./90.,0.,1.)*.82:sk>=${SOL.AMONIO}?clamp(ex.b*255./(sk==${SOL.EXSUDATO}?220.:50.),0.,1.)*(sk==${SOL.EXSUDATO}?.35:.6):clamp(ex.b*255./(sk==2?90.:120.),0.,1.)*.85;
         c=mix(c,sc,a);
         // Luminescência da pluma de P: brilho vivo que pulsa devagar, sem esfriar.
         // Fluorescência do ácido: lilás vivo, estável (convenção do jogo para o reagente).
         if(sk==1)emission=vec4(mix(vec3(.40,.16,.72)*${f(LUZ.ACIDO_FRIO)},vec3(.80,.52,1.)*${f(LUZ.EMISSAO_ACIDO)},heat*heat)*a/ENC,1.);
+        if(sk==20)emission=vec4(vec3(.85,.10,.08)*a*${f(LUZ.EMISSAO_PLUMA * LAGO_VIVO.SANGUE.BRILHO)}/ENC,1.);
         if(sk==3)emission=vec4(sc*a*${f(LUZ.EMISSAO_PLUMA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*1.3+float(world.x)*.07+float(world.y)*.05))/ENC,1.);
         if(sk==${SOL.PIOVERDINA})emission=vec4(sc*a*${f(LUZ.EMISSAO_PIOVERDINA)}*(1.+${f(LUZ.PULSO_PLUMA)}*sin(uTime*.9+float(world.x)*.05-float(world.y)*.06))/ENC,1.);
       }

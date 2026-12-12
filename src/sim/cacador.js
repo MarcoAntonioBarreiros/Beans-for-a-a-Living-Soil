@@ -2,6 +2,7 @@ import { M, LAGO_VIVO, ACARO } from './params.js';
 import { hash } from './rng.js';
 import { AGUA, MORTO, VIBRA_PASSO } from './colembolo.js';
 import { FUN } from './fase-agua.js';
+import { VERMELHO } from './sangue.js';
 
 // O nematoide caçador da fase da água (Lote 28, aprovado pelo Marco em 11/12/2026; não é o J2 da
 // raiz). Vive só na água do lago: em repouso nada em laço em volta de casa; sente o colêmbolo na água
@@ -12,7 +13,7 @@ import { FUN } from './fase-agua.js';
 //
 // O bicho é um ponto (a ponta do dente, em 1/256 de célula) com um rumo (1/1024 de volta); o corpo de
 // 31 células vem atrás dele no desenho (render/cacador.js), que não volta para a simulação.
-const K = LAGO_VIVO.CACADOR, KD = LAGO_VIVO.DEFESA;
+const K = LAGO_VIVO.CACADOR, KD = LAGO_VIVO.DEFESA, KS = LAGO_VIVO.SANGUE;
 // SOLTO: derrubado pela perninha ou largado pela pele fora d'água, caindo (desenhado nadando no lugar).
 export const NADANDO = 0, ARRANCADA = 1, GRUDADO = 2, SECANDO = 3, ESTOURANDO = 4, MORTO_C = 5, SOLTO = 6;
 export const NOME_ESTADO_CACADOR = ['nadando', 'arrancada', 'grudado', 'secando', 'estourando', 'morto', 'solto'];
@@ -135,7 +136,16 @@ export class Cacadores {
     for (const c of this.lista) {
       c.t++;
       if (c.estado === MORTO_C) continue;
-      if (c.estado === ESTOURANDO) { if (c.t > K.SECANDO) c.estado = MORTO_C; continue; }
+      if (c.estado === ESTOURANDO) {
+        // Parte 3: o sangue sai no primeiro tique do estouro, do meio do corpo, para longe da explosão.
+        if (c.sangra) {
+          const m = c.rastro?.[Math.min(10, c.rastro.length - 1)] ?? [c.fx, c.fy];
+          this.sangue?.estouro(w, m[0] >> 8, m[1] >> 8, KS.GOTAS_CACADOR, VERMELHO, c.sangra[0], c.sangra[1]);
+          c.sangra = null;
+        }
+        if (c.t > K.SECANDO) c.estado = MORTO_C;
+        continue;
+      }
       if (c.estado === SECANDO) { this.cair(w, c); if (c.t > K.SECANDO) c.estado = MORTO_C; continue; }
       if (c.estado === SOLTO) { this.caindo(w, c); continue; }
       if (c.estado === GRUDADO) { this.grudado(w, c, col); continue; }
@@ -239,7 +249,7 @@ export class Cacadores {
     for (const c of this.lista) {
       if (c.estado === GRUDADO || c.estado === MORTO_C || c.estado === ESTOURANDO) continue;
       const dx = (c.fx >> 8) - x, dy = (c.fy >> 8) - y;
-      if (dx * dx + dy * dy <= r * r) this.estourar(c);
+      if (dx * dx + dy * dy <= r * r) this.estourar(c, x, y);
     }
   }
   // Espoleta de contato: algum caçador vivo (a cabeça ou o caminho do corpo) a até ESPOLETA de (x, y)?
@@ -260,6 +270,9 @@ export class Cacadores {
     while (y < alvo) { const ny = Math.min(alvo, y + 128); if (this.solido(w, x, (ny >> 8) + 1)) { c.vy = 0; break; } y = ny; }
     c.fy = y;
   }
-  // Estoura (a Parte 2: o tiro de ar mata no raio). Sem sangue aqui (Parte 3).
-  estourar(c) { if (c.estado === MORTO_C || c.estado === ESTOURANDO) return; c.estado = ESTOURANDO; c.t = 0; c.ponto = -1; }
+  // Estoura (o tiro de ar mata no raio); (ox, oy): o centro da explosão, para onde o sangue não vai.
+  estourar(c, ox = null, oy = null) {
+    if (c.estado === MORTO_C || c.estado === ESTOURANDO) return;
+    c.estado = ESTOURANDO; c.t = 0; c.ponto = -1; c.sangra = [ox, oy];
+  }
 }

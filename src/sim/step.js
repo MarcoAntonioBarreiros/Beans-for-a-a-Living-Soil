@@ -18,6 +18,7 @@ import { Raizes, clonarRaizes } from './raizviva.js';
 import { acaoP1 } from './bancada-p1.js';
 import { Nematoides, BACTERIVORO, pontoDoCorpo } from './nematoide.js';
 import { Cacadores } from './cacador.js';
+import { Sangue } from './sangue.js';
 import { Argila } from './argila.js';
 import { Colembolo } from './colembolo.js';
 import { Cargas } from './cargas.js';
@@ -193,6 +194,12 @@ export class Simulation {
       if (this.nematoides) this.nematoides.fezes = this.fezes;
     }
     if (this.acaros) { this.acaros.colembolo = this.colembolo; this.acaros.nematoides = this.nematoides; this.acaros.fezes = this.fezes; this.acaros.alca = this.alca; }
+    // Lago vivo, Parte 3: o sangue de quem estoura (caçador e ácaro).
+    if (this.acaros || this.cacadores) {
+      this.sangue ??= new Sangue(this.world);
+      if (this.acaros) this.acaros.sangue = this.sangue;
+      if (this.cacadores) this.cacadores.sangue = this.sangue;
+    }
     if (!this.alca) return;
     this.colony.alca = this.alca;
     this.alca.raizes = this.raizes;
@@ -298,6 +305,7 @@ export class Simulation {
     this.cacadores?.run(w);
     this.colembolo?.run(w);
     this.acaros?.run(w);
+    this.sangue?.run(w);
     w.account();
   }
 }

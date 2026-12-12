@@ -12,6 +12,7 @@ import { drawWorm } from './render/worm.js';
 import { drawFungus } from './render/fungus.js';
 import { pintarNematoides,carregarNematoides } from './render/nematoide.js';
 import { pintarCacadores } from './render/cacador.js';
+import { pintarSangue } from './render/sangue.js';
 import { pintarRaizes,carregarRaiz } from './render/raiz.js';
 import { pintarColembolo,carregarColembolo,contatoColembolo } from './render/colembolo.js';
 import { Dobra } from './render/plantas.js';
@@ -286,6 +287,7 @@ async function start() {
     seguirCamera();
     view.snapshot(sim.root);
     if(sim.raizes)pintarRaizes(view,sim);
+    if(sim.sangue)pintarSangue(view,w,sim.sangue,w.tick);
     if(sim.nematoides)pintarNematoides(view,sim.nematoides.lista,w.tick);
     // Lago vivo: os nematoides caçadores (Lote 28); o intestino vira poça de luz que anda.
     // Lago vivo (Defesa): a pele da muda (uma cópia do colêmbolo daquela hora, pálida) fica no lugar.

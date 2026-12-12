@@ -1,4 +1,5 @@
-import { M, P, HARD, SOL, ACARO as K, COLEMBOLO as KC, FEZES as KF } from './params.js';
+import { M, P, HARD, SOL, ACARO as K, COLEMBOLO as KC, FEZES as KF, LAGO_VIVO } from './params.js';
+import { AMBAR } from './sangue.js';
 import { hash } from './rng.js';
 import { KIND } from './particles.js';
 import { FOGO } from './fogo.js';
@@ -576,6 +577,11 @@ export class Acaros {
   morrer(w, a, causa) {
     if (a.estado === MORTO) return;
     this.soltar(a);
+    // Lago vivo, Parte 3: morto pela explosão, estoura em sangue âmbar (para longe dela).
+    if (causa === 'explosão' && this.sangue) {
+      const o = a.perigo ?? [null, null];
+      this.sangue.estouro(w, a.x >> 8, a.y >> 8, LAGO_VIVO.SANGUE.GOTAS_ACARO, AMBAR, o[0], o[1]);
+    }
     a.estado = MORTO; a.causa = causa; a.integ = 0; a.morto = K.MORTO; a.rota = null; a.vx = a.vy = 0;
     a.alvo = null; a.presa = null;
     this.contas.mortos++;
