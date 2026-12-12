@@ -708,14 +708,18 @@ function tentar(s, semente, op, registro, tentativa) {
   // dos abrigos; depois, só duas munições (Trichoderma no bloco dele) e o Fusarium só no bloco dele.
   // As faces de função vedadas em ladrilhos de 8 × 8 (as zonas molhadas e os tampões, com 6 de margem).
   const veda = [...v.abrigos], fz = new Uint8Array(N);
-  for (let i = 0; i < N; i++) if (g.funcao[i] && g.funcao[i] !== FUN.MAE && g.funcao[i] !== FUN.TOCA) fz[i] = 1;
+  // Lote 30: com o ecossistema, as câmaras-mãe também ficam de fora (o jardim novo ocupa mais o chão e as
+  // colônias-mãe encolhiam: a solubilizadora caía de 384 para 243 células na semente 1).
+  const eco = op.veg !== 'antigo';
+  for (let i = 0; i < N; i++) if (g.funcao[i] && ((eco && g.funcao[i] === FUN.MAE) || (g.funcao[i] !== FUN.MAE && g.funcao[i] !== FUN.TOCA))) fz[i] = 1;
   const fzd = dilata(fz, W, H, 6);
   for (let ty = 0; ty < H; ty += 8) for (let tx = 0; tx < W; tx += 8) {
     let tem = false;
     for (let y = ty; y < Math.min(H, ty + 8) && !tem; y++) for (let x = tx; x < Math.min(W, tx + 8); x++) if (fzd[y * W + x]) { tem = true; break; }
     if (tem) veda.push({ x: tx, y: ty, w: 8, h: 8 });
   }
-  const recife = semearRecife(g, { ...v, abrigos: veda });
+  // Lote 30 (agua-a2.1): a vegetação com estrutura de ecossistema; op.veg = 'antigo' volta à do Lote 24.
+  const recife = semearRecife(g, { ...v, abrigos: veda }, null, { eco });
   const fora = (c, e, bloco) => c.especie === e && blocoDe(c.caixa[0], c.caixa[1]) !== bloco;
   let tirados = 0;
   const tirar = c => {

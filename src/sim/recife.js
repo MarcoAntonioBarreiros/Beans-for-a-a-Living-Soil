@@ -1,7 +1,7 @@
-import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG, RECIFE_AGUA as RA } from './params.js';
+import { M, P, CAP, SOL, RECIFE as R, INSUMOS as I, CARGAS as CG, RECIFE_AGUA as RA, ECO_VEG as EV } from './params.js';
 import { hash } from './rng.js';
 import { RAMPA, cosT, sinT } from './texturas.js';
-import { G, rasterizar, assentar, pecaRasteira, gira } from './plantas.js';
+import { G, rasterizar, assentar, pecaRasteira, gira, caixa } from './plantas.js';
 import { gera, colocar, EXTRA27 } from './bacterias.js';
 
 // Recife do solo (etapas G3, G3b e G3c; seção 4 de docs/gerador-fase.md): a pele viva das
@@ -256,7 +256,8 @@ const APOIO = ['', 'chão', 'parede', '', 'teto'];
 // partida.
 // antigos (só as bancadas): pesos extras {planta: {tipo: peso}, rasteira: {tipo: peso}} para tipos que
 // saíram da fase no Lote 24 (sinemio, stemonitis, actino, levedura, rede, po), com o desenho antigo.
-export function semearRecife(g, v, antigos = null) {
+// opcoes.eco (Lote 30): os canteiros de jardim com a estrutura de ecossistema (dona, moita, tapete, luz por porte).
+export function semearRecife(g, v, antigos = null, opcoes = {}) {
   const { W, H, mat, wat, rgb, anchor, rede, seed } = g, N = W * H;
   const sol = g.sol = new Uint8Array(N), solk = g.solk = new Uint8Array(N);
   const dono = new Int32Array(N), proibido = new Uint8Array(N);
@@ -1232,10 +1233,10 @@ export function semearRecife(g, v, antigos = null) {
   const plantas = [];
   let nPlanta = 0;
   // Põe a planta t com a base em (bx, by) (a célula de ar junto ao apoio); devolve a colônia ou null.
-  const vegeta = (ct, t, bx, by, giro, pts, k, a) => {
+  const vegeta = (ct, t, bx, by, giro, pts, k, a, dada = null) => {
     const V = VEG[t];
-    for (let tent = 0; tent < R.VEG_TENTA; tent++) {
-      const semente = hash(seed, bx, by, 520 + tent), P0 = G[V.g](semente);
+    for (let tent = 0; tent < (dada === null ? R.VEG_TENTA : 1); tent++) {
+      const semente = dada ?? hash(seed, bx, by, 520 + tent), P0 = G[V.g](semente);
       // A largura dos pés no sentido de pts (o giro 2 e o 3 invertem o lado).
       const [f0, f1] = V.chao ? [R.VEG_PLANO - R.MOITA_PLANO, R.MOITA_PLANO - R.VEG_PLANO] : pes(P0), inv = giro === 2 || giro === 3;
       if (!plano(pts, k, a, V.rasteira ? R.VEG_DESNIVEL : R.VEG_DESNIVEL_HASTE, inv ? -f1 : f0, inv ? -f0 : f1)) { recusas.desnivel++; continue; }
@@ -1326,7 +1327,7 @@ export function semearRecife(g, v, antigos = null) {
     return null;
   };
   // Uma planta (ou rasteira) do tipo t em pts[k]; devolve a colônia ou null.
-  const poe = (ct, t, pts, k, a) => {
+  const poe = (ct, t, pts, k, a, dada = null) => {
     const V = VEG[t], amb = ct.amb, [px, py] = pts[k];
     if (V.chao && !amb.chao) return null;
     if (V.velho) {
@@ -1334,7 +1335,7 @@ export function semearRecife(g, v, antigos = null) {
       const q = a === 0 ? quadro(px, py, 0, amb.chao ? -1 : 1) : quadro(px, py, amb.nx, 0);
       return planta(ct, q, 'arbusto', t);
     }
-    return vegeta(ct, t, px, py, giroDe(amb), pts, k, a);
+    return vegeta(ct, t, px, py, giroDe(amb), pts, k, a, dada);
   };
   // Depois de pôr uma colônia em pts[k], o próximo índice: além da caixa dela ao longo do apoio, mais
   // o vão `gap`.
@@ -1343,6 +1344,78 @@ export function semearRecife(g, v, antigos = null) {
     let f = k;
     while (f + 1 < pts.length && pts[f + 1][a] >= lo && pts[f + 1][a] <= hi) f++;
     return f + 1 + gap;
+  };
+  // --- Lote 30: vegetação com estrutura de ecossistema (ECO_VEG; só com opcoes.eco) ---------------------
+  const ecoCant = [], vezesDona = {};
+  for (const t of EV.DONAS) vezesDona[t] = 0;
+  let nTapete = 0;
+  const CAUSAS = [AMB.MO, AMB.TETO_MO, AMB.LUZ_PALHA, AMB.RAIZ, AMB.UMIDO];
+  const ecoCanteiro = (ct, pts, a) => {
+    // 1. A dona: pesos de EQUILIBRIO, PERTO (dona do canteiro vizinho) e causa.
+    let viz = null, dv = EV.VIZINHO;
+    for (const c of ecoCant) { const dd = Math.hypot(c.x - ct.x, c.y - ct.y); if (dd < dv) { dv = dd; viz = c.dona; } }
+    const causa = CAUSAS.includes(ct.amb.a);
+    const pesos = EV.DONAS.map(t => (1 / Math.pow(1 + vezesDona[t], EV.EQUILIBRIO)) * (t === viz ? EV.PERTO : 1) * (causa && EV.DECOMP.includes(t) ? EV.CAUSA_PESO : 1));
+    let r = (rnd(700) % 1e6) / 1e6 * pesos.reduce((p, q) => p + q), kd = 0;
+    while (kd < pesos.length - 1 && (r -= pesos[kd]) > 0) kd++;
+    const dona = EV.DONAS[kd], outros = EV.DONAS.filter(t => t !== dona);
+    const comp = outros[rnd(701) % outros.length], resto = outros.filter(t => t !== comp);
+    const acento = rnd(702) % 100 < EV.ACENTO ? resto[rnd(703) % resto.length] : null;
+    const tapete = EV.TAPETES[nTapete++ % EV.TAPETES.length];
+    const eco = { x: ct.x, y: ct.y, dona, comp, acento, tapete, causa, plantas: [] };
+    // Sementes de um tipo, da mais alta para a mais baixa (o porte vem só da semente).
+    const sementes = (t, n, canal) => {
+      const L = [];
+      for (let q = 0; q < n; q++) { const s = hash(seed, ct.x + q * 7919, ct.y, canal); L.push({ s, h: caixa(G[VEG[t].g](s)).h }); }
+      return L.sort((p, q) => q.h - p.h || p.s - q.s);
+    };
+    const N = Math.max(4, Math.round(pts.length / EV.PASSO));
+    const nd = Math.max(3, Math.round(N * EV.FRACAO.dona)), nc = Math.max(1, Math.round(N * EV.FRACAO.comp));
+    const S = sementes(dona, EV.SEMENTES + nd, 710);
+    // O meio do vão: a base mais perto do ponto do canteiro.
+    let kc = 0;
+    for (let k = 1; k < pts.length; k++) if (Math.abs(pts[k][0] - ct.x) + Math.abs(pts[k][1] - ct.y) < Math.abs(pts[kc][0] - ct.x) + Math.abs(pts[kc][1] - ct.y)) kc = k;
+    const marca = (col, t, papel, h, k) => {
+      const p = plantas[plantas.length - 1];
+      if (p && p.id === col.id) { p.porte = EV.PORTE_LUZ[papel]; p.papel = papel; }
+      eco.plantas.push({ tipo: t, papel, h, k, x: pts[k][0], y: pts[k][1] });
+    };
+    // 2. A matriarca: a mais alta que cabe, o mais perto do meio (o vão inteiro, do meio para fora).
+    const ordem = Array.from(pts.keys()).sort((p, q) => Math.abs(p - kc) - Math.abs(q - kc) || p - q);
+    let mat = -1, km = -1;
+    for (let q = 0; q < Math.min(S.length, 8) && mat < 0; q++)
+      for (const k of ordem) { const col = poe(ct, dona, pts, k, a, S[q].s); if (col) { mat = q; km = k; marca(col, dona, 'matriarca', S[q].h, k); break; } }
+    if (mat < 0) { ecoCant.push(eco); return; }
+    kc = km; eco.meio = km;
+    // Médias (mais baixas que a matriarca) e brotos (as mais baixas), lados alternados, o passo crescendo.
+    const abaixo = S.slice(mat + 1).filter(p => p.h < S[mat].h);
+    const nMed = Math.max(2, Math.min(nd - 3, 2 + rnd(704) % 3)), nb = Math.max(2, nd - 1 - nMed);
+    const med = abaixo.slice(0, nMed), bro = abaixo.slice(nMed).slice(-nb);
+    const dist = { '-1': 0, '1': 0 };
+    let lado = rnd(705) & 1 ? 1 : -1, nDona = 1;
+    const anda = (t, sm, papel) => {
+      for (let tentaLado = 0; tentaLado < 2; tentaLado++) {
+        lado = -lado;
+        let k = Math.round(kc + lado * (dist[lado] + 3 + dist[lado] * EV.PASSO_CRESCE));
+        for (let q = 0; q < EV.ANDA; q++, k += lado) {
+          if (k < 0 || k >= pts.length) break;
+          const col = poe(ct, t, pts, k, a, sm.s);
+          if (col) { dist[lado] = Math.abs(k - kc) + Math.max(1, Math.round((col.caixa[a + 2] - col.caixa[a]) / 2)); marca(col, t, papel, sm.h, k); return true; }
+        }
+      }
+      return false;
+    };
+    for (const sm of med) if (anda(dona, sm, 'media')) nDona++;
+    for (const sm of bro) if (anda(dona, sm, 'broto')) nDona++;
+    // Companheiras e acento na borda, sem passar da metade da dona.
+    const C = sementes(comp, nc + 4, 720).slice(1, 1 + nc);
+    let fora = 0;
+    for (let q = 0; q < C.length && fora + 1 <= nDona - 1; q++) if (anda(comp, C[q], q ? 'broto' : 'media')) fora++;
+    if (acento && fora + 1 <= nDona - 1) { const A2 = sementes(acento, 3, 730); if (anda(acento, A2[1], 'media')) fora++; }
+    // 3. O tapete por baixo, contínuo, depois das plantas (a rasteira perde só o pixel que bate nelas).
+    for (let k = 0; k < pts.length; k += EV.TAPETE_PASSO) { const col = poe(ct, tapete, pts, k, a); if (col) eco.plantas.push({ tipo: tapete, papel: 'tapete', k, x: pts[k][0], y: pts[k][1] }); }
+    vezesDona[dona]++;
+    ecoCant.push(eco);
   };
   // Canteiro: o vão (o chão, o teto ou a parede contínuos dos dois lados do meio, largo no jardim,
   // curto no deserto); o mineral, se o microambiente dá; as plantas com haste ao longo do vão, a
@@ -1373,6 +1446,7 @@ export function semearRecife(g, v, antigos = null) {
       }
       return;
     }
+    if (opcoes.eco) { ecoCanteiro(ct, pts, a); return; }
     const gap = Math.round(R.VAO_DESERTO * (255 - d) / 255);
     // A planta sorteada procura lugar plano nas VEG_PROCURA posições seguintes antes de desistir.
     for (let k = rnd(534) % 4; k < pts.length;) {
@@ -1569,7 +1643,7 @@ export function semearRecife(g, v, antigos = null) {
     return feitas;
   };
   return { colonias, crescem, plantas, canteiros, porEspecie: Array.from(porEspecie), porAmbiente: Array.from(porAmbiente), cobertura,
-    superficie: total, familiasMax, arvoresMax, jardins, desertos, recusas, candidatos: cands.length, arsenal };
+    superficie: total, familiasMax, arvoresMax, jardins, desertos, recusas, candidatos: cands.length, arsenal, eco: opcoes.eco ? ecoCant : null };
 }
 
 // Ruído de valor em 2D (0..255), por acesso direto.

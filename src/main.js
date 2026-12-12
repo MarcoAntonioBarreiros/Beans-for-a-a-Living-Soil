@@ -111,7 +111,7 @@ async function start() {
     const aviso=document.querySelector('#diagnostico');
     aviso.textContent='Montando a fase…';
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-    fase=gerarFaseAgua(Number(query.get('semente')??query.get('seed')??1)|0);
+    fase=gerarFaseAgua(Number(query.get('semente')??query.get('seed')??1)|0,{veg:query.get('veg')??'novo'});
     if(fase.falhou) throw new Error('A fase da água não fechou com esta semente: '+fase.registro.slice(-3).join(' '));
     aviso.textContent='';
   }

@@ -3511,3 +3511,33 @@ Quarto dos 4 commits. Substitui a instrução anterior de o Fusarium já começa
 - ~~Partida com fim (ciclo da cultura) ou descida infinita.~~ Decidido no plano v2: safra com fim.
 - Parte aérea na primeira versão: só visual ou com a ação da palhada.
 - Elenco final de organismos (E4).
+
+## 2026-12-12 — Vegetação com estrutura de ecossistema na fase da água (Lote 30, branch `agua-a2.1`)
+
+- O Marco aprovou o esquema no simulador da A2 em 11/12 ("sim, aprovo"). Em 12/12 ele pediu: "No final, ele vai
+  na fase da água. Só que eu não quero estragar ela", e depois: "Não era o tempo todo para fazer a cópia para eu
+  olhar e aprovar?". Por isso o esquema foi feito na cópia `agua-a2.1`, para ele olhar e aprovar; a `agua-a2`
+  não foi tocada. Referência: `deep-roots-arte\A2\oficiais\lote30-ecossistema\` (eco.js e HANDOFF-jogo.md).
+- Só o gerador (`recife.js`, `ecoCanteiro`; números em `ECO_VEG` no params.js). As formas das plantas não mudam.
+  Ele vale só na fase da água: a fase normal chama o recife sem a opção `eco` e fica como estava.
+- Como funciona: cada canteiro de jardim ganha uma dona, uma companheira e às vezes um acento. A moita tem a
+  matriarca no meio e as médias e os brotos em lados alternados, com o porte caindo. O tapete de rasteira vem a
+  cada 5 bases. A luz é por porte (0,3 / 0,6 / 1,0). Os canteiros de deserto ficam como eram.
+- Causa: matéria orgânica, palhada, canal de raiz morta e parede úmida pesam ×2,5 os decompositores no sorteio da
+  dona. No simulador só havia matéria orgânica; as outras três causas são novas. "(confirmar)"
+- Fora do sorteio de donas e tapetes na fase da água: o Trichoderma e o Fusarium. Eles só existem no bloco deles
+  e o resto é tirado depois do recife; um jardim de Trichoderma fora do bloco ficaria vazio. "(confirmar)"
+- As câmaras-mãe ficam sem jardim. Sem isso, a colônia-mãe da solubilizadora caía de 384 para 243 células na
+  semente 1 (o mínimo é 240).
+- `?veg=antigo` volta à vegetação do Lote 24, na mesma semente, para comparar.
+- O mapa da fase (sorteio, peças, lago, ácido, barragem, tampão, J2, caçadores) sai idêntico nas sementes 1, 2 e
+  3. As colônias-mãe na semente 1: Trichoderma 267 → 371, solubilizadora 384 → 399, Fusarium 466 → 336 (o
+  mínimo é 60).
+- Medidas (sementes 1, 2 e 3):
+
+  | Medida | Resultado |
+  |---|---|
+  | Dona ≥ metade nos jardins com 5+ plantas | 31/31, 11/11, 12/12 |
+  | Vizinho mais perto com outra dona | 88%, 88%, 86% |
+  | Matriarca no meio e porte caindo | todas as moitas |
+  | Todas as 6 donas aparecem | sim |

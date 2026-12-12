@@ -905,6 +905,25 @@ export const MINHOCA = Object.freeze({
 //   frutifica uma vez por seca: até FRUTOS esporângios (pé de 2 × FRUTO_PE células e cabeça redonda de 4),
 //   feitos com células da própria rede (a matéria passa da rede para os esporângios); maduros depois de
 //   MATURA tiques, soltam os esporos se ainda estão secos.
+// Lote 30 — vegetação com estrutura de ecossistema (aprovada pelo Marco em 11/12/2026 no simulador da A2;
+// testada no jogo, na fase da água, a partir de 12/12, na branch agua-a2.1). Só o gerador: as formas não mudam.
+// Cada canteiro de jardim tem uma DONA (~FRACAO.dona das plantas), uma companheira (~FRACAO.comp) e, em ACENTO/100
+// dos canteiros, uma planta de acento. A dona é sorteada com pesos: 1 / (1 + vezes que já foi dona)^EQUILIBRIO;
+// × PERTO se o canteiro vizinho (o mais perto, a até VIZINHO células) tem a mesma dona; × CAUSA_PESO para os
+// decompositores (DECOMP) quando o canteiro está em matéria orgânica, palhada, canal de raiz morta ou parede úmida.
+// A moita: a matriarca (a semente mais alta das SEMENTES que cabe) o mais perto do meio do vão; depois as médias e os
+// brotos (as sementes mais baixas), em lados alternados, a um passo de 3 + d + PASSO_CRESCE × d do meio; as
+// companheiras e o acento na borda. O tapete: uma rasteira (TAPETE, em rodízio) a cada TAPETE_PASSO bases do vão.
+// PORTE_LUZ: a força da luz da planta pelo papel (broto, média, matriarca). DONAS e TAPETES: na fase da água sem o
+// Trichoderma e sem o Fusarium (os dois só existem no bloco deles: o resto sai depois do recife).
+export const ECO_VEG = Object.freeze({
+  DONAS: ['liquen', 'conidios', 'esporangios', 'chapeu', 'musgo', 'plantula'],
+  TAPETES: ['rasteira_musgo', 'rasteira_xanthoria', 'rasteira_micelio', 'rasteira_serratia'],
+  DECOMP: ['conidios', 'esporangios', 'chapeu'],
+  FRACAO: { dona: 0.6, comp: 0.3 }, ACENTO: 50, PERTO: 0.12, EQUILIBRIO: 1.6, CAUSA_PESO: 2.5, VIZINHO: 260,
+  PASSO: 6.5, SEMENTES: 14, PASSO_CRESCE: 0.12, ANDA: 26, TAPETE_PASSO: 5,
+  PORTE_LUZ: { broto: 0.3, media: 0.6, matriarca: 1 },
+});
 export const RECIFE_AGUA = Object.freeze({
   PERIODO: 20, CHANCE: 96, PASSO: 1,
   UMIDO: 200, DIAS: [5, 8, 12], ENCOLHE_DE: 3, INCHA: 40, ENCOLHE: 90, PO: 3,

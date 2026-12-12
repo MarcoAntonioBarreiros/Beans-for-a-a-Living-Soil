@@ -71,7 +71,8 @@ export class LuzVegetacao {
       }, p.x, p.y, p.giro);
       for (const f of porPeca.values()) {
         const n = f.cel.length;
-        this.fontes.push({ cx: f.sx / n + .5, cy: f.sy / n + .5, cor: f.t[1].map(v => v / 255), f: f.t[2], r: f.t[3], perigo: !!f.t[4],
+        // Lote 30: a força pelo porte (broto 0,3, média 0,6, matriarca 1; sem porte, 1).
+        this.fontes.push({ cx: f.sx / n + .5, cy: f.sy / n + .5, cor: f.t[1].map(v => v / 255), f: f.t[2] * (p.porte ?? 1), r: f.t[3], perigo: !!f.t[4],
           sol: p.sol, cel: f.cel, carimbo: null });
       }
     }
@@ -102,7 +103,7 @@ export class LuzVegetacao {
     }, p.x, p.y, p.giro);
     for (const f of porPeca.values()) {
       const n = f.cel.length;
-      out.push({ cx: f.sx / n + .5, cy: f.sy / n + .5, cor: f.t[1].map(v => v / 255), f: f.t[2], r: f.t[3], perigo: !!f.t[4], sol: p.sol, cel: f.cel, carimbo: null, planta: p });
+      out.push({ cx: f.sx / n + .5, cy: f.sy / n + .5, cor: f.t[1].map(v => v / 255), f: f.t[2] * (p.porte ?? 1), r: f.t[3], perigo: !!f.t[4], sol: p.sol, cel: f.cel, carimbo: null, planta: p });
     }
     return out;
   }
